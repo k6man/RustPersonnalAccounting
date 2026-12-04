@@ -1016,38 +1016,46 @@ fn importer_ecrire(main: &Path, transactions: Vec<Brouillon>) -> LoadOutcome {
         Err(e) => return LoadOutcome::Echec(e.to_string()),
     };
 
-    let mut snapshot_actuel = snapshot;
-    let mut fichiers_cibles = Vec::new();
-
-    for brouillon in &transactions {
-        let transaction = match brouillon.vers_transaction() {
-            Ok(t) => t,
+    // 1. Validation de forme de **tous** les brouillons avant la moindre
+    //    écriture : un refus ne doit pas laisser un relevé à moitié écrit.
+    let mut a_ecrire = Vec::with_capacity(transactions.len());
+    for (indice, brouillon) in transactions.iter().enumerate() {
+        match brouillon.vers_transaction() {
+            Ok(transaction) => a_ecrire.push(transaction),
             Err(erreurs) => {
                 return LoadOutcome::Refuse(format!(
-                    "validation forme échouée : {}",
+                    "ligne {} : validation forme échouée : {}",
+                    indice + 1,
                     erreurs.join(" · ")
                 ));
             }
-        };
-        let date = transaction.date;
-
-        match household_core::append_transaction(&snapshot_actuel, &transaction) {
-            Ok(nouveau) => {
-                snapshot_actuel = nouveau;
-                fichiers_cibles.push(household_core::monthly_file(main, date));
-            }
-            Err(e) => return LoadOutcome::Refuse(format!("écriture refusée : {e}")),
         }
     }
 
-    match donnees_fraiches(&snapshot_actuel) {
+    // 2. Une seule mutation pour tout le relevé (verrou, pré-vérification,
+    //    écritures atomiques, revalidation) : tout-ou-rien.
+    let nouveau = match household_core::append_transactions(&snapshot, &a_ecrire) {
+        Ok(nouveau) => nouveau,
+        Err(e) => {
+            return LoadOutcome::Refuse(format!("écriture refusée (ledger inchangé) : {e}"));
+        }
+    };
+
+    let mut fichiers_cibles: Vec<PathBuf> = a_ecrire
+        .iter()
+        .map(|t| household_core::monthly_file(&snapshot.main, t.date))
+        .collect();
+    fichiers_cibles.sort();
+    fichiers_cibles.dedup();
+
+    match donnees_fraiches(&nouveau) {
         Ok(donnees) => {
             let message = if fichiers_cibles.len() == 1 {
                 format!("écrite dans {}", fichiers_cibles[0].display())
             } else {
                 format!(
                     "{} transactions écrites dans {} fichiers mensuels",
-                    transactions.len(),
+                    a_ecrire.len(),
                     fichiers_cibles.len()
                 )
             };

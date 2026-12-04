@@ -2026,6 +2026,148 @@ fn import_profil_defaut_absent_fallback() {
     cleanup(main.parent().unwrap().parent().unwrap());
 }
 
+/// Brouillon d'import minimal (postings équilibrés, compte cible = banque).
+fn brouillon_importe(
+    date: &str,
+    libelle: &str,
+    montant: Decimal,
+) -> household_gui::worker::TransactionImportee {
+    household_gui::worker::TransactionImportee {
+        date: date.parse().expect("date ISO"),
+        flag: '*',
+        tiers: Some("Boulangerie".to_string()),
+        libelle: libelle.to_string(),
+        tags: Vec::new(),
+        liens: Vec::new(),
+        postings: vec![
+            (
+                "Expenses:Alimentation:Courses".to_string(),
+                montant,
+                "EUR".to_string(),
+            ),
+            (
+                "Assets:Banque:CompteCourant".to_string(),
+                -montant,
+                "EUR".to_string(),
+            ),
+        ],
+        compte_cible: "Assets:Banque:CompteCourant".to_string(),
+        devise: "EUR".to_string(),
+        avertissements: Vec::new(),
+    }
+}
+
+/// État d'import avec deux brouillons, tous inclus, prêt à confirmer.
+fn etat_import_deux_lignes() -> import::UiState {
+    let mut etat = import::UiState {
+        fichier_source: Some(std::path::PathBuf::from("/tmp/releve.csv")),
+        ..Default::default()
+    };
+    etat.preview = vec![
+        brouillon_importe("2026-04-10", "CB BOULANGERIE", dec!(4.20)),
+        brouillon_importe("2026-04-11", "CB PHARMACIE", dec!(12.00)),
+    ];
+    etat.incluses = vec![true; 2];
+    etat.table_state.select(Some(0));
+    etat
+}
+
+#[test]
+fn import_inclusion_et_correction_des_brouillons() {
+    // spec: importer-releve/Import de relevé/Relevé valide
+    let mut etat = etat_import_deux_lignes();
+
+    // Espace ignore la ligne sélectionnée : elle reste affichée mais n'est
+    // plus écrite.
+    assert_eq!(
+        etat.on_key(key(KeyCode::Char(' '), KeyModifiers::NONE)),
+        import::Action::Aucun
+    );
+    assert!(!etat.est_incluse(0));
+    assert_eq!(etat.nb_incluses(), 1);
+    assert_eq!(etat.brouillons_inclus().len(), 1);
+
+    // `e` corrige le libellé de la ligne retenue ; Entrée valide la saisie.
+    etat.table_state.select(Some(1));
+    etat.on_key(key(KeyCode::Char('e'), KeyModifiers::NONE));
+    {
+        let champ = &mut etat.correction.as_mut().expect("correction ouverte").champ;
+        assert_eq!(champ.value, "CB PHARMACIE", "champ prérempli");
+        champ.value.clear();
+        champ.cursor = 0;
+    }
+    for touche in "Pharmacie".chars() {
+        etat.on_key(key(KeyCode::Char(touche), KeyModifiers::NONE));
+    }
+    etat.on_key(key(KeyCode::Enter, KeyModifiers::NONE));
+    assert!(etat.correction.is_none(), "Entrée referme la correction");
+    assert_eq!(etat.preview[1].libelle, "Pharmacie");
+
+    // L'écriture ne reçoit que la ligne incluse, corrigée.
+    let brouillons = etat.brouillons_inclus();
+    assert_eq!(brouillons.len(), 1);
+    assert_eq!(brouillons[0].libelle, "Pharmacie");
+}
+
+#[test]
+fn import_aucune_ligne_incluse_refuse_l_ecriture() {
+    let mut etat = etat_import_deux_lignes();
+
+    // `a` exclut tout quand tout est inclus : Entrée ne confirme rien.
+    etat.on_key(key(KeyCode::Char('a'), KeyModifiers::NONE));
+    assert_eq!(etat.nb_incluses(), 0);
+    assert_eq!(
+        etat.on_key(key(KeyCode::Enter, KeyModifiers::NONE)),
+        import::Action::Aucun
+    );
+    assert!(
+        etat.derniere_erreur
+            .as_deref()
+            .is_some_and(|message| message.contains("aucune ligne incluse")),
+        "message : {:?}",
+        etat.derniere_erreur
+    );
+
+    // `a` ré-inclut tout : l'écriture redevient possible.
+    etat.on_key(key(KeyCode::Char('a'), KeyModifiers::NONE));
+    assert_eq!(
+        etat.on_key(key(KeyCode::Enter, KeyModifiers::NONE)),
+        import::Action::ConfirmerEcriture
+    );
+}
+
+#[test]
+fn import_render_inclusion_et_correction() {
+    let mut etat = etat_import_deux_lignes();
+    etat.incluses = vec![false, true];
+    etat.table_state.select(Some(1));
+    // La fenêtre visible de la table est mesurée au rendu ; on la fixe pour
+    // que les lignes soient effectivement dessinées (comme au 2e rafraîchissement).
+    etat.table_visibles = 20;
+
+    let main = std::path::Path::new("examples/ledger/main.beancount");
+    let texte = texte_rendu(buffer_rect(), |f| {
+        import::render(f, &mut etat, main, buffer_rect());
+    });
+    assert!(texte.contains("[ ]"), "ligne ignorée : {texte:?}");
+    assert!(texte.contains("[x]"), "ligne incluse : {texte:?}");
+    assert!(texte.contains("1/2"), "compteur rendu : {texte:?}");
+
+    // La correction ouverte remplace la barre d'aide par le champ de saisie.
+    etat.on_key(key(KeyCode::Char('e'), KeyModifiers::NONE));
+    let texte = texte_rendu(buffer_rect(), |f| {
+        import::render(f, &mut etat, main, buffer_rect());
+    });
+    assert!(
+        texte.contains("Libellé"),
+        "invite de correction : {texte:?}"
+    );
+    assert!(
+        texte.contains("CB PHARMACIE"),
+        "valeur préremplie : {texte:?}"
+    );
+}
+
 // ------------------------------------------------- Épargne / Allocations ---
 
 /// Vue de référence : valeurs du ledger d'exemple (dispo 30 069,48 ; bloquée 57 000).

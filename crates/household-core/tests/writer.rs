@@ -6,7 +6,8 @@
 mod common;
 
 use household_core::{
-    Snapshot, Through, append_transaction, monthly_file, remove_transaction, replace_transaction,
+    Snapshot, Through, append_transaction, append_transactions, monthly_file, remove_transaction,
+    replace_transaction,
 };
 use rust_decimal_macros::dec;
 use rustledger_core::{Amount, NaiveDate, Posting, Transaction};
@@ -238,6 +239,80 @@ fn replace_changement_de_date_une_seule_mutation() {
         )
         .expect("soldes");
     assert_eq!(cc.and_then(|m| m.get("EUR").copied()), Some(dec!(6835.39)));
+
+    common::cleanup(&scratch);
+}
+
+#[test]
+fn append_transactions_est_tout_ou_rien() {
+    // spec: importer-releve/Écriture par le chemin standard/Ligne refusée par la pré-vérification
+    let main = ledger_copy();
+    let scratch = main.parent().unwrap().parent().unwrap().to_path_buf();
+    let base = Snapshot::load(&main).expect("copie valide");
+
+    // Troisième ligne déséquilibrée : tout le lot doit être refusé, y compris
+    // les deux lignes valides des mois précédents. Avril et mai 2026 sont
+    // couverts par les globs de `main.beancount` (donc réellement validés) et
+    // leurs fichiers mensuels n'existent pas encore.
+    let mut invalide = courses("2026-05-10", dec!(20.00), "Ligne refusée");
+    if let Some(posting) = invalide.postings.first_mut()
+        && let Some(rustledger_core::IncompleteAmount::Complete(units)) = posting.units.as_mut()
+    {
+        units.number = dec!(19.00);
+    }
+
+    let lot = [
+        courses("2026-04-10", dec!(10.00), "Relevé — avril"),
+        courses("2026-05-10", dec!(20.00), "Relevé — mai"),
+        invalide,
+    ];
+    assert!(
+        append_transactions(&base, &lot).is_err(),
+        "une ligne invalide refuse tout le lot"
+    );
+    for mois in [4, 5] {
+        let fichier = monthly_file(&main, format!("2026-{mois:02}-01").parse().unwrap());
+        assert!(
+            !fichier.exists(),
+            "aucune écriture partielle : {} ne doit pas exister",
+            fichier.display()
+        );
+    }
+
+    common::cleanup(&scratch);
+}
+
+#[test]
+fn append_transactions_ecrit_plusieurs_mois_tries() {
+    let main = ledger_copy();
+    let scratch = main.parent().unwrap().parent().unwrap().to_path_buf();
+    let base = Snapshot::load(&main).expect("copie valide");
+
+    // Ordre d'arrivée volontairement non chronologique.
+    let lot = [
+        courses("2026-04-20", dec!(5.00), "Relevé — 20 avril"),
+        courses("2026-05-03", dec!(7.00), "Relevé — 3 mai"),
+        courses("2026-04-05", dec!(10.00), "Relevé — 5 avril"),
+    ];
+    let apres = append_transactions(&base, &lot).expect("lot valide");
+    assert!(apres.is_valid(), "{:?}", apres.errors());
+
+    let avril = common::monthly(&main, 2026, 4);
+    assert!(avril.contains("Relevé — 5 avril"));
+    assert!(avril.contains("Relevé — 20 avril"));
+    assert!(
+        avril.find("Relevé — 5 avril") < avril.find("Relevé — 20 avril"),
+        "blocs triés par date malgré l'ordre d'arrivée"
+    );
+    assert_eq!(
+        avril.matches("# Transactions 2026-04").count(),
+        1,
+        "un seul en-tête pour plusieurs transactions du même mois"
+    );
+
+    let mai = common::monthly(&main, 2026, 5);
+    assert!(mai.contains("# Transactions 2026-05"));
+    assert!(mai.contains("Relevé — 3 mai"));
 
     common::cleanup(&scratch);
 }

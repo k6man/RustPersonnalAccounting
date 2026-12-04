@@ -266,6 +266,11 @@ impl App {
                 self.echec = None;
                 self.notifier(message, false);
                 self.ecran_actif = Onglet::Journal.index();
+                // Une preview importée ne survit pas à son écriture : un
+                // second Entrée la réécrirait à l'identique.
+                if !self.import.preview.is_empty() {
+                    self.import.reset_apres_ecriture();
+                }
                 if self.saisie_en_vol {
                     self.saisie =
                         crate::views::saisie::UiState::nouveau(crate::worker::aujourd_hui());
@@ -594,13 +599,9 @@ impl App {
                     }
                 }
                 crate::views::import::Action::ConfirmerEcriture => {
-                    if !self.import.preview.is_empty() {
-                        let brouillons: Vec<_> = self
-                            .import
-                            .preview
-                            .iter()
-                            .map(|t| t.vers_brouillon())
-                            .collect();
+                    if self.import.nb_incluses() > 0 {
+                        // Seules les lignes incluses partent au writer.
+                        let brouillons = self.import.brouillons_inclus();
                         self.import.en_chargement = true;
                         self.import.derniere_erreur = None;
                         let _ = self.cmd_tx.send(Command::ImporterEcrire {

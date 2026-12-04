@@ -5,10 +5,27 @@ Mis à jour le 2026-12-04.
 
 ## Ouverts
 
-Aucun écart connu à cette date : chaque scénario du change `epargne-objectifs-allocation`
-a un test commenté `// spec: …`, et `just check` est vert.
+- **Écriture dans une année non incluse** : `main.beancount` inclut les mois **par année**
+  (`transactions/AAAA/*.beancount`). Une écriture datée d'une année non incluse (premier import de
+  janvier d'une nouvelle année) crée un fichier que le loader ne lit pas : elle n'est ni validée ni
+  visible dans l'application, alors qu'elle a été annoncée comme réussie. À trancher par un change :
+  ajouter l'include de l'année dans la même mutation (comme pour `allocations_epargnes.beancount`),
+  ou refuser l'écriture avec un message explicite.
+- **Traçabilité spec → test incomplète** : `openspec/specs/` compte 128 scénarios pour une
+  trentaine de commentaires `// spec: …` (concentrés sur `epargne-allocations`) ; la règle
+  « chaque scénario a un test » n'est donc pas vérifiable mécaniquement. Piste : une cible
+  `just verifier-specs` qui échoue sur un scénario non couvert (change à ouvrir).
 
 ## Historique
+
+- **2026-12-04 — écriture d'import non atomique** : `importer_ecrire` écrivait le relevé ligne par
+  ligne ; une ligne refusée laissait les précédentes sur disque, alors que le ledger doit rester
+  inchangé (`garantir-integrite-ecritures`, `importer-releve`). `append_transactions` ajoute le lot
+  en une seule mutation (verrou, pré-vérification scratch, écritures atomiques, revalidation).
+- **2026-12-04 — brouillons d'import non modifiables** : la spec annonçait des lignes à « accepter,
+  corriger ou ignorer », l'écran écrivait tout le preview. Espace exclut la ligne sélectionnée,
+  `e` corrige son libellé, `a` bascule tout ; une preview vidée par une écriture ne peut plus être
+  réécrite par un second Entrée.
 
 - **2026-12-04 — saisie d'enveloppe sans effet** : sur un ledger dont `main.beancount` n'incluait
   pas `allocations_epargnes.beancount`, `write_allocation` écrivait la ligne mais le rechargement ne

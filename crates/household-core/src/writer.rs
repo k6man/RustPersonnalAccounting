@@ -53,11 +53,50 @@ pub fn monthly_file(main: &Path, date: NaiveDate) -> PathBuf {
 /// au bon ordre de date, après validation sur copie. Retourne le
 /// [`Snapshot`] rechargé du ledger.
 pub fn append_transaction(snapshot: &Snapshot, txn: &Transaction) -> Result<Snapshot, CoreError> {
+    append_transactions(snapshot, std::slice::from_ref(txn))
+}
+
+/// Ajoute **plusieurs** transactions en **une seule** mutation : un verrou,
+/// une pré-vérification sur copie scratch (tout le lot joué d'un coup), une
+/// écriture atomique par fichier mensuel touché, une revalidation.
+///
+/// Tout-ou-rien : si une transaction rend le ledger invalide, **aucune**
+/// n'est écrite. Une boucle d'[`append_transaction`] laisserait au contraire
+/// les premières lignes sur disque avant de refuser la suivante.
+pub fn append_transactions(
+    snapshot: &Snapshot,
+    txns: &[Transaction],
+) -> Result<Snapshot, CoreError> {
+    if txns.is_empty() {
+        return Err(CoreError::Writer("aucune transaction à écrire".to_string()));
+    }
     let main = snapshot.main.clone();
-    let target = monthly_file(&main, txn.date);
-    mutate(&main, target, |old| {
-        Ok(Some(insert_block(old, txn, entete_mensuel(txn.date))))
-    })
+
+    // Regroupement par fichier mensuel : une seule écriture par fichier, les
+    // blocs y sont insérés triés par date (ordre stable pour les dates égales).
+    let mut groupes: Vec<(PathBuf, Vec<&Transaction>)> = Vec::new();
+    for txn in txns {
+        let cible = monthly_file(&main, txn.date);
+        match groupes.iter_mut().find(|(fichier, _)| fichier == &cible) {
+            Some((_, lot)) => lot.push(txn),
+            None => groupes.push((cible, vec![txn])),
+        }
+    }
+
+    let changes = groupes
+        .into_iter()
+        .map(|(cible, lot)| {
+            FileChange::new(cible, move |ancien| {
+                let mut texte = ancien.to_string();
+                for txn in lot {
+                    texte = insert_block(&texte, txn, entete_mensuel(txn.date));
+                }
+                Ok(Some(texte))
+            })
+        })
+        .collect();
+
+    edit_ledger_files(&main, changes)
 }
 
 /// Remplace la transaction à l'index d'entrée donné par `new_txn`.
@@ -428,19 +467,27 @@ fn mutate(
     edit_ledger_files(main, vec![FileChange::new(target, patch)])
 }
 
-/// Canonisation robuste : fichier existant → canonisé ; sinon → parent
-/// canonisé + nom de fichier (cas des fichiers mensuels non encore créés).
+/// Canonisation robuste : fichier existant → canonisé ; sinon, le plus
+/// proche **ancêtre existant** est canonisé et le reste du chemin est
+/// ré-ajouté (cas des fichiers mensuels et du répertoire d'une nouvelle
+/// année, qui n'existent pas encore).
 fn canonize(path: &Path) -> PathBuf {
-    match path.canonicalize() {
-        Ok(p) => p,
-        Err(_) => {
-            let parent = path
-                .parent()
-                .and_then(|p| p.canonicalize().ok())
-                .unwrap_or_else(|| PathBuf::from("."));
-            parent.join(path.file_name().unwrap_or_default())
-        }
+    if let Ok(p) = path.canonicalize() {
+        return p;
     }
+    let mut restants = Vec::new();
+    let mut courant = path;
+    while let Some(parent) = courant.parent() {
+        restants.push(courant.file_name().unwrap_or_default().to_os_string());
+        if let Ok(mut base) = parent.canonicalize() {
+            for nom in restants.iter().rev() {
+                base.push(nom);
+            }
+            return base;
+        }
+        courant = parent;
+    }
+    path.to_path_buf()
 }
 
 /// Clé de comparaison d'un diagnostic de validation (code + emplacement +

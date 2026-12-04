@@ -10,6 +10,7 @@ use ratatui::{
     widgets::{Block, Borders, Cell, Paragraph, Row, Table, TableState},
 };
 
+use crate::saisie::Brouillon;
 use crate::widgets::text_input::TextInput;
 use crate::worker::TransactionImportee;
 use household_core::importer::{
@@ -31,6 +32,15 @@ pub enum Action {
     Annuler,
 }
 
+/// Correction en cours du libellé d'un brouillon de la preview.
+#[derive(Debug)]
+pub struct Correction {
+    /// Index de la ligne corrigée dans `preview`.
+    pub index: usize,
+    /// Champ de saisie prérempli avec le libellé courant.
+    pub champ: TextInput,
+}
+
 /// État de l'écran Import.
 #[derive(Debug, Default)]
 pub struct UiState {
@@ -44,6 +54,11 @@ pub struct UiState {
     pub fichier_source: Option<PathBuf>,
     /// Transactions en preview (remplies après LoadOutcome::Importe).
     pub preview: Vec<TransactionImportee>,
+    /// Une entrée par ligne de `preview` : la ligne sera-t-elle écrite ?
+    /// (Espace bascule ; les lignes ignorées ne partent pas au writer.)
+    pub incluses: Vec<bool>,
+    /// Correction du libellé en cours (None = aucune édition ouverte).
+    pub correction: Option<Correction>,
     /// Message de l'import.
     pub message_import: Option<String>,
     /// Avertissements de l'import.
@@ -93,6 +108,8 @@ impl UiState {
     /// Réinitialise l'état après une écriture confirmée.
     pub fn reset_apres_ecriture(&mut self) {
         self.preview.clear();
+        self.incluses.clear();
+        self.correction = None;
         self.message_import = None;
         self.avertissements_import.clear();
         self.fichier_source = None;
@@ -107,6 +124,82 @@ impl UiState {
         self.profils.get(self.profil_selectionne)
     }
 
+    /// La ligne `index` sera-t-elle écrite ? Vrai par défaut : une preview
+    /// fraîche inclut toutes ses lignes.
+    #[must_use]
+    pub fn est_incluse(&self, index: usize) -> bool {
+        self.incluses.get(index).copied().unwrap_or(true)
+    }
+
+    /// Nombre de brouillons retenus pour l'écriture.
+    #[must_use]
+    pub fn nb_incluses(&self) -> usize {
+        (0..self.preview.len())
+            .filter(|indice| self.est_incluse(*indice))
+            .count()
+    }
+
+    /// Brouillons à écrire, dans l'ordre de la preview (les lignes ignorées
+    /// et leurs corrections non validées ne partent pas au writer).
+    #[must_use]
+    pub fn brouillons_inclus(&self) -> Vec<Brouillon> {
+        self.preview
+            .iter()
+            .enumerate()
+            .filter(|(indice, _)| self.est_incluse(*indice))
+            .map(|(_, transaction)| transaction.vers_brouillon())
+            .collect()
+    }
+
+    /// Bascule l'inclusion de la ligne (Espace) : un brouillon ignoré reste
+    /// affiché mais n'est pas écrit.
+    fn basculer_inclusion(&mut self, index: usize) {
+        self.synchroniser_inclusions();
+        if let Some(incluse) = self.incluses.get_mut(index) {
+            *incluse = !*incluse;
+        }
+    }
+
+    /// Tout inclure ou tout exclure (touche `a`), selon l'état courant.
+    fn basculer_tout(&mut self) {
+        self.synchroniser_inclusions();
+        let toutes_incluses = !self.incluses.is_empty() && self.incluses.iter().all(|i| *i);
+        self.incluses.fill(!toutes_incluses);
+    }
+
+    fn synchroniser_inclusions(&mut self) {
+        if self.incluses.len() != self.preview.len() {
+            self.incluses.resize(self.preview.len(), true);
+        }
+    }
+
+    /// Ouvre la correction du libellé de la ligne sélectionnée (`e`).
+    fn ouvrir_correction(&mut self, index: usize) {
+        let Some(transaction) = self.preview.get(index) else {
+            return;
+        };
+        self.correction = Some(Correction {
+            index,
+            champ: TextInput::with_value(transaction.libelle.clone()),
+        });
+        if let Some(correction) = self.correction.as_mut() {
+            correction.champ.set_focused(true);
+        }
+    }
+
+    /// Valide la correction (Entrée) : le libellé saisi remplace celui du
+    /// brouillon (un libellé vide conserve l'ancien). Aucune écriture ici.
+    fn valider_correction(&mut self) {
+        if let Some(correction) = self.correction.take() {
+            let libelle = correction.champ.value.trim().to_string();
+            if let Some(transaction) = self.preview.get_mut(correction.index)
+                && !libelle.is_empty()
+            {
+                transaction.libelle = libelle;
+            }
+        }
+    }
+
     /// Gère les touches clavier. Retourne une Action à exécuter par l'appelant (App).
     pub fn on_key(&mut self, key: KeyEvent) -> Action {
         // Si un chargement est en cours, ne consommer que Esc (annule).
@@ -115,6 +208,21 @@ impl UiState {
                 self.en_chargement = false;
                 self.derniere_erreur = Some("import annulé".to_string());
                 return Action::Annuler;
+            }
+            return Action::Aucun;
+        }
+
+        // Correction du libellé ouverte : elle consomme toutes les touches
+        // (r, l, e, a y sont du texte) ; Entrée valide, Échap annule.
+        if self.correction.is_some() {
+            match key.code {
+                KeyCode::Enter => self.valider_correction(),
+                KeyCode::Esc => self.correction = None,
+                _ => {
+                    if let Some(correction) = self.correction.as_mut() {
+                        correction.champ.on_key(key);
+                    }
+                }
             }
             return Action::Aucun;
         }
@@ -176,6 +284,25 @@ impl UiState {
                 }
                 Action::Aucun
             }
+            KeyCode::Char(' ') => {
+                // Espace = inclure/ignorer la ligne sélectionnée.
+                if let Some(indice) = self.table_state.selected() {
+                    self.basculer_inclusion(indice);
+                }
+                Action::Aucun
+            }
+            KeyCode::Char('a') if key.modifiers == KeyModifiers::NONE => {
+                // a = tout inclure / tout exclure.
+                self.basculer_tout();
+                Action::Aucun
+            }
+            KeyCode::Char('e') if key.modifiers == KeyModifiers::NONE => {
+                // e = corriger le libellé de la ligne sélectionnée.
+                if let Some(indice) = self.table_state.selected() {
+                    self.ouvrir_correction(indice);
+                }
+                Action::Aucun
+            }
             KeyCode::Enter => {
                 if self.fichier_source.is_none() {
                     // Pas encore de fichier → ouvrir champ pour taper chemin ou utiliser rfd
@@ -183,8 +310,16 @@ impl UiState {
                     self.champ_fichier.set_focused(true);
                     Action::Aucun
                 } else if !self.preview.is_empty() {
-                    // Preview présente → confirmer écriture
-                    Action::ConfirmerEcriture
+                    // Preview présente → confirmer écriture des seules lignes incluses.
+                    if self.nb_incluses() == 0 {
+                        self.derniere_erreur = Some(
+                            "aucune ligne incluse — Espace pour inclure une ligne, a pour tout inclure"
+                                .to_string(),
+                        );
+                        Action::Aucun
+                    } else {
+                        Action::ConfirmerEcriture
+                    }
                 } else {
                     Action::Aucun
                 }
@@ -292,6 +427,8 @@ impl UiState {
                 avertissements,
             } => {
                 self.preview = transactions.clone();
+                self.incluses = vec![true; self.preview.len()];
+                self.correction = None;
                 self.message_import = Some(message.clone());
                 self.avertissements_import = avertissements.clone();
                 if !self.preview.is_empty() {
@@ -456,8 +593,9 @@ fn render_tableau(f: &mut Frame, etat: &mut UiState, area: Rect) {
         return;
     }
 
-    // Colonnes : Date | Flag | Tiers | Libellé | Montant | Devise | Compte cible | ⚠
+    // Colonnes : Incl. | Date | Flag | Tiers | Libellé | Montant | Devise | Compte cible | ⚠
     let header = Row::new(vec![
+        Cell::from("Incl.").style(Style::default().add_modifier(Modifier::BOLD)),
         Cell::from("Date").style(Style::default().add_modifier(Modifier::BOLD)),
         Cell::from("F").style(Style::default().add_modifier(Modifier::BOLD)),
         Cell::from("Tiers").style(Style::default().add_modifier(Modifier::BOLD)),
@@ -506,7 +644,9 @@ fn render_tableau(f: &mut Frame, etat: &mut UiState, area: Rect) {
                 Style::default().fg(Color::Green)
             };
 
+            let incluse = etat.est_incluse(absolu);
             let mut cells = vec![
+                Cell::from(if incluse { "[x]" } else { "[ ]" }),
                 Cell::from(t.date.to_string()),
                 Cell::from(t.flag.to_string()),
                 Cell::from(t.tiers.clone().unwrap_or_default()),
@@ -531,6 +671,11 @@ fn render_tableau(f: &mut Frame, etat: &mut UiState, area: Rect) {
                             .add_modifier(Modifier::BOLD),
                     );
                 }
+            } else if !incluse {
+                // Ligne ignorée : lisible mais visiblement éteinte.
+                for cell in &mut cells {
+                    *cell = cell.clone().style(Style::default().fg(Color::DarkGray));
+                }
             }
 
             Row::new(cells).height(1)
@@ -542,19 +687,21 @@ fn render_tableau(f: &mut Frame, etat: &mut UiState, area: Rect) {
     etat.table_visibles = inner.height.saturating_sub(1) as usize; // -1 pour header
 
     // Titre avec indicateur de scroll
+    let incluses = etat.nb_incluses();
     let titre = if etat.preview.len() > etat.table_visibles {
         format!(
-            " Preview — {} transactions (lignes {}-{} / {}) ",
+            " Preview — {incluses}/{} incluses (lignes {}-{} / {}) ",
             etat.preview.len(),
             debut + 1,
             fin,
             etat.preview.len()
         )
     } else {
-        format!(" Preview — {} transactions ", etat.preview.len())
+        format!(" Preview — {incluses}/{} incluses ", etat.preview.len())
     };
 
     let widths = [
+        Constraint::Length(5),  // Incl.
         Constraint::Length(12), // Date
         Constraint::Length(2),  // Flag
         Constraint::Min(12),    // Tiers
@@ -636,6 +783,24 @@ fn render_avertissements(f: &mut Frame, etat: &UiState, area: Rect) {
 }
 
 fn render_aide(f: &mut Frame, etat: &UiState, area: Rect) {
+    // Correction en cours : la barre d'aide devient le champ de saisie.
+    if let Some(correction) = &etat.correction {
+        let ligne = correction.champ.ligne_avec_curseur();
+        let mut spans = vec![Span::styled(" Libellé ", Style::default().fg(Color::Gray))];
+        spans.extend(ligne.spans);
+        spans.push(Span::styled(
+            "   [Entrée] valider   [Échap] annuler",
+            Style::default().fg(Color::Gray),
+        ));
+        let aide = Paragraph::new(Line::from(spans)).block(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_style(Style::default().fg(Color::Green)),
+        );
+        f.render_widget(aide, area);
+        return;
+    }
+
     let mut spans = Vec::new();
 
     // Bouton fichier
@@ -728,6 +893,26 @@ fn render_aide(f: &mut Frame, etat: &UiState, area: Rect) {
         ));
         spans.push(Span::styled("Page", Style::default().fg(Color::White)));
         spans.push(Span::raw("  "));
+        spans.push(Span::styled(
+            " Espace ",
+            Style::default().bg(Color::DarkGray).fg(Color::White),
+        ));
+        spans.push(Span::styled(
+            "Inclure/ignorer",
+            Style::default().fg(Color::White),
+        ));
+        spans.push(Span::raw("  "));
+        spans.push(Span::styled(
+            " e ",
+            Style::default().bg(Color::DarkGray).fg(Color::White),
+        ));
+        spans.push(Span::styled("Libellé", Style::default().fg(Color::White)));
+        spans.push(Span::raw("  "));
+        spans.push(Span::styled(
+            " a ",
+            Style::default().bg(Color::DarkGray).fg(Color::White),
+        ));
+        spans.push(Span::styled("Tout", Style::default().fg(Color::White)));
     }
 
     // Raccourcis globaux
