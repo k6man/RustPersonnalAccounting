@@ -46,6 +46,8 @@ le code, à titre informatif.
 | Analyser l'année | analyser-annee | household-gui (viewmodel, views/rapports, graphiques) |
 | Valider et sauvegarder | valider-et-versionner | household-git, household-core (bin), githooks |
 | Régler l'application | regler-application | household-gui (config) |
+| Importer un relevé bancaire | importer-releve | household-gui (views/import, worker), household-core (import) |
+| Suivre son épargne par objectifs | epargne-allocations | household-core (allocations, allocations_writer), household-gui (views/epargne_allocations) |
 
 Capability transversale : `garantir-integrite-ecritures` s'applique à toute voie d'écriture, y compris
 les changes futurs (ex. `importer-releve`).
