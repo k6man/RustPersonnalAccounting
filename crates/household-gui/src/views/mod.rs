@@ -4,6 +4,7 @@
 
 pub mod budget;
 pub mod dashboard;
+pub mod epargne_allocations;
 pub mod git;
 pub mod graphiques;
 pub mod import;

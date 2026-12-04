@@ -32,11 +32,11 @@ fn soldes_et_patrimoine_du_tableau_de_bord() {
     assert_eq!(bord.solde_livret_a, Some(dec!(19602.49)));
     assert_eq!(bord.solde_ldd, Some(dec!(10466.99)));
 
-    // Patrimoine = CC + LivretA + LDD (pas de passif ; Equity exclu —
-    // l'ouverture historique ne s'annule pas avec les assets).
+    // Patrimoine = CC + LivretA + LDD + Bloque (PEE + AssuranceVie)
+    // Equity exclu — l'ouverture historique ne s'annule pas avec les assets.
     assert_eq!(
         bord.patrimoine_net,
-        dec!(6877.39) + dec!(19602.49) + dec!(10466.99)
+        dec!(6877.39) + dec!(19602.49) + dec!(10466.99) + dec!(12000) + dec!(45000)
     );
 }
 
@@ -137,20 +137,29 @@ fn courbe_epargne_mensuelle_exacte() {
     );
     assert_eq!(etiquettes.len(), 15, "un point par mois, sans trou");
 
-    // Fin janvier 2025 : les soldes d'ouverture (2845.23 + 18450.12 + 9870.55).
+    // Fin janvier 2025 : les soldes d'ouverture (CC + LivretA + LDD + PEE + AssuranceVie).
     let janvier = courbe
         .iter()
         .find(|(m, _)| m == "2025-01")
         .expect("point janvier 2025");
-    assert_eq!(janvier.1, dec!(31165.90));
-    // Fin décembre 2025 : après intérêts (2845.23 + 19002.49 + 10166.99).
+    assert_eq!(
+        janvier.1,
+        dec!(2845.23) + dec!(18450.12) + dec!(9870.55) + dec!(12000) + dec!(45000)
+    );
+    // Fin décembre 2025 : après intérêts (CC + LivretA + LDD + PEE + AssuranceVie).
     let decembre = courbe
         .iter()
         .find(|(m, _)| m == "2025-12")
         .expect("point décembre 2025");
-    assert_eq!(decembre.1, dec!(32014.71));
+    assert_eq!(
+        decembre.1,
+        dec!(2845.23) + dec!(19002.49) + dec!(10166.99) + dec!(12000) + dec!(45000)
+    );
     // Fin mars 2026 = état final.
-    assert_eq!(courbe.last().expect("point final").1, dec!(36946.87));
+    assert_eq!(
+        courbe.last().expect("point final").1,
+        dec!(6877.39) + dec!(19602.49) + dec!(10466.99) + dec!(12000) + dec!(45000)
+    );
 }
 
 #[test]

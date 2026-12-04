@@ -110,6 +110,8 @@
   Assets:Epargne:LDD               100.00 EUR
 
 # ---- Contrôle ---------------------------------------------------------------
-2026-03-01 balance Assets:Banque:CompteCourant 6124.53 EUR
+2026-03-01 balance Assets:Banque:CompteCourant     6124.53 EUR
 2026-03-01 balance Assets:Epargne:LivretA     19402.49 EUR
 2026-03-01 balance Assets:Epargne:LDD         10366.99 EUR
+2026-03-01 balance Assets:Epargne:Bloque:PEE       12000.00 EUR
+2026-03-01 balance Assets:Epargne:Bloque:AssuranceVie 45000.00 EUR

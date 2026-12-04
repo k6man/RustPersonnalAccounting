@@ -154,6 +154,16 @@ pub enum Command {
         /// Transactions à écrire (converties en Brouillon).
         transactions: Vec<Brouillon>,
     },
+    /// Épargne / Allocations : charger la vue des allocations.
+    LoadAllocations,
+    /// Épargne / Allocations : écrire/mettre à jour une enveloppe.
+    WriteAllocation {
+        date: NaiveDate,
+        nom: String,
+        montant: rust_decimal::Decimal,
+    },
+    /// Épargne / Allocations : supprimer physiquement une enveloppe.
+    RemoveAllocation { nom: String },
 }
 
 /// Réponses du worker vers l'UI.
@@ -193,6 +203,11 @@ pub enum LoadOutcome {
         message: String,
         /// Avertissements globaux (ex: lignes ignorées, comptes par défaut).
         avertissements: Vec<String>,
+    },
+    /// Épargne / Allocations : vue complète prête pour l'onglet.
+    Allocations {
+        donnees: Arc<UiData>,
+        message: String,
     },
 }
 
@@ -352,6 +367,23 @@ pub fn demarrer(main: PathBuf) -> (Sender<Command>, Receiver<LoadOutcome>) {
                         &out_tx,
                         importer_ecrire(&main, transactions),
                         "ecriture import bancaire",
+                    );
+                }
+                Command::LoadAllocations => {
+                    send_sans_panique(&out_tx, load_allocations(&main), "chargement allocations");
+                }
+                Command::WriteAllocation { date, nom, montant } => {
+                    send_sans_panique(
+                        &out_tx,
+                        write_allocation(&main, date, &nom, montant),
+                        "ecriture allocation",
+                    );
+                }
+                Command::RemoveAllocation { nom } => {
+                    send_sans_panique(
+                        &out_tx,
+                        remove_allocation(&main, &nom),
+                        "suppression allocation",
                     );
                 }
             }
@@ -548,6 +580,81 @@ fn commentaire_budget(main: &Path, annee: i16, compte: &str, texte: &str) -> Loa
             Err(e) => LoadOutcome::Echec(e),
         },
         Err(e) => LoadOutcome::Refuse(format!("commentaire refusé : {e}")),
+    }
+}
+
+/// Charge la vue des allocations (onglet Épargne / Allocations).
+fn load_allocations(main: &Path) -> LoadOutcome {
+    let snapshot = match household_core::Snapshot::load(main) {
+        Ok(snapshot) => snapshot,
+        Err(e) => return LoadOutcome::Echec(e.to_string()),
+    };
+    // Construire l'AllocationsView et l'injecter dans UiData
+    let allocations_view = match household_core::build_allocations_view(&snapshot) {
+        Ok(view) => view,
+        Err(e) => return LoadOutcome::Echec(format!("allocations : {e}")),
+    };
+    match viewmodel::build_with_allocations(&snapshot, aujourd_hui(), allocations_view) {
+        Ok(data) => LoadOutcome::Allocations {
+            donnees: Arc::new(data),
+            message: "allocations chargées".to_string(),
+        },
+        Err(e) => LoadOutcome::Echec(e),
+    }
+}
+
+/// Écrit/met à jour une allocation (enveloppe).
+fn write_allocation(
+    main: &Path,
+    date: NaiveDate,
+    nom: &str,
+    montant: rust_decimal::Decimal,
+) -> LoadOutcome {
+    let snapshot = match household_core::Snapshot::load(main) {
+        Ok(snapshot) => snapshot,
+        Err(e) => return LoadOutcome::Echec(e.to_string()),
+    };
+    match household_core::write_allocation(&snapshot, date, nom, montant) {
+        Ok(nouveau) => {
+            // Recharger avec la nouvelle vue allocations
+            let allocations_view = match household_core::build_allocations_view(&nouveau) {
+                Ok(view) => view,
+                Err(e) => return LoadOutcome::Echec(format!("allocations : {e}")),
+            };
+            match viewmodel::build_with_allocations(&nouveau, aujourd_hui(), allocations_view) {
+                Ok(data) => LoadOutcome::Allocations {
+                    donnees: Arc::new(data),
+                    message: format!("allocation «{nom}» : {montant}"),
+                },
+                Err(e) => LoadOutcome::Echec(e),
+            }
+        }
+        Err(e) => LoadOutcome::Refuse(format!("allocation refusée : {e}")),
+    }
+}
+
+/// Supprime physiquement une allocation (enveloppe).
+fn remove_allocation(main: &Path, nom: &str) -> LoadOutcome {
+    let snapshot = match household_core::Snapshot::load(main) {
+        Ok(snapshot) => snapshot,
+        Err(e) => return LoadOutcome::Echec(e.to_string()),
+    };
+    match household_core::remove_allocation(&snapshot, nom) {
+        Ok(nouveau) => {
+            // Recharger avec la nouvelle vue allocations
+            let allocations_view = match household_core::build_allocations_view(&nouveau) {
+                Ok(view) => view,
+                Err(e) => return LoadOutcome::Echec(format!("allocations : {e}")),
+            };
+            match viewmodel::build_with_allocations(&nouveau, aujourd_hui(), allocations_view) {
+                Ok(data) => LoadOutcome::Allocations {
+                    donnees: Arc::new(data),
+                    message: format!("allocation «{nom}» supprimée"),
+                },
+                Err(e) => LoadOutcome::Echec(e),
+            }
+        }
+        Err(e) => LoadOutcome::Refuse(format!("suppression allocation refusée : {e}")),
     }
 }
 

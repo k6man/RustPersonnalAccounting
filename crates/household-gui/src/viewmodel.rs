@@ -43,6 +43,10 @@ pub struct UiData {
     pub rapports: RapportsData,
     /// Données de l'écran Graphiques (répartition, cascade annuelle).
     pub graphiques: GraphesData,
+    /// Vue des allocations d'épargne (onglet Épargne / Allocations).
+    pub allocations: Option<household_core::AllocationsView>,
+    /// Épargne bloquée (PEE, AssuranceVie…) pour affichage rapide dans le dashboard.
+    pub epargne_bloquee: rust_decimal::Decimal,
 }
 
 /// Données de l'écran **Rapports**, calculées une fois par chargement :
@@ -320,6 +324,13 @@ pub fn build(snapshot: &Snapshot, aujourdhui: NaiveDate) -> Result<UiData, Strin
 
     let directives: Vec<Directive> = snapshot.entries().iter().map(|e| e.value.clone()).collect();
 
+    // Calculer la vue allocations (épargne dispo, enveloppes, bloquée)
+    let allocations_view = household_core::build_allocations_view(snapshot).ok();
+    let epargne_bloquee = allocations_view
+        .as_ref()
+        .map(|v| v.bloquée)
+        .unwrap_or(Decimal::ZERO);
+
     // Grilles budgétaires par année budgétée (éditeur + carte du mois).
     let budgets = Budgets::from_directives(&directives);
     let mut annees: Vec<i16> = budgets.entries().map(|entree| entree.from.year()).collect();
@@ -452,7 +463,24 @@ pub fn build(snapshot: &Snapshot, aujourdhui: NaiveDate) -> Result<UiData, Strin
         directives_budget: directives_budget(&directives),
         rapports,
         graphiques,
+        allocations: allocations_view,
+        epargne_bloquee,
     })
+}
+
+/// Assemble le view-model avec une vue allocations pré-calculée.
+///
+/// Utilisé après une écriture d'allocation pour éviter de recalculer
+/// (le build normal le ferait aussi, mais cela évite un recalcul).
+pub fn build_with_allocations(
+    snapshot: &Snapshot,
+    aujourdhui: NaiveDate,
+    allocations_view: household_core::AllocationsView,
+) -> Result<UiData, String> {
+    let mut data = build(snapshot, aujourdhui)?;
+    data.allocations = Some(allocations_view.clone());
+    data.epargne_bloquee = allocations_view.bloquée;
+    Ok(data)
 }
 
 /// Nombre de catégories affichées dans la répartition (le reste est

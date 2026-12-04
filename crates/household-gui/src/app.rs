@@ -21,7 +21,9 @@ use ratatui::{
 use household_core::ResolutionLedger;
 
 use crate::viewmodel::UiData;
-use crate::views::{budget, dashboard, git, graphiques, import, journal, rapports, saisie};
+use crate::views::{
+    budget, dashboard, epargne_allocations, git, graphiques, import, journal, rapports, saisie,
+};
 use crate::worker::{Command, LoadOutcome};
 
 /// Durée d'affichage d'un flash de succès ; les erreurs restent affichées
@@ -39,10 +41,11 @@ pub enum Onglet {
     Graphiques,
     Git,
     Import,
+    EpargneAllocations,
 }
 
 impl Onglet {
-    const TOUS: [Onglet; 8] = [
+    const TOUS: [Onglet; 9] = [
         Onglet::TableauDeBord,
         Onglet::Journal,
         Onglet::Saisie,
@@ -51,6 +54,7 @@ impl Onglet {
         Onglet::Graphiques,
         Onglet::Git,
         Onglet::Import,
+        Onglet::EpargneAllocations,
     ];
 
     fn libelle(self) -> &'static str {
@@ -63,6 +67,7 @@ impl Onglet {
             Self::Graphiques => "Graphiques",
             Self::Git => "Git",
             Self::Import => "Import",
+            Self::EpargneAllocations => "Épargne / Allocations",
         }
     }
 
@@ -84,6 +89,7 @@ impl Onglet {
             Some("graphiques") | Some("graphes") => Some(Self::Graphiques),
             Some("git") => Some(Self::Git),
             Some("import") => Some(Self::Import),
+            Some("allocations") | Some("epargne") => Some(Self::EpargneAllocations),
             Some("dashboard") | Some("tableau") => Some(Self::TableauDeBord),
             _ => None,
         }
@@ -118,6 +124,7 @@ pub struct App {
     git: crate::views::git::UiState,
     graphiques: crate::views::graphiques::UiState,
     pub import: crate::views::import::UiState,
+    epargne_allocations: crate::views::epargne_allocations::UiState,
     git_donnees: Option<crate::worker::GitDonnees>,
     config: crate::config::Config,
 
@@ -189,6 +196,7 @@ impl App {
             git: crate::views::git::UiState::nouveau(),
             graphiques: crate::views::graphiques::UiState::nouveau(),
             import: crate::views::import::UiState::default(),
+            epargne_allocations: crate::views::epargne_allocations::UiState::new(),
             git_donnees: None,
             config: crate::config::Config::charger(),
             zones_cliquables: Vec::new(),
@@ -285,6 +293,11 @@ impl App {
                 });
                 self.en_chargement = false;
             }
+            LoadOutcome::Allocations { donnees, message } => {
+                self.donnees = Some(donnees);
+                self.echec = None;
+                self.notifier(message, false);
+            }
         }
         self.en_chargement = false;
     }
@@ -312,13 +325,22 @@ impl App {
         }
     }
 
-    /// Change d'écran, avec le cas particulier Git (recharge le statut).
+    /// Change d'écran, avec le cas particulier Git (recharge le statut)
+    /// et Épargne/Allocations (charge les données).
     fn changer_ecran(&mut self, index: usize) {
         self.ecran_actif = index;
-        if Onglet::TOUS[index] == Onglet::Git {
-            self.en_chargement = true;
-            self.flash = None;
-            self.cmd_tx.send(Command::GitStatut).ok();
+        match Onglet::TOUS[index] {
+            Onglet::Git => {
+                self.en_chargement = true;
+                self.flash = None;
+                self.cmd_tx.send(Command::GitStatut).ok();
+            }
+            Onglet::EpargneAllocations => {
+                self.en_chargement = true;
+                self.flash = None;
+                self.cmd_tx.send(Command::LoadAllocations).ok();
+            }
+            _ => {}
         }
     }
 
@@ -348,12 +370,12 @@ impl App {
             return false;
         }
 
-        // Ctrl+1..7 et F1..F7 : changement d'écran direct, prioritaire sur
+        // Ctrl+1..9 et F1..F9 : changement d'écran direct, prioritaire sur
         // tout (marche aussi depuis un formulaire).
         if key.modifiers.contains(KeyModifiers::CONTROL)
             && let KeyCode::Char(c) = key.code
             && let Some(digit) = c.to_digit(10)
-            && digit >= 1
+            && (1..=9).contains(&digit)
         {
             let index = (digit - 1) as usize;
             if index < Onglet::TOUS.len() {
@@ -362,7 +384,7 @@ impl App {
             return false;
         }
         if let KeyCode::F(n) = key.code {
-            // F1..F7 → écrans 1..7 (F8+ ignoré, jamais de décalage).
+            // F1..F9 → écrans 1..9 (F10+ ignoré).
             let index = usize::from(n).saturating_sub(1);
             if index < Onglet::TOUS.len() {
                 self.changer_ecran(index);
@@ -576,6 +598,43 @@ impl App {
                     self.import.reset_apres_ecriture();
                 }
                 crate::views::import::Action::Aucun => {}
+            }
+            return false;
+        }
+
+        // Épargne / Allocations : délégation à l'état de l'écran.
+        if self.ecran_actif == Onglet::EpargneAllocations.index() {
+            let allocations = self.donnees.as_ref().and_then(|d| d.allocations.as_ref());
+            if let Some(action) =
+                epargne_allocations::on_key(key, &mut self.epargne_allocations, allocations)
+            {
+                match action {
+                    epargne_allocations::Action::Charger => {
+                        self.en_chargement = true;
+                        self.cmd_tx.send(Command::LoadAllocations).ok();
+                    }
+                    epargne_allocations::Action::EcrireAllocation(nom, montant) => {
+                        self.en_chargement = true;
+                        self.flash = None;
+                        self.cmd_tx
+                            .send(Command::WriteAllocation {
+                                date: crate::worker::aujourd_hui(),
+                                nom,
+                                montant,
+                            })
+                            .ok();
+                    }
+                    epargne_allocations::Action::SupprimerAllocation(nom) => {
+                        // Afficher une modale de confirmation (simplifié : on envoie directement)
+                        self.en_chargement = true;
+                        self.flash = None;
+                        self.cmd_tx.send(Command::RemoveAllocation { nom }).ok();
+                    }
+                    epargne_allocations::Action::RetourDashboard => {
+                        self.changer_ecran(Onglet::TableauDeBord.index());
+                    }
+                    epargne_allocations::Action::Aucun => {}
+                }
             }
             return false;
         }
@@ -1233,6 +1292,16 @@ impl App {
             Onglet::Import => {
                 import::render(f, &mut self.import, &self.main, area);
             }
+            Onglet::EpargneAllocations => {
+                let allocations = donnees.allocations.as_ref();
+                epargne_allocations::render(
+                    f,
+                    area,
+                    &mut self.epargne_allocations,
+                    allocations,
+                    &mut self.zones_cliquables,
+                );
+            }
         }
     }
 
@@ -1468,7 +1537,7 @@ mod tests {
     fn f8_et_au_dela_ne_font_rien() {
         let mut app = app_test();
         app.ecran_actif = Onglet::Budget.index();
-        // F8 change maintenant vers Import (8ᵉ onglet)
+        // F8 change vers Import (index 7)
         let quitte = app.on_key(touche(KeyCode::F(8)));
         assert!(!quitte);
         assert_eq!(
@@ -1476,15 +1545,21 @@ mod tests {
             Onglet::Import.index(),
             "F8 doit changer vers Import"
         );
-        // F9 et au-delà sont ignorés (plus de 8 onglets)
-        for n in [9u8, 12] {
-            let quitte = app.on_key(touche(KeyCode::F(n)));
-            assert!(!quitte);
-            assert_eq!(
-                app.ecran_actif,
-                Onglet::Import.index(),
-                "F{n} ne doit pas changer d'écran au-delà de 8"
-            );
-        }
+        // F9 change vers Épargne/Allocations (index 8)
+        let quitte = app.on_key(touche(KeyCode::F(9)));
+        assert!(!quitte);
+        assert_eq!(
+            app.ecran_actif,
+            Onglet::EpargneAllocations.index(),
+            "F9 doit changer vers Épargne/Allocations"
+        );
+        // F10 et au-delà sont ignorés (plus de 9 onglets)
+        let quitte = app.on_key(touche(KeyCode::F(10)));
+        assert!(!quitte);
+        assert_eq!(
+            app.ecran_actif,
+            Onglet::EpargneAllocations.index(),
+            "F10 ne doit pas changer d'écran au-delà de 9"
+        );
     }
 }

@@ -1,0 +1,10 @@
+# Allocations d'épargne — une ligne = une enveloppe.
+# Dernière valeur datée par nom fait foi. Format: DATE custom "allocation" "NOM" MONTANT DEVISE
+
+2026-11-22 custom "allocation" "Auto" 1200.00 EUR
+
+2026-11-22 custom "allocation" "EtudesEnfants" 0.00 EUR
+
+2026-11-22 custom "allocation" "Travaux" 6250.00 EUR
+
+2026-11-22 custom "allocation" "Vacances" 2400.00 EUR

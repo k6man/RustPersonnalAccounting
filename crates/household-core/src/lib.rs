@@ -22,12 +22,21 @@
 //! vérifiée à 00:00 de D ; les soldes prennent [`Through`] (`StartOfDay` /
 //! `EndOfDay`).
 
+pub mod allocations;
+pub mod allocations_writer;
 pub mod error;
 pub mod importer;
 pub mod resolution;
 pub mod snapshot;
 pub mod writer;
 
+pub use allocations::{
+    AllocationsView, build_allocations_view, compute_epargne_bloquee, compute_epargne_disponible,
+    parse_allocations,
+};
+pub use allocations_writer::{
+    ALLOCATIONS_FILE, allocations_file, remove_allocation, write_allocation,
+};
 pub use error::CoreError;
 pub use importer::{
     ImporterProfile, ImportersConfig, ResolutionImporters, SourceImporters,

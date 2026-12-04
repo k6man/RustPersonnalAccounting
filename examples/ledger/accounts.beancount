@@ -13,6 +13,10 @@
 2024-01-01 open Assets:Epargne:LDD
   ceiling: 12000.00 EUR
 
+# ---- Épargne bloquée (PEE, Assurance Vie, etc.) -------------------------------
+2024-01-01 open Assets:Epargne:Bloque:PEE
+2024-01-01 open Assets:Epargne:Bloque:AssuranceVie
+
 # ---- Équité -----------------------------------------------------------------
 2024-01-01 open Equity:Soldes-Ouverture
 
