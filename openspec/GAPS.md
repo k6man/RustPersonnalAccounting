@@ -10,6 +10,16 @@ a un test commenté `// spec: …`, et `just check` est vert.
 
 ## Historique
 
+- **2026-12-04 — saisie d'enveloppe sans effet** : sur un ledger dont `main.beancount` n'incluait
+  pas `allocations_epargnes.beancount`, `write_allocation` écrivait la ligne mais le rechargement ne
+  la lisait pas. L'include est désormais ajouté dans la même mutation atomique ; comportements
+  tracés par le change `allocation-saisie-effective`.
+- **2026-12-04 — montant saisi invisible** : la ligne d'édition d'une nouvelle enveloppe n'était
+  rendue que tant que le nom était vide et disparaissait en phase montant (écriture correcte, aucun
+  retour visuel). Rendue pendant les deux phases, test de rendu `epargne_allocations_new_montant_affiche`.
+- **2026-12-04 — préremplissage concaténé** : le champ d'édition prérempli recevait la frappe en
+  plus de l'ancienne valeur (« 1200 » + « 3000 ») ; la première frappe remplace désormais la valeur.
+
 - **2026-12-04 — raccourci d'onglet** : `proposal.md`, `design.md` et la tâche 6.3 du change
   annonçaient Ctrl+8 / F8 ; l'application a neuf onglets (Ctrl+9 / F9). Delta de spec, README,
   proposal, design et tâches alignés sur le code.

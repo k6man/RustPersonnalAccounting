@@ -102,7 +102,9 @@ croyant écrire dans le vrai ledger).
   `allocations_epargnes.beancount` (`custom "allocation" "Nom" montant`, la
   dernière valeur datée fait foi) : édition inline avec Entrée, création avec
   N, suppression avec confirmation (Suppr). Toute écriture passe par le
-  writer atomique du ledger (copie scratch + pré-validation + rename).
+  writer atomique du ledger (copie scratch + pré-validation + rename) ; si
+  `main.beancount` n'inclut pas encore `allocations_epargnes.beancount`,
+  l'include est ajouté dans la même écriture.
 
 ## Structure
 

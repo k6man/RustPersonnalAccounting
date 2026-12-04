@@ -320,6 +320,7 @@ mod tests {
 
     #[test]
     fn write_allocation_ajoute_l_include_manquant() {
+        // spec: garantir-integrite-ecritures/Writer pour allocations_epargnes.beancount/Include ajouté à la première écriture
         // Un ledger sans include verrait l'écriture sans effet : l'include est
         // ajouté par la même mutation, sinon l'enveloppe reste invisible.
         let main = scratch_ledger(false, None);
