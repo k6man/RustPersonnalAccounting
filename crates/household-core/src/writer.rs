@@ -9,7 +9,8 @@
 //! - Insertion datée : le bloc est inséré avant la première ligne commençant
 //!   par une date ISO strictement supérieure (ordre stable, fichier trié).
 //! - Les fichiers mensuels (`transactions/AAAA/MM.beancount`) sont créés à la
-//!   volée ; `main.beancount` inclue des globs et n'est **jamais** modifié.
+//!   volée ; `main.beancount` inclut des globs par année et n'est modifié que
+//!   pour ajouter l'include d'une année nouvelle, dans la même mutation.
 //! - Toute mutation est vérifiée **avant** application : le ledger est copié
 //!   dans un scratch temporaire, l'écriture est jouée là, et le chargement
 //!   complet doit être sans erreur — sinon refus (l'utilisateur n'a rien à
@@ -83,7 +84,7 @@ pub fn append_transactions(
         }
     }
 
-    let changes = groupes
+    let mut changes: Vec<FileChange<'_>> = groupes
         .into_iter()
         .map(|(cible, lot)| {
             FileChange::new(cible, move |ancien| {
@@ -96,7 +97,105 @@ pub fn append_transactions(
         })
         .collect();
 
+    // Include de l'année : un fichier mensuel hors globs ne serait jamais relu
+    // (transaction annoncée écrite mais invisible et non validée). Le patch est
+    // sans effet quand l'année est déjà couverte.
+    let mut annees: Vec<i16> = txns.iter().map(|txn| txn.date.year()).collect();
+    annees.sort_unstable();
+    annees.dedup();
+    changes.push(FileChange::new(main.clone(), move |ancien| {
+        Ok(Some(avec_includes_annees(ancien, &annees)))
+    }));
+
     edit_ledger_files(&main, changes)
+}
+
+/// Texte de `main.beancount` où chaque année de `annees` est incluse (aucun
+/// changement quand elle l'est déjà).
+fn avec_includes_annees(ancien: &str, annees: &[i16]) -> String {
+    let mut texte = ancien.to_string();
+    for annee in annees {
+        if let Some(nouveau) = ensure_transactions_include(&texte, *annee) {
+            texte = nouveau;
+        }
+    }
+    texte
+}
+
+/// Ligne d'include des transactions d'une année.
+fn transactions_include(annee: i16) -> String {
+    format!("include \"{TRANSACTIONS_DIR}/{annee}/*.beancount\"")
+}
+
+/// Chemin entre guillemets d'une ligne `include "…"`.
+fn include_path(line: &str) -> Option<&str> {
+    line.trim().strip_prefix("include \"")?.strip_suffix('"')
+}
+
+/// Année couverte par un include de transactions : `Some(None)` pour un glob
+/// toutes années (`transactions/*/*.beancount`), `Some(Some(annee))` pour une
+/// année déjà mentionnée, `None` si l'include ne concerne pas les transactions.
+///
+/// Mentionner l'année suffit (glob ou fichier précis) : ajouter un glob
+/// par-dessus un fichier mensuel déjà inclus chargerait ses transactions deux
+/// fois, ce qui vaut mieux refuser par la pré-vérification que provoquer.
+fn annee_include(chemin: &str) -> Option<Option<i16>> {
+    let mut parties = chemin.split('/');
+    if parties.next() != Some(TRANSACTIONS_DIR) {
+        return None;
+    }
+    let annee = parties.next()?;
+    // `transactions/AAAA/…` : il faut un composant après l'année.
+    parties.next()?;
+    if annee == "*" {
+        return Some(None);
+    }
+    annee.parse().ok().map(Some)
+}
+
+/// Garantit `include "transactions/AAAA/*.beancount"` dans `main.beancount` :
+/// inséré trié par année parmi les includes de transactions, sinon après le
+/// dernier include. `None` si l'année est déjà couverte (include exact ou glob
+/// `transactions/*/*.beancount`), pour ne pas réécrire `main` inutilement.
+fn ensure_transactions_include(old: &str, annee: i16) -> Option<String> {
+    let mut includes: Vec<(usize, i16)> = Vec::new();
+    let mut dernier_include = None;
+    for (index, line) in old.lines().enumerate() {
+        let Some(chemin) = include_path(line) else {
+            continue;
+        };
+        dernier_include = Some(index);
+        match annee_include(chemin) {
+            Some(None) => return None,
+            Some(Some(annee_incluse)) if annee_incluse == annee => return None,
+            Some(Some(annee_incluse)) => includes.push((index, annee_incluse)),
+            None => {}
+        }
+    }
+
+    let position = includes
+        .iter()
+        .find(|(_, incluse)| *incluse > annee)
+        .map(|(index, _)| *index)
+        .or_else(|| includes.last().map(|(index, _)| index + 1))
+        .or_else(|| dernier_include.map(|index| index + 1))
+        .unwrap_or_else(|| old.lines().count());
+    Some(insert_line(old, position, &transactions_include(annee)))
+}
+
+/// Insère `ligne` à `position` (index de ligne) en conservant le newline final.
+fn insert_line(old: &str, position: usize, ligne: &str) -> String {
+    let mut lignes: Vec<&str> = old.lines().collect();
+    if position >= lignes.len() {
+        lignes.push(ligne);
+    } else {
+        lignes.insert(position, ligne);
+    }
+    let mut out = lignes.join("\n");
+    if !out.is_empty() {
+        out.push('\n');
+    }
+    out
 }
 
 /// Remplace la transaction à l'index d'entrée donné par `new_txn`.
@@ -158,25 +257,28 @@ pub fn replace_transaction(
         } else {
             // Changement de mois : deux fichiers patchés et pré-vérifiés
             // ensemble (`edit_ledger_files` — cibles distinctes, patches
-            // indépendants appliqués sous le même verrou).
-            edit_ledger_files(
-                &main,
-                vec![
-                    FileChange::new(cible_ancienne, move |old_text| {
-                        Ok(Some(rewrite_span(old_text, span, |_, _, after| {
-                            after.to_string()
-                        })))
-                    }),
-                    FileChange::new(cible_nouvelle, move |old_text| {
-                        Ok(Some(insert_sorted(
-                            old_text,
-                            &bloc_nouveau,
-                            &iso,
-                            Some(&header),
-                        )))
-                    }),
-                ],
-            )
+            // indépendants appliqués sous le même verrou). L'include de la
+            // nouvelle année fait partie de la même mutation.
+            let annee = new_txn.date.year();
+            let mut changes = vec![
+                FileChange::new(cible_ancienne, move |old_text| {
+                    Ok(Some(rewrite_span(old_text, span, |_, _, after| {
+                        after.to_string()
+                    })))
+                }),
+                FileChange::new(cible_nouvelle, move |old_text| {
+                    Ok(Some(insert_sorted(
+                        old_text,
+                        &bloc_nouveau,
+                        &iso,
+                        Some(&header),
+                    )))
+                }),
+            ];
+            changes.push(FileChange::new(main.clone(), move |ancien| {
+                Ok(Some(avec_includes_annees(ancien, &[annee])))
+            }));
+            edit_ledger_files(&main, changes)
         }
     }
 }
@@ -434,6 +536,11 @@ pub fn edit_ledger_files(main: &Path, changes: Vec<FileChange<'_>>) -> Result<Sn
             let Some(new_content) = (change.patch)(&current)? else {
                 return Err(CoreError::Writer("aucun changement à écrire".to_string()));
             };
+            if new_content == current {
+                // Patch sans effet (ex. include déjà présent) : ne pas réécrire
+                // le fichier (mtime, diff git), la mutation continue sans lui.
+                continue;
+            }
             updated.push((change.target, new_content));
         }
 
@@ -751,6 +858,59 @@ fn temp_dir(prefix: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Include d'année : inséré trié, jamais dupliqué, et pas ajouté quand
+    /// l'année est déjà couverte (glob générique ou mention existante).
+    #[test]
+    fn include_annee_insere_trie_sans_doublon() {
+        let main = concat!(
+            "option \"title\" \"x\"\n",
+            "include \"accounts.beancount\"\n",
+            "include \"transactions/2025/*.beancount\"\n",
+            "include \"transactions/2026/*.beancount\"\n",
+        );
+
+        let ajoute = ensure_transactions_include(main, 2024).expect("include ajouté");
+        assert!(
+            ajoute.find("transactions/2024/*").expect("2024 présent")
+                < ajoute.find("transactions/2025/*").expect("2025 présent"),
+            "trié : {ajoute}"
+        );
+        assert_eq!(
+            ajoute.matches("transactions/2024/*.beancount").count(),
+            1,
+            "un seul include : {ajoute}"
+        );
+
+        let ajoute = ensure_transactions_include(main, 2027).expect("include ajouté");
+        assert!(
+            ajoute.find("transactions/2027/*").expect("2027 présent")
+                > ajoute.find("transactions/2026/*").expect("2026 présent"),
+            "trié : {ajoute}"
+        );
+        assert!(
+            ajoute.ends_with('\n'),
+            "newline final conservé : {ajoute:?}"
+        );
+        assert!(
+            ajoute.contains("include \"accounts.beancount\""),
+            "autres includes intacts : {ajoute}"
+        );
+
+        assert!(
+            ensure_transactions_include(&ajoute, 2027).is_none(),
+            "pas de doublon pour une année déjà incluse"
+        );
+        assert!(
+            ensure_transactions_include("include \"transactions/*/*.beancount\"\n", 2028).is_none(),
+            "un glob toutes années couvre l'année"
+        );
+        assert!(
+            ensure_transactions_include("include \"transactions/2027/01.beancount\"\n", 2027)
+                .is_none(),
+            "une année déjà mentionnée n'est pas réincluse"
+        );
+    }
 
     /// Verifie que le garde Drop nettoie le fichier .write.lock meme
     /// en cas de panic dans la section critique.

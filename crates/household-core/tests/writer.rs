@@ -93,6 +93,7 @@ fn append_replace_remove_boucle_complete() {
 
 #[test]
 fn insertion_en_ordre_chronologique() {
+    // spec: garantir-integrite-ecritures/Écriture canonique et chirurgicale/Ajout d'une transaction
     let main = ledger_copy();
     let scratch = main.parent().unwrap().parent().unwrap().to_path_buf();
     let base = Snapshot::load(&main).expect("copie valide");
@@ -169,6 +170,7 @@ fn casser_une_assertion_balance_est_refuse() {
 
 #[test]
 fn replace_changement_de_date_une_seule_mutation() {
+    // spec: garantir-integrite-ecritures/Atomicité et revalidation/Remplacement avec changement de date
     // Régression : un remplacement à date changée est **une seule** mutation
     // (retrait + réinsertion pré-vérifiés ensemble) — plus la cascade
     // remove puis append de deux cycles indépendants.
@@ -284,6 +286,7 @@ fn append_transactions_est_tout_ou_rien() {
 
 #[test]
 fn append_transactions_ecrit_plusieurs_mois_tries() {
+    // spec: garantir-integrite-ecritures/Écriture canonique et chirurgicale/Fichier mensuel inexistant
     let main = ledger_copy();
     let scratch = main.parent().unwrap().parent().unwrap().to_path_buf();
     let base = Snapshot::load(&main).expect("copie valide");
@@ -317,6 +320,88 @@ fn append_transactions_ecrit_plusieurs_mois_tries() {
     common::cleanup(&scratch);
 }
 
+#[test]
+fn append_annee_non_incluse_ajoute_include_et_relit() {
+    // spec: garantir-integrite-ecritures/Écriture canonique et chirurgicale/Année non incluse
+    let main = ledger_copy();
+    let scratch = main.parent().unwrap().parent().unwrap().to_path_buf();
+    let base = Snapshot::load(&main).expect("copie valide");
+    let avant = std::fs::read_to_string(&main).expect("main lisible");
+
+    // 2027 n'est couvert par aucun glob : sans include, le fichier mensuel
+    // serait écrit mais jamais chargé (transaction invisible).
+    let txn = courses("2027-01-05", dec!(9.00), "Janvier 2027");
+    let apres = append_transaction(&base, &txn).expect("écriture hors globs acceptée");
+
+    let texte = std::fs::read_to_string(&main).expect("main après écriture");
+    assert_ne!(texte, avant, "main.beancount modifié");
+    assert!(
+        texte.contains("include \"transactions/2027/*.beancount\""),
+        "include de l'année ajouté : {texte}"
+    );
+    assert!(
+        texte.contains("include \"transactions/2026/*.beancount\""),
+        "includes existants conservés : {texte}"
+    );
+    assert!(
+        texte.find("transactions/2026/*").expect("2026")
+            < texte.find("transactions/2027/*").expect("2027"),
+        "includes triés par année : {texte}"
+    );
+
+    // La transaction est bien relue : c'était le bug (fichier jamais chargé).
+    assert!(
+        apres
+            .transactions()
+            .iter()
+            .filter_map(|index| apres.transaction(*index))
+            .any(|t| t.narration.as_str() == "Janvier 2027"),
+        "transaction relue dans le snapshot"
+    );
+    assert!(common::monthly(&main, 2027, 1).contains("Janvier 2027"));
+
+    // Second appel dans la même année : l'include n'est pas dupliqué.
+    let seconde = append_transaction(&apres, &courses("2027-02-05", dec!(3.00), "Février 2027"))
+        .expect("second appel");
+    let texte = std::fs::read_to_string(&main).expect("main après second appel");
+    assert_eq!(
+        texte.matches("transactions/2027/*.beancount").count(),
+        1,
+        "un seul include : {texte}"
+    );
+    assert!(seconde.is_valid(), "{:?}", seconde.errors());
+
+    common::cleanup(&scratch);
+}
+
+#[test]
+fn replace_vers_annee_non_incluse_ajoute_include() {
+    let main = ledger_copy();
+    let scratch = main.parent().unwrap().parent().unwrap().to_path_buf();
+    let base = Snapshot::load(&main).expect("copie valide");
+
+    let txn = courses("2026-04-20", dec!(12.00), "Repas d'avril");
+    let snap = append_transaction(&base, &txn).expect("append avril");
+    let index = index_of(&snap, "2026-04-20".parse().unwrap()).expect("index du repas");
+    let apres = replace_transaction(
+        &snap,
+        index,
+        &courses("2027-01-20", dec!(12.00), "Repas de janvier 2027"),
+    )
+    .expect("replace vers 2027");
+
+    let texte = std::fs::read_to_string(&main).expect("main lisible");
+    assert!(
+        texte.contains("include \"transactions/2027/*.beancount\""),
+        "include de la nouvelle année : {texte}"
+    );
+    assert!(common::monthly(&main, 2027, 1).contains("Repas de janvier 2027"));
+    assert!(!common::monthly(&main, 2026, 4).contains("Repas d'avril"));
+    assert!(apres.is_valid(), "{:?}", apres.errors());
+
+    common::cleanup(&scratch);
+}
+
 /// Index (dans l'ordre des entrées) de la première transaction datée `date`.
 fn index_of(snapshot: &Snapshot, date: NaiveDate) -> Option<usize> {
     snapshot
@@ -334,6 +419,7 @@ fn index_of(snapshot: &Snapshot, date: NaiveDate) -> Option<usize> {
 
 #[test]
 fn suppression_preserve_commentaires_et_autres_blocs() {
+    // spec: garantir-integrite-ecritures/Suppression par span/Suppression
     // Régression : le span parseur d'une directive s'étend jusqu'à la
     // suivante (commentaires de queue compris) et l'édition ne doit ni
     // perdre le texte AVANT le bloc, ni les commentaires APRÈS lui.
