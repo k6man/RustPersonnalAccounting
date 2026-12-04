@@ -65,11 +65,13 @@ Le système SHALL proposer un onglet « Épargne / Allocations » accessible par
 
 #### Scenario: Édition inline d'une enveloppe
 - **WHEN** l'utilisateur appuie sur Entrée sur une ligne enveloppe
-- **THEN** un champ de saisie apparaît pour modifier le montant ; validation (Entrée) écrit la nouvelle allocation, Échap annule
+- **THEN** un champ de saisie prérempli avec le montant courant apparaît et la première frappe **remplace** cette valeur (pas de concaténation)
+- **AND** validation (Entrée) écrit la nouvelle allocation, Échap annule sans rien écrire
 
 #### Scenario: Création d'une nouvelle enveloppe
 - **WHEN** l'utilisateur actionne « Nouvelle enveloppe » (touche N ou bouton)
-- **THEN** une ligne vide en édition apparaît ; saisie du nom + montant → écriture allocation
+- **THEN** une ligne d'édition apparaît et reste affichée pendant les deux phases : saisie du nom (invite « Nom de l'enveloppe »), puis du montant (invite « Montant en € »)
+- **AND** le montant saisi est rendu à chaque frappe, puis Entrée écrit l'allocation
 
 #### Scenario: Suppression d'une enveloppe
 - **WHEN** l'utilisateur actionne « Supprimer » sur une enveloppe (touche Suppr ou clic sur la ligne)
