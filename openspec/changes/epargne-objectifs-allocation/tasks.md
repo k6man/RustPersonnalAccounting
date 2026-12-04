@@ -16,16 +16,16 @@
 
 ## 3. Core — Intégration Snapshot et résolution ledger (household-core)
 
-- [ ] 3.1 Modifier `Snapshot::load` / résolution pour inclure `allocations_epargnes.beancount` si présent (include dans main.beancount) — vérifier : `cargo test -p household-core snapshot` passe
-- [ ] 3.2 Exposer les comptes `Assets:Epargne:Bloque:*` dans la liste des comptes (métadonnées, plafonds) — vérifier : `cargo test -p household-core accounts` passe
-- [ ] 3.3 Ajouter `AllocationsView` dans le chargement worker (nouvelle commande `LoadAllocations`) — vérifier : `cargo test -p household-core worker` passe
+- [x] 3.1 Modifier `Snapshot::load` / résolution pour inclure `allocations_epargnes.beancount` si présent (include dans main.beancount) — vérifier : `cargo test -p household-core snapshot` passe
+- [x] 3.2 Exposer les comptes `Assets:Epargne:Bloque:*` dans la liste des comptes (métadonnées, plafonds) — vérifier : `cargo test -p household-core accounts` passe
+- [x] 3.3 Ajouter `AllocationsView` dans le chargement worker (nouvelle commande `LoadAllocations`) — vérifier : `cargo test -p household-core worker` passe
 
 ## 4. Ledger d'exemple — Comptes et fichier allocations
 
-- [ ] 4.1 Ajouter dans `examples/ledger/accounts.beancount` : `Assets:Epargne:Bloque:PEE` et `Assets:Epargne:Bloque:AssuranceVie` — vérifier : `rledger check examples/ledger/main.beancount` passe
+- [x] 4.1 Ajouter dans `examples/ledger/accounts.beancount` : `Assets:Epargne:Bloque:PEE` et `Assets:Epargne:Bloque:AssuranceVie` — vérifier : `rledger check examples/ledger/main.beancount` passe
 - [x] 4.2 Créer `examples/ledger/allocations_epargnes.beancount` avec 4 enveloppes exemple (Vacances 2400, Auto 1200, Travaux 6250, EtudesEnfants 0) — vérifier : `rledger check examples/ledger/main.beancount` passe
-- [ ] 4.3 Ajouter `include "allocations_epargnes.beancount"` dans `examples/ledger/main.beancount` — vérifier : `rledger check examples/ledger/main.beancount` passe
-- [ ] 4.4 Mettre à jour `examples/ledger/transactions/` si besoin pour soldes cohérents — vérifier : `cargo test -p household-core golden` passe
+- [x] 4.3 Ajouter `include "allocations_epargnes.beancount"` dans `examples/ledger/main.beancount` — vérifier : `rledger check examples/ledger/main.beancount` passe
+- [x] 4.4 Mettre à jour `examples/ledger/transactions/` si besoin pour soldes cohérents — vérifier : `cargo test -p household-core golden` passe
 
 ## 5. GUI — Worker et commandes (household-gui)
 
