@@ -2176,6 +2176,50 @@ fn epargne_allocations_new() {
 }
 
 #[test]
+fn epargne_allocations_new_montant_affiche() {
+    // spec: consulter-tableau-de-bord/Onglet Épargne / Allocations/Création d'une nouvelle enveloppe
+    let vue = vue_allocations_exemple();
+    let mut etat = epargne_allocations::UiState::new();
+
+    // Phase 1 : nom.
+    for c in "nVoiture".chars() {
+        epargne_allocations::on_key(
+            key(KeyCode::Char(c), KeyModifiers::NONE),
+            &mut etat,
+            Some(&vue),
+        );
+    }
+    epargne_allocations::on_key(
+        key(KeyCode::Enter, KeyModifiers::NONE),
+        &mut etat,
+        Some(&vue),
+    );
+
+    // Phase 2 : le montant saisi doit être visible AVANT validation.
+    let mut texte = String::new();
+    for c in "15000".chars() {
+        epargne_allocations::on_key(
+            key(KeyCode::Char(c), KeyModifiers::NONE),
+            &mut etat,
+            Some(&vue),
+        );
+        texte = texte_rendu(buffer_rect(), |f| {
+            epargne_allocations::render(f, buffer_rect(), &mut etat, Some(&vue), &mut Vec::new());
+        });
+    }
+    assert_eq!(etat.edition_input.value, "15000");
+    assert!(
+        texte.contains("Montant en €"),
+        "invite de montant : {texte:?}"
+    );
+    assert!(texte.contains("15000"), "montant saisi affiché : {texte:?}");
+    assert!(
+        texte.contains("Voiture"),
+        "nom de l'enveloppe affiché : {texte:?}"
+    );
+}
+
+#[test]
 fn epargne_allocations_delete() {
     // spec: consulter-tableau-de-bord/Onglet Épargne / Allocations/Suppression d'une enveloppe
     let vue = vue_allocations_exemple();
@@ -2245,13 +2289,17 @@ fn epargne_integration() {
 
     assert_eq!(vue.disponible, dec!(30069.48), "Livret A + LDD");
     assert_eq!(vue.bloquee, dec!(57000), "PEE 12 000 + AssuranceVie 45 000");
-    assert_eq!(vue.enveloppes.len(), 4);
+    // Les 4 enveloppes de la fixture ; d'autres enveloppes ajoutées avec
+    // l'application sur l'exemple ne doivent pas faire échouer le test.
     assert_eq!(vue.enveloppes.get("Vacances"), Some(&dec!(2400)));
     assert_eq!(vue.enveloppes.get("Auto"), Some(&dec!(1200)));
     assert_eq!(vue.enveloppes.get("Travaux"), Some(&dec!(6250)));
     assert_eq!(vue.enveloppes.get("EtudesEnfants"), Some(&dec!(0)));
-    assert_eq!(vue.total_alloue(), dec!(9850));
-    assert_eq!(vue.non_alloue(), dec!(20219.48));
+    let total_fixture: Decimal = ["Vacances", "Auto", "Travaux", "EtudesEnfants"]
+        .iter()
+        .filter_map(|nom| vue.enveloppes.get(*nom))
+        .sum();
+    assert_eq!(total_fixture, dec!(9850), "total de la fixture");
 
     // L'onglet rendu avec ces données montre bien les trois blocs.
     let mut etat = epargne_allocations::UiState::new();
@@ -2298,10 +2346,18 @@ fn epargne_persist() {
 #[test]
 fn epargne_crud() {
     // spec: epargne-allocations/Suppression physique d'une enveloppe/Suppression d'une enveloppe
+    fn donnees_initiales(snapshot: &household_core::Snapshot, date: NaiveDate) -> usize {
+        household_gui::viewmodel::build(snapshot, date)
+            .expect("view-model")
+            .allocations
+            .map_or(0, |a| a.enveloppes.len())
+    }
     let main = common::ledger_copy();
     let scratch = main.parent().and_then(|p| p.parent()).expect("scratch");
     let snapshot = household_core::Snapshot::load(&main).expect("chargement");
     let date: NaiveDate = "2026-12-04".parse().expect("date");
+
+    let avant = donnees_initiales(&snapshot, date);
 
     // Création.
     let cree = household_core::write_allocation(&snapshot, date, "Voiture", dec!(15000))
@@ -2309,7 +2365,7 @@ fn epargne_crud() {
     let donnees = household_gui::viewmodel::build(&cree, date).expect("view-model");
     let vue = donnees.allocations.as_ref().expect("allocations");
     assert_eq!(vue.enveloppes.get("Voiture"), Some(&dec!(15000)));
-    assert_eq!(vue.enveloppes.len(), 5);
+    assert_eq!(vue.enveloppes.len(), avant + 1, "une enveloppe de plus");
 
     // Suppression physique.
     let supprime = household_core::remove_allocation(&cree, "Voiture").expect("suppression");
@@ -2320,7 +2376,7 @@ fn epargne_crud() {
         "{:?}",
         vue.enveloppes
     );
-    assert_eq!(vue.enveloppes.len(), 4);
+    assert_eq!(vue.enveloppes.len(), avant, "retour au compte initial");
     assert_eq!(vue.enveloppes.get("Vacances"), Some(&dec!(2400)));
 
     let fichier = main

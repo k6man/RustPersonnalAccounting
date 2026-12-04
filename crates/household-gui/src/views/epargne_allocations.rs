@@ -173,10 +173,11 @@ pub fn render(
         }
     }
 
-    // Cas spécial : édition d'une NOUVELLE enveloppe (pas encore dans la liste)
+    // Édition d'une NOUVELLE enveloppe (pas encore dans la liste) : la ligne reste
+    // affichée pendant les deux phases (nom, puis montant) — sinon le montant
+    // saisi n'apparaît nulle part une fois le nom validé.
     if let Some((edition_nom, edition_idx)) = &state.edition
         && *edition_idx == usize::MAX
-        && edition_nom.is_empty()
     {
         let style = Style::default()
             .bg(Color::Blue)
@@ -187,8 +188,13 @@ pub fn render(
         } else {
             "Montant en €"
         };
+        let libelle = if edition_nom.is_empty() {
+            "(nouveau)".to_string()
+        } else {
+            format!("«{edition_nom}»")
+        };
         let edit_display = format!(
-            "▸ (nouveau) {} : {} [Entrée pour valider]",
+            "▸ {libelle} {} : {} [Entrée pour valider]",
             prompt, state.edition_input.value
         );
         items.push(ListItem::new(Line::from(Span::styled(edit_display, style))));
