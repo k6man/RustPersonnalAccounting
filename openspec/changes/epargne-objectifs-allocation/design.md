@@ -13,7 +13,7 @@ Voir `proposal.md` — Why. L'architecture actuelle :
 
 **Goals:**
 - Nouveau fichier `allocations_epargnes.beancount` (custom "allocation") lu/écrit via `household-core`.
-- Nouvel onglet TUI "Épargne / Allocations" (index 7 → Ctrl+8/F8).
+- Nouvel onglet TUI "Épargne / Allocations" (index 8 → Ctrl+9/F9).
 - Comptes `Assets:Epargne:Bloque:*` dans le plan de comptes exemple.
 - Calculs : dispo (LivretA+LDD), alloué (Σ enveloppes), non alloué (dispo−alloué), bloqué (Σ Bloque:*).
 - Writers atomiques pour allocations (même schéma scratch/validate/rename/lock).
@@ -67,7 +67,7 @@ Voir `proposal.md` — Why. L'architecture actuelle :
 ### 5. Intégration TUI — Nouvel onglet
 **Choix** :
 - Ajouter `EpargneAllocations` à l'enum `Onglet` (index 7, après `Regler` index 6).
-- Raccourcis : Ctrl+8 / F8 (suivit la logique Ctrl+1..7 / F1..F7).
+- Raccourcis : Ctrl+9 / F9 (suit la logique Ctrl+1..9 / F1..F9).
 - Barre d'onglets : ajoute le 8e bouton cliquable.
 - `App::run` : routing clavier étendu pour index 7.
 - Worker : nouvelles commandes `LoadAllocations` / `WriteAllocation` / `RemoveAllocation` → `LoadOutcome::Allocations(AllocationsView)`.

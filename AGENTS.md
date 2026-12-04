@@ -101,7 +101,7 @@ de dépendance sans effet de comportement. **En cas de doute, ouvrez un change.*
   hook `pre-commit` commun (le hook auto-détecte le point d'entrée dans le
   dépôt où on committe).
 - `examples/ledger/main.beancount` (options + includes globs) : **jamais édité par les outils**, sauf
-  l'ajout d'un include budget. Une directive par ligne dans `examples/ledger/budgets/AAAA.beancount`.
+  l'ajout d'un include budget ou allocations. Une directive par ligne dans `examples/ledger/budgets/AAAA.beancount`.
 - Toute écriture passe par les writers de `household-core` / `household-budget` :
   copie scratch + pré-validation + écriture atomique (tmp + rename) + blocs canoniques
   déterministes (diffs git propres). Ne réinventez pas ce chemin.

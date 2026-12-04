@@ -7,3 +7,5 @@ Cargo.lock.bak
 *.tmp
 *.swp
 \#*\#
+# Cache local de l'outil d'exploration de code (codegraph)
+.codegraph/

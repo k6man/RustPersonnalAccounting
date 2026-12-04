@@ -8,7 +8,7 @@ Le foyer veut distinguer l'épargne bloquée (PEE, assurance vie) de l'épargne 
 
 - **Nouveau type de comptes** : `Assets:Epargne:Bloque:*` (PEE, AssuranceVie) — affichés séparément dans le patrimoine.
 - **Nouveau fichier ledger** : `allocations_epargnes.beancount` (inclus dans `main.beancount`) avec directives `custom "allocation" "Nom" montant` — historique daté, dernière valeur fait foi.
-- **Nouvel onglet TUI** : "Épargne / Allocations" (Ctrl+8 / F8) — visualise épargne dispo, total alloué, non alloué, épargne bloquée ; édition inline des enveloppes (Enter → saisie montant).
+- **Nouvel onglet TUI** : "Épargne / Allocations" (Ctrl+9 / F9) — visualise épargne dispo, total alloué, non alloué, épargne bloquée ; édition inline des enveloppes (Enter → saisie montant).
 - **Enveloppes dynamiques** : l'utilisateur crée/supprime des enveloppes depuis l'UI (ajoute/supprime lignes dans `allocations_epargnes.beancount`).
 - **Writers atomiques** : ajout/modification/suppression d'enveloppes via le chemin d'écriture existant (scratch + pré-validation + rename).
 
@@ -20,7 +20,7 @@ Le foyer veut distinguer l'épargne bloquée (PEE, assurance vie) de l'épargne 
 
 ### Modified Capabilities
 
-- `consulter-tableau-de-bord`: Ajout de l'onglet "Épargne / Allocations" dans la navigation (Ctrl+8/F8) et du raccourci dans la barre d'onglets.
+- `consulter-tableau-de-bord`: Ajout de l'onglet "Épargne / Allocations" dans la navigation (Ctrl+9/F9) et du raccourci dans la barre d'onglets.
 - `ouvrir-ledger`: Prise en charge du fichier `allocations_epargnes.beancount` (include dans `main.beancount`, lecture des directives `custom "allocation"`).
 - `garantir-integrite-ecritures`: Nouveau writer pour `allocations_epargnes.beancount` (append/replace/remove lignes allocation, même schéma transactionnel que budget).
 

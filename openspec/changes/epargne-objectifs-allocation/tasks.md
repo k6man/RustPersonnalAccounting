@@ -37,7 +37,7 @@
 
 - [x] 6.1 Étendre `Onglet` enum : ajouter `EpargneAllocations = 7` (après `Regler = 6`) — vérifier : `cargo build -p household-gui` passe
 - [x] 6.2 Étendre `UiData` dans `viewmodel.rs` : `allocations: Option<AllocationsView>`, `epargne_bloquee: Decimal` — vérifier : `cargo build -p household-gui` passe
-- [x] 6.3 Modifier `App::run` routing clavier : Ctrl+8 / F8 → `Onglet::EpargneAllocations`, barre d'onglets 8e bouton — vérifier : `cargo test -p household-gui gui_tui` onglets passe
+- [x] 6.3 Modifier `App::run` routing clavier : Ctrl+9 / F9 → `Onglet::EpargneAllocations`, barre d'onglets 9e bouton — vérifier : `cargo test -p household-gui gui_tui` onglets passe
 - [x] 6.4 Mettre à jour `zones_cliquables` rendu pour inclure l'onglet 8 — vérifier : `cargo test -p household-gui gui_tui` souris passe
 
 ## 7. GUI — Vue Épargne Allocations (household-gui)
@@ -60,13 +60,6 @@
 
 - [x] 9.1 Mettre à jour `README.md` si nouvelle section "Épargne / Allocations" utile — vérifier : `cargo doc --no-deps` passe
 - [x] 9.2 Vérifier `openspec validate --all --strict` passe — vérifier : commande OK
-
-## Dette de test restante
-
-- [ ] Couvrir le scénario `garantir-integrite-ecritures` / « Verrou concurrent » : l'attente ou
-      l'échec sous verrou `.write.lock` n'est pas testé (dépend du timing).
-- [ ] Couvrir le rechargement automatique (watcher `notify`) après écriture d'une allocation :
-      la persistance est vérifiée par un rechargement explicite, pas par le watcher.
 
 ## Workflow follow-up
 

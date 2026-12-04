@@ -225,6 +225,34 @@ mod tests {
     }
 
     #[test]
+    fn write_allocation_refuse_quand_le_verrou_est_tenu() {
+        // spec: garantir-integrite-ecritures/Writer pour allocations_epargnes.beancount/Verrou concurrent
+        let main = scratch_ledger(
+            true,
+            Some("2026-11-01 custom \"allocation\" \"Auto\" 1200 EUR\n"),
+        );
+        let snapshot = Snapshot::load(&main).expect("chargement");
+        let verrou = main.parent().expect("parent").join(".write.lock");
+        std::fs::write(&verrou, "autre-processus\n").expect("verrou simulé");
+
+        let date = NaiveDate::new(2026, 11, 22).expect("date");
+        let resultat = write_allocation(&snapshot, date, "Voiture", dec!(15000));
+
+        let Err(erreur) = resultat else {
+            panic!("écriture acceptée alors que le verrou est tenu");
+        };
+        assert!(
+            erreur.to_string().contains("verrouillé"),
+            "erreur explicite : {erreur}"
+        );
+        let texte = std::fs::read_to_string(allocations_file(&main)).expect("fichier");
+        assert!(!texte.contains("Voiture"), "fichier inchangé : {texte}");
+
+        std::fs::remove_file(&verrou).ok();
+        nettoyer(&main);
+    }
+
+    #[test]
     fn write_allocation_refuse_si_le_ledger_est_invalide() {
         // spec: garantir-integrite-ecritures/Writer pour allocations_epargnes.beancount/Échec de pré-validation
         let main = scratch_ledger(
