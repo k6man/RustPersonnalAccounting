@@ -1,0 +1,102 @@
+# Scénarios de `openspec/specs/` sans marqueur `// spec: …` — dette de
+# traçabilité connue, vérifiée par `just verifier-specs` : la liste ne doit pas
+# grandir, et chaque entrée corrigée doit en être retirée.
+# Régénérer après ajout de marqueurs : python3 scripts/verifier_specs.py --ecrire-dette
+analyser-annee/Agrégats du rapport annuel/Aucune transaction l'an dernier
+analyser-annee/Agrégats du rapport annuel/Catégorie à un seul segment
+analyser-annee/Budget vs réel groupé/Cohérence des écrans
+analyser-annee/Cascade annuelle/Pas de double compte
+analyser-annee/Mini-onglets des graphiques/Onglet suivant
+analyser-annee/Répartition des dépenses/Plus de huit catégories
+analyser-annee/Taux d'épargne/Aucun revenu
+analyser-annee/Écran Rapports/Données présentes
+consulter-tableau-de-bord/Budget vs réel du mois courant/Poste en dépassement
+consulter-tableau-de-bord/Courbe du patrimoine/Historique long
+consulter-tableau-de-bord/Jauges de plafond à trois états/Remplissage borné
+consulter-tableau-de-bord/Jauges de plafond à trois états/Seuil d'alerte
+consulter-tableau-de-bord/Patrimoine net/Equity d'ouverture
+consulter-tableau-de-bord/Soldes des comptes clés/Ledger d'exemple
+garantir-integrite-ecritures/Pré-vérification sur copie scratch/Warning préexistant
+garantir-integrite-ecritures/Pré-vérification sur copie scratch/Écriture introduisant une erreur
+garantir-integrite-ecritures/Verrou d'écriture/Écritures concurrentes
+importer-releve/Détection des doublons/Réimport du même relevé
+importer-releve/Profil d'import par défaut configurable/Aucun profil par défaut configuré
+importer-releve/Profil d'import par défaut configurable/Profil par défaut absent de la liste
+importer-releve/Profil d'import par défaut configurable/Profil par défaut présent dans la liste
+naviguer-application/Affordance de test/Capture d'un écran
+naviguer-application/Esc ne quitte jamais/Esc depuis le Journal
+naviguer-application/Filtrage des événements clavier/Press puis Release
+naviguer-application/Flash de retour utilisateur/Erreur
+naviguer-application/Flash de retour utilisateur/Succès
+naviguer-application/Routage clavier par priorité/Lettre tapée dans un champ
+naviguer-application/Souris par zones enregistrées/Clic sur un onglet
+naviguer-application/Écran unique à onglets/Changement d'écran
+ouvrir-ledger/Badge ledger d'exemple/Repli sur l'exemple
+ouvrir-ledger/Bannière d'erreurs et échec de chargement/Échec au démarrage
+ouvrir-ledger/Bannière d'erreurs et échec de chargement/Échec au rechargement
+ouvrir-ledger/Chargement complet et immuable/Include manquant
+ouvrir-ledger/Chargement complet et immuable/Ledger avec erreur de validation
+ouvrir-ledger/Chaîne de résolution par priorité/Aucune configuration
+ouvrir-ledger/Chaîne de résolution par priorité/L'argument prime sur tout
+ouvrir-ledger/Chaîne de résolution par priorité/Variable d'environnement avant la config
+ouvrir-ledger/Chaîne de résolution par priorité/Variable d'environnement vide
+ouvrir-ledger/Directives sourcées/Directive synthétisée
+ouvrir-ledger/Détection du mode exemple/Argument pointant vers l'exemple
+ouvrir-ledger/Métadonnées de comptes/Plafond déclaré
+ouvrir-ledger/Pas de repli silencieux/Chemin configuré absent
+ouvrir-ledger/Prise en charge du fichier allocations_epargnes.beancount/Include allocations absent
+ouvrir-ledger/Prise en charge du fichier allocations_epargnes.beancount/Include allocations présent
+ouvrir-ledger/Soldes à une échelle de date/Solde de fin de ledger
+ouvrir-ledger/Soldes à une échelle de date/Solde en début de journée
+ouvrir-ledger/Surcharge de la configuration/Réglages désactivés
+ouvrir-ledger/Worker unique et rechargement automatique/Modification externe du ledger
+ouvrir-ledger/Worker unique et rechargement automatique/Répertoire du ledger absent
+parcourir-journal/Filtres du journal/Filtre combiné
+parcourir-journal/Liste des transactions/Plus de 100 transactions
+parcourir-journal/Liste des transactions/Plus de 50 transactions
+parcourir-journal/Modification par empreinte/Directives avant les transactions
+parcourir-journal/Modification par empreinte/Empreinte introuvable
+parcourir-journal/Navigation clavier et molette/Molette
+parcourir-journal/Pagination du journal/Filtre réduisant le total
+parcourir-journal/Suppression avec confirmation/Annulation
+piloter-budget/Agrégation hiérarchique/Parent avec sous-postes
+piloter-budget/Budget d'épargne/Compte d'épargne budgété
+piloter-budget/Calendrier sûr/Mois invalide
+piloter-budget/Commentaires de lignes budgétaires/Commentaire multi-lignes édité à la main
+piloter-budget/Commentaires de lignes budgétaires/Commentaire non adjacent
+piloter-budget/Compatibilité Fava/Round-trip
+piloter-budget/Duplication d'année/Année cible déjà budgétée
+piloter-budget/Duplication d'année/Année source vide
+piloter-budget/Duplication d'année/Copie exacte
+piloter-budget/Duplication d'année/Pas invalide
+piloter-budget/Grille postes × 12 mois/Directive datée en milieu de mois
+piloter-budget/Grille postes × 12 mois/Poste sans directive en vigueur
+piloter-budget/Grille postes × 12 mois/Réel avant le début d'effet
+piloter-budget/Modification d'une cellule/Confirmation du diff
+piloter-budget/Modification d'une cellule/Directive existante le même mois
+piloter-budget/Modification d'une cellule/Pas de directive ce mois
+piloter-budget/Rollover « cumul annuel »/Dépassement
+piloter-budget/Rollover « cumul annuel »/Mois sous le budget
+piloter-budget/Écriture d'une nouvelle année/Fichier cible existant
+regler-application/Contenu limité aux réglages/Bascule du rollover
+regler-application/Écriture atomique et démarrage tolérant/TOML corrompu
+saisir-transaction/Autocomplétion/Compte fermé
+saisir-transaction/Ligne d'équilibrage explicite/Une ligne vide
+saisir-transaction/Mode édition/Enregistrer en édition
+saisir-transaction/Montants et devises/Montant sans devise
+saisir-transaction/Refus conservant le brouillon/Compte fermé refusé par le writer
+saisir-transaction/Tags et liens/Saisie de tags
+saisir-transaction/Validation de forme/Brouillon déséquilibré
+saisir-transaction/Validation de forme/Ligne entièrement vide
+valider-et-versionner/Commande balances/Date invalide
+valider-et-versionner/Commande check/Include manquant
+valider-et-versionner/Commande check/Ledger valide
+valider-et-versionner/Commit validé/Identité absente
+valider-et-versionner/Commit validé/Ledger invalide
+valider-et-versionner/Historique et résumé de diff/Dépôt introuvable
+valider-et-versionner/Hook pre-commit/Commit invalide
+valider-et-versionner/Hook pre-commit/Hook partagé avec le dépôt du vrai ledger
+valider-et-versionner/Message suggéré/Plusieurs mois
+valider-et-versionner/Message suggéré/Un seul mois
+valider-et-versionner/Statut par fichier/Fichier modifié et indexé
+valider-et-versionner/Séparation des dépôts/Écran Git

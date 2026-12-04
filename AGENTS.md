@@ -18,6 +18,7 @@ cargo test -p household-gui --test gui_tui                # tous les tests TUI
 cargo test -p household-gui --test budget_gui grille_2026 # un seul test
 cargo run -q -p household-core --bin household-cli -- check examples/ledger/main.beancount  # repli si rledger absent
 openspec validate --all --strict   # specs et changes valides (contrôle de forme uniquement)
+just verifier-specs # traçabilité spec → test (déjà dans `just check`)
 ```
 
 - Clippy et tests doivent être verts avec `-D warnings` ; `unsafe_code = "forbid"` (lints workspace).
@@ -79,8 +80,11 @@ de dépendance sans effet de comportement. **En cas de doute, ouvrez un change.*
   soit une spec fausse. Dans les deux cas, ouvrez un change (le delta corrige la spec ou la tâche
   corrige le code).
 - Chaque `#### Scenario` doit avoir un test. Convention : un commentaire
-  `// spec: <capability>/<Requirement>/<Scenario>` au-dessus du test. Un scénario sans test est une
-  dette à lister dans le change.
+  `// spec: <capability>/<Requirement>/<Scenario>` au-dessus du test. `just verifier-specs`
+  (dans `just check`) échoue sur un scénario sans marqueur absent de la dette connue
+  (`openspec/specs-tests-non-couverts.txt`), sur une dette devenue obsolète et sur un marqueur
+  qui ne correspond à aucun scénario : la liste de dette ne peut que rétrécir
+  (`just verifier-specs-dette` la régénère).
 - `garantir-integrite-ecritures` est transversale : tout nouveau chemin d'écriture (import, nouvelle
   vue) passe par les writers existants et respecte ses scénarios.
 - Les conventions non négociables ci-dessous (Decimal, dates, langue, rustledger épinglé) s'appliquent
@@ -101,7 +105,8 @@ de dépendance sans effet de comportement. **En cas de doute, ouvrez un change.*
   hook `pre-commit` commun (le hook auto-détecte le point d'entrée dans le
   dépôt où on committe).
 - `examples/ledger/main.beancount` (options + includes globs) : **jamais édité par les outils**, sauf
-  l'ajout d'un include budget ou allocations. Une directive par ligne dans `examples/ledger/budgets/AAAA.beancount`.
+  l'ajout d'un include budget, allocations ou année de transactions (première écriture d'une année
+  non couverte par les globs). Une directive par ligne dans `examples/ledger/budgets/AAAA.beancount`.
 - Toute écriture passe par les writers de `household-core` / `household-budget` :
   copie scratch + pré-validation + écriture atomique (tmp + rename) + blocs canoniques
   déterministes (diffs git propres). Ne réinventez pas ce chemin.

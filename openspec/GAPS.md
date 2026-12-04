@@ -5,18 +5,27 @@ Mis à jour le 2026-12-04.
 
 ## Ouverts
 
-- **Écriture dans une année non incluse** : `main.beancount` inclut les mois **par année**
-  (`transactions/AAAA/*.beancount`). Une écriture datée d'une année non incluse (premier import de
-  janvier d'une nouvelle année) crée un fichier que le loader ne lit pas : elle n'est ni validée ni
-  visible dans l'application, alors qu'elle a été annoncée comme réussie. À trancher par un change :
-  ajouter l'include de l'année dans la même mutation (comme pour `allocations_epargnes.beancount`),
-  ou refuser l'écriture avec un message explicite.
-- **Traçabilité spec → test incomplète** : `openspec/specs/` compte 128 scénarios pour une
-  trentaine de commentaires `// spec: …` (concentrés sur `epargne-allocations`) ; la règle
-  « chaque scénario a un test » n'est donc pas vérifiable mécaniquement. Piste : une cible
-  `just verifier-specs` qui échoue sur un scénario non couvert (change à ouvrir).
+- **Traçabilité spec → test incomplète** : `openspec/specs/` compte 130 scénarios pour 32 clés
+  marquées `// spec: …`. La règle est désormais vérifiable (`just verifier-specs`, intégré à
+  `just check`) mais la dette reste : les 98 scénarios sans marqueur sont listés dans
+  `openspec/specs-tests-non-couverts.txt`, et la liste ne peut que rétrécir. Reste à écrire les
+  tests manquants (ou à marquer les tests existants) puis à vider la liste.
 
 ## Historique
+
+- **2026-12-04 — écriture dans une année non incluse** : `main.beancount` inclut les transactions
+  **par année** (`transactions/AAAA/*.beancount`). Une écriture datée d'une année non incluse
+  (premier import de janvier d'une nouvelle année) créait un fichier que le loader ne lisait pas :
+  elle était annoncée réussie, mais ni validée ni visible. Le change `inclure-annee-transactions`
+  ajoute l'include de l'année dans la même mutation atomique que le fichier mensuel ; un fichier
+  inchangé n'est plus réécrit.
+- **2026-12-04 — brouillon d'import corrigeable au libellé seulement** : la spec annonce des
+  brouillons « à accepter, corriger ou ignorer », l'écran ne corrigeait que le libellé ; le compte
+  de contrepartie (la catégorie) partait tel quel au ledger. Le change `corriger-compte-import`
+  ajoute la touche `c` et la colonne « Contrepartie ».
+- **2026-12-04 — traçabilité non vérifiable mécaniquement** : ajout de `just verifier-specs`
+  (`scripts/verifier_specs.py`), de la liste de dette `openspec/specs-tests-non-couverts.txt` et
+  du contrôle dans `just check`.
 
 - **2026-12-04 — écriture d'import non atomique** : `importer_ecrire` écrivait le relevé ligne par
   ligne ; une ligne refusée laissait les précédentes sur disque, alors que le ledger doit rester

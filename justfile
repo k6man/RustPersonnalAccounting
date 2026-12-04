@@ -47,7 +47,16 @@ check-ledger:
 openspec-validate:
     openspec validate --all
 
-check: fmt-check clippy test check-ledger openspec-validate
+# Traçabilité spec → test : chaque scénario doit avoir un marqueur
+# « // spec: … » ou figurer dans la dette connue (openspec/specs-tests-non-couverts.txt).
+verifier-specs:
+    python3 scripts/verifier_specs.py
+
+# Régénère la liste de dette après ajout de marqueurs.
+verifier-specs-dette:
+    python3 scripts/verifier_specs.py --ecrire-dette
+
+check: fmt-check clippy test check-ledger openspec-validate verifier-specs
 
 build:
     cargo build --workspace
