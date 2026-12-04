@@ -96,6 +96,15 @@ impl Onglet {
     }
 }
 
+/// Élément dont la suppression attend une confirmation modale.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Suppression {
+    /// Position d'affichage (0-based) dans les lignes affichées du journal.
+    Transaction(usize),
+    /// Nom de l'enveloppe d'allocation à retirer du fichier.
+    Allocation(String),
+}
+
 /// L'application.
 pub struct App {
     pub main: PathBuf,
@@ -110,9 +119,8 @@ pub struct App {
     flash: Option<(String, bool)>,
     /// Instant du dernier flash (pour l'expiration des succès).
     flash_depuis: Option<Instant>,
-    /// Position d'affichage (0-based dans les lignes affichées du journal)
-    /// de la transaction dont la suppression attend une confirmation modale.
-    confirmation_suppression: Option<usize>,
+    /// Élément dont la suppression attend une confirmation modale.
+    confirmation_suppression: Option<Suppression>,
 
     ecran_actif: usize,
     params_ledger: bool,
@@ -145,6 +153,9 @@ pub enum ActionClique {
     SaisieSelection(usize),
     /// Sélectionner une ligne de la grille budgétaire.
     BudgetLigne(usize),
+    /// Sélectionner une ligne de l'onglet Épargne / Allocations (index dans
+    /// les enveloppes ; au-delà = la ligne « Nouvelle enveloppe »).
+    EpargneLigne(usize),
     /// Changer l'onglet des graphiques.
     GraphiquesOnglet(usize),
     /// Valider un commit git.
@@ -353,19 +364,25 @@ impl App {
 
         // Confirmation de suppression modale : Entrée confirme, toute autre
         // touche annule (et est consommée).
-        if self.confirmation_suppression.is_some() {
+        if let Some(suppression) = self.confirmation_suppression.take() {
             if key.code == KeyCode::Enter {
-                let pos = self.confirmation_suppression.take().unwrap_or_default();
-                let index = self
-                    .donnees
-                    .as_ref()
-                    .and_then(|d| d.journal.lignes.get(pos))
-                    .map(|l| l.index);
-                if let Some(index) = index {
-                    self.demander_suppression(index);
+                match suppression {
+                    Suppression::Transaction(pos) => {
+                        let index = self
+                            .donnees
+                            .as_ref()
+                            .and_then(|d| d.journal.lignes.get(pos))
+                            .map(|l| l.index);
+                        if let Some(index) = index {
+                            self.demander_suppression(index);
+                        }
+                    }
+                    Suppression::Allocation(nom) => {
+                        self.en_chargement = true;
+                        self.flash = None;
+                        self.cmd_tx.send(Command::RemoveAllocation { nom }).ok();
+                    }
                 }
-            } else {
-                self.confirmation_suppression = None;
             }
             return false;
         }
@@ -625,10 +642,8 @@ impl App {
                             .ok();
                     }
                     epargne_allocations::Action::SupprimerAllocation(nom) => {
-                        // Afficher une modale de confirmation (simplifié : on envoie directement)
-                        self.en_chargement = true;
-                        self.flash = None;
-                        self.cmd_tx.send(Command::RemoveAllocation { nom }).ok();
+                        // Suppression physique du fichier : confirmation modale d'abord.
+                        self.confirmation_suppression = Some(Suppression::Allocation(nom));
                     }
                     epargne_allocations::Action::RetourDashboard => {
                         self.changer_ecran(Onglet::TableauDeBord.index());
@@ -794,6 +809,21 @@ impl App {
                         }
                         ActionClique::BudgetLigne(index) => {
                             self.budget.ligne_selectionne = index;
+                        }
+                        ActionClique::EpargneLigne(index) => {
+                            let nb = self
+                                .donnees
+                                .as_ref()
+                                .and_then(|d| d.allocations.as_ref())
+                                .map_or(0, |a| a.enveloppes.len());
+                            if index < nb {
+                                self.epargne_allocations.selection = index;
+                                self.epargne_allocations.list_state.select(Some(index));
+                            } else {
+                                epargne_allocations::demarrer_nouvelle_enveloppe(
+                                    &mut self.epargne_allocations,
+                                );
+                            }
                         }
                         ActionClique::GraphiquesOnglet(n) => {
                             self.graphiques.onglet = n;
@@ -1027,7 +1057,7 @@ impl App {
             .as_ref()
             .is_some_and(|d| pos < d.journal.lignes.len())
         {
-            self.confirmation_suppression = Some(pos);
+            self.confirmation_suppression = Some(Suppression::Transaction(pos));
         }
     }
 
@@ -1076,15 +1106,18 @@ impl App {
 
     /// Modale de confirmation de suppression, superposée au contenu.
     fn dessine_modal(&self, f: &mut Frame, area: ratatui::layout::Rect) {
-        let Some(pos) = self.confirmation_suppression else {
+        let Some(suppression) = self.confirmation_suppression.as_ref() else {
             return;
         };
-        let resume = self
-            .donnees
-            .as_ref()
-            .and_then(|d| d.journal.lignes.get(pos))
-            .map(|l| format!("{} — {}", l.date, l.libelle))
-            .unwrap_or_default();
+        let resume = match suppression {
+            Suppression::Transaction(pos) => self
+                .donnees
+                .as_ref()
+                .and_then(|d| d.journal.lignes.get(*pos))
+                .map(|l| format!("{} — {}", l.date, l.libelle))
+                .unwrap_or_default(),
+            Suppression::Allocation(nom) => format!("enveloppe «{nom}»"),
+        };
 
         let zone = rect_centre(72, 5, area);
         f.render_widget(Clear, zone);
@@ -1560,6 +1593,69 @@ mod tests {
             app.ecran_actif,
             Onglet::EpargneAllocations.index(),
             "F10 ne doit pas changer d'écran au-delà de 9"
+        );
+    }
+
+    /// App de test avec les données du ledger d'exemple injectées (nécessaire
+    /// aux modales qui manipulent des noms d'enveloppes).
+    fn app_test_donnees_exemple() -> Option<App> {
+        let main = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/ledger/main.beancount");
+        if !main.exists() {
+            return None;
+        }
+        let snapshot = household_core::Snapshot::load(&main).ok()?;
+        let data = crate::viewmodel::build(&snapshot, crate::worker::aujourd_hui()).ok()?;
+        let mut app = app_test();
+        app.donnees = Some(Arc::new(data));
+        Some(app)
+    }
+
+    #[test]
+    fn suppression_allocation_passe_par_la_modale() {
+        // spec: consulter-tableau-de-bord/Onglet Épargne / Allocations/Suppression d'une enveloppe
+        let Some(mut app) = app_test_donnees_exemple() else {
+            return;
+        };
+        app.ecran_actif = Onglet::EpargneAllocations.index();
+
+        // Suppr n'écrit rien : il ouvre la confirmation modale.
+        assert!(!app.on_key(touche(KeyCode::Delete)));
+        assert_eq!(
+            app.confirmation_suppression,
+            Some(Suppression::Allocation("Auto".to_string()))
+        );
+
+        // Toute autre touche annule, sans quitter l'onglet.
+        app.on_key(touche(KeyCode::Esc));
+        assert!(app.confirmation_suppression.is_none());
+        assert_eq!(app.ecran_actif, Onglet::EpargneAllocations.index());
+
+        // Entrée confirme : la suppression est demandée au worker.
+        app.on_key(touche(KeyCode::Delete));
+        app.en_chargement = false;
+        app.on_key(touche(KeyCode::Enter));
+        assert!(app.confirmation_suppression.is_none());
+        assert!(app.en_chargement, "suppression demandée au worker");
+    }
+
+    #[test]
+    fn clic_sur_une_enveloppe_selectionne_la_ligne() {
+        let Some(mut app) = app_test_donnees_exemple() else {
+            return;
+        };
+        app.ecran_actif = Onglet::EpargneAllocations.index();
+        app.zones_cliquables = vec![(Rect::new(0, 0, 10, 1), ActionClique::EpargneLigne(2))];
+
+        app.on_mouse(MouseEvent {
+            kind: crossterm::event::MouseEventKind::Down(MouseButton::Left),
+            column: 3,
+            row: 0,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert_eq!(
+            app.epargne_allocations.selection, 2,
+            "ligne cliquée sélectionnée"
         );
     }
 }

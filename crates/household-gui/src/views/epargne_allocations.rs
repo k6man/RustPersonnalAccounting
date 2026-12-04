@@ -9,7 +9,7 @@ use ratatui::{
     widgets::{Block, Borders, List, ListItem, ListState, Paragraph},
 };
 
-use crate::app::{ActionClique, Onglet};
+use crate::app::ActionClique;
 use crate::widgets::text_input::TextInput;
 use household_core::AllocationsView;
 use rust_decimal::Decimal;
@@ -60,6 +60,14 @@ impl UiState {
             edition_input: TextInput::new(),
         }
     }
+}
+
+/// Démarre la création d'une nouvelle enveloppe (touche N ou clic sur la ligne).
+pub fn demarrer_nouvelle_enveloppe(state: &mut UiState) {
+    state.edition = Some((String::new(), usize::MAX)); // index MAX = nouvelle
+    state.edition_nom_phase = true;
+    state.edition_input = TextInput::new().placeholder("Nom de l'enveloppe");
+    state.edition_input.set_focused(true);
 }
 
 /// Rend la vue Épargne / Allocations.
@@ -189,6 +197,7 @@ pub fn render(
         ))));
     }
 
+    let nb_items = items.len();
     let list = List::new(items).highlight_style(
         Style::default()
             .bg(Color::Blue)
@@ -197,11 +206,22 @@ pub fn render(
     );
     f.render_stateful_widget(list, chunks[1], &mut state.list_state);
 
-    // Enregistrer la zone cliquable pour la liste
-    zones_cliquables.push((
-        chunks[1],
-        ActionClique::ChangerOnglet(Onglet::EpargneAllocations.index()),
-    ));
+    // Une zone cliquable par ligne visible (enveloppes puis « Nouvelle enveloppe »),
+    // en tenant compte du défilement de la liste.
+    let offset = state.list_state.offset();
+    for rang in 0..chunks[1].height as usize {
+        let index = offset + rang;
+        if index >= nb_items {
+            break;
+        }
+        let zone = Rect {
+            x: chunks[1].x,
+            y: chunks[1].y + rang as u16,
+            width: chunks[1].width,
+            height: 1,
+        };
+        zones_cliquables.push((zone, ActionClique::EpargneLigne(index)));
+    }
 
     // --- Zone 3 : Totaux ---
     if let Some(view) = allocations {
@@ -322,11 +342,7 @@ pub fn on_key(
                 None
             }
             KeyCode::Char('n') | KeyCode::Char('N') => {
-                // Nouvelle enveloppe : phase 1 = saisie du nom
-                state.edition = Some(("".to_string(), usize::MAX)); // index MAX = nouvelle
-                state.edition_nom_phase = true;
-                state.edition_input = TextInput::new().placeholder("Nom de l'enveloppe");
-                state.edition_input.set_focused(true);
+                demarrer_nouvelle_enveloppe(state);
                 None
             }
             KeyCode::Delete => {

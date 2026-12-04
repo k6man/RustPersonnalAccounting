@@ -12,10 +12,10 @@ Le système SHALL afficher les soldes en fin de ledger des comptes clés (compte
 ## ADDED Requirements
 
 ### Requirement: Onglet Épargne / Allocations
-Le système SHALL proposer un onglet « Épargne / Allocations » accessible par Ctrl+8 / F8 (et clic souris dans la barre d'onglets), affichant la répartition de l'épargne non bloquée en enveloppes d'allocations et l'épargne bloquée à part.
+Le système SHALL proposer un onglet « Épargne / Allocations » accessible par Ctrl+9 / F9 (et clic souris dans la barre d'onglets), affichant la répartition de l'épargne non bloquée en enveloppes d'allocations et l'épargne bloquée à part.
 
 #### Scenario: Affichage de l'onglet
-- **WHEN** l'utilisateur appuie sur Ctrl+8 ou F8
+- **WHEN** l'utilisateur appuie sur Ctrl+9 ou F9
 - **THEN** l'onglet « Épargne / Allocations » devient l'écran actif
 
 #### Scenario: Contenu de l'onglet
@@ -36,5 +36,6 @@ Le système SHALL proposer un onglet « Épargne / Allocations » accessible par
 - **THEN** une ligne vide en édition apparaît ; saisie du nom + montant → écriture allocation
 
 #### Scenario: Suppression d'une enveloppe
-- **WHEN** l'utilisateur actionne « Supprimer » sur une enveloppe (touche Suppr ou bouton)
+- **WHEN** l'utilisateur actionne « Supprimer » sur une enveloppe (touche Suppr ou clic sur la ligne)
 - **THEN** une modale de confirmation ; si confirmée → suppression physique de l'enveloppe du fichier allocations
+- **AND** toute touche autre qu'Entrée annule la modale sans rien écrire

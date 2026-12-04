@@ -13,13 +13,17 @@ use ratatui::Frame;
 use ratatui::backend::TestBackend;
 use ratatui::layout::Rect;
 use rust_decimal::Decimal;
+use rust_decimal_macros::dec;
+use rustledger_core::NaiveDate;
 
 use household_budget::{BudgetGrid, GridCell, GridRow};
-use household_gui::app::{titres_onglets, zones_onglets};
+use household_gui::app::{ActionClique, titres_onglets, zones_onglets};
 use household_gui::viewmodel::{
     BudgetVsReel, CascadeAnnee, GraphesData, LigneJournal, PostingVue, RapportsData, UiData,
 };
-use household_gui::views::{budget, dashboard, git, graphiques, import, journal, saisie};
+use household_gui::views::{
+    budget, dashboard, epargne_allocations, git, graphiques, import, journal, saisie,
+};
 use household_gui::widgets::text_input::TextInput;
 use household_gui::worker::GitDonnees;
 
@@ -2020,4 +2024,298 @@ fn import_profil_defaut_absent_fallback() {
     assert_eq!(profil_selectionne.name, "credit-mutuel-csv");
     // Nettoyer le scratch
     cleanup(main.parent().unwrap().parent().unwrap());
+}
+
+// ------------------------------------------------- Épargne / Allocations ---
+
+/// Vue de référence : valeurs du ledger d'exemple (dispo 30 069,48 ; bloquée 57 000).
+fn vue_allocations_exemple() -> household_core::AllocationsView {
+    let mut enveloppes = BTreeMap::new();
+    enveloppes.insert("Auto".to_string(), dec!(1200));
+    enveloppes.insert("EtudesEnfants".to_string(), dec!(0));
+    enveloppes.insert("Travaux".to_string(), dec!(6250));
+    enveloppes.insert("Vacances".to_string(), dec!(2400));
+    household_core::AllocationsView {
+        enveloppes,
+        disponible: dec!(30069.48),
+        bloquée: dec!(57000),
+    }
+}
+
+/// Texte d'un rendu ratatui de test (cellules concaténées).
+fn texte_rendu(area: Rect, f: impl FnOnce(&mut Frame)) -> String {
+    let backend = TestBackend::new(area.width, area.height);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal.draw(f).unwrap();
+    terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|cellule| cellule.symbol())
+        .collect()
+}
+
+#[test]
+fn epargne_allocations_render() {
+    // spec: consulter-tableau-de-bord/Onglet Épargne / Allocations/Contenu de l'onglet
+    let vue = vue_allocations_exemple();
+    let mut etat = epargne_allocations::UiState::new();
+    let texte = texte_rendu(buffer_rect(), |f| {
+        epargne_allocations::render(f, buffer_rect(), &mut etat, Some(&vue), &mut Vec::new());
+    });
+
+    assert!(texte.contains("Épargne disponible"), "{texte:?}");
+    assert!(texte.contains("30069.48"), "disponible rendue : {texte:?}");
+    assert!(texte.contains("Épargne bloquée"), "{texte:?}");
+    assert!(texte.contains("57000.00"), "bloquée rendue : {texte:?}");
+    assert!(texte.contains("Total alloué"), "{texte:?}");
+    assert!(texte.contains("9850.00"), "total alloué rendu : {texte:?}");
+    assert!(texte.contains("Non alloué"), "{texte:?}");
+    assert!(texte.contains("20219.48"), "non alloué rendu : {texte:?}");
+    for nom in ["Auto", "EtudesEnfants", "Travaux", "Vacances"] {
+        assert!(texte.contains(nom), "enveloppe {nom} absente : {texte:?}");
+    }
+}
+
+#[test]
+fn epargne_allocations_edit() {
+    // spec: consulter-tableau-de-bord/Onglet Épargne / Allocations/Édition inline d'une enveloppe
+    let vue = vue_allocations_exemple();
+    let mut etat = epargne_allocations::UiState::new();
+
+    // Entrée sur la sélection : passe en édition préremplie avec le montant courant.
+    let action = epargne_allocations::on_key(
+        key(KeyCode::Enter, KeyModifiers::NONE),
+        &mut etat,
+        Some(&vue),
+    );
+    assert!(action.is_none(), "Entrée consomme la touche");
+    let (nom, _) = etat.edition.clone().expect("édition ouverte");
+    assert_eq!(nom, "Auto", "1re enveloppe dans l'ordre alphabétique");
+    assert_eq!(etat.edition_input.value, "1200");
+
+    // Remplace par 1500 puis valide.
+    for _ in 0..4 {
+        epargne_allocations::on_key(
+            key(KeyCode::Backspace, KeyModifiers::NONE),
+            &mut etat,
+            Some(&vue),
+        );
+    }
+    for c in ['1', '5', '0', '0'] {
+        epargne_allocations::on_key(
+            key(KeyCode::Char(c), KeyModifiers::NONE),
+            &mut etat,
+            Some(&vue),
+        );
+    }
+    let action = epargne_allocations::on_key(
+        key(KeyCode::Enter, KeyModifiers::NONE),
+        &mut etat,
+        Some(&vue),
+    );
+    assert_eq!(
+        action,
+        Some(epargne_allocations::Action::EcrireAllocation(
+            "Auto".to_string(),
+            dec!(1500)
+        ))
+    );
+    assert!(
+        etat.edition.is_none(),
+        "l'édition se referme après validation"
+    );
+}
+
+#[test]
+fn epargne_allocations_new() {
+    // spec: consulter-tableau-de-bord/Onglet Épargne / Allocations/Création d'une nouvelle enveloppe
+    let vue = vue_allocations_exemple();
+    let mut etat = epargne_allocations::UiState::new();
+
+    epargne_allocations::on_key(
+        key(KeyCode::Char('n'), KeyModifiers::NONE),
+        &mut etat,
+        Some(&vue),
+    );
+    assert!(etat.edition_nom_phase, "phase 1 : saisie du nom");
+    for c in "Voiture".chars() {
+        epargne_allocations::on_key(
+            key(KeyCode::Char(c), KeyModifiers::NONE),
+            &mut etat,
+            Some(&vue),
+        );
+    }
+    epargne_allocations::on_key(
+        key(KeyCode::Enter, KeyModifiers::NONE),
+        &mut etat,
+        Some(&vue),
+    );
+    assert!(!etat.edition_nom_phase, "phase 2 : saisie du montant");
+    for c in "15000".chars() {
+        epargne_allocations::on_key(
+            key(KeyCode::Char(c), KeyModifiers::NONE),
+            &mut etat,
+            Some(&vue),
+        );
+    }
+    let action = epargne_allocations::on_key(
+        key(KeyCode::Enter, KeyModifiers::NONE),
+        &mut etat,
+        Some(&vue),
+    );
+    assert_eq!(
+        action,
+        Some(epargne_allocations::Action::EcrireAllocation(
+            "Voiture".to_string(),
+            dec!(15000)
+        ))
+    );
+}
+
+#[test]
+fn epargne_allocations_delete() {
+    // spec: consulter-tableau-de-bord/Onglet Épargne / Allocations/Suppression d'une enveloppe
+    let vue = vue_allocations_exemple();
+    let mut etat = epargne_allocations::UiState::new();
+
+    // Suppr sur la 1re ligne : la vue demande la suppression, l'App affiche la modale.
+    let action = epargne_allocations::on_key(
+        key(KeyCode::Delete, KeyModifiers::NONE),
+        &mut etat,
+        Some(&vue),
+    );
+    assert_eq!(
+        action,
+        Some(epargne_allocations::Action::SupprimerAllocation(
+            "Auto".to_string()
+        ))
+    );
+}
+
+#[test]
+fn epargne_allocations_click() {
+    // spec: consulter-tableau-de-bord/Onglet Épargne / Allocations/Contenu de l'onglet
+    let vue = vue_allocations_exemple();
+    let mut etat = epargne_allocations::UiState::new();
+    let mut zones = Vec::new();
+    let _ = texte_rendu(buffer_rect(), |f| {
+        epargne_allocations::render(f, buffer_rect(), &mut etat, Some(&vue), &mut zones);
+    });
+
+    // Une zone par ligne visible : 4 enveloppes + la ligne « Nouvelle enveloppe ».
+    assert_eq!(zones.len(), 5, "{zones:?}");
+    for (rang, (zone, action)) in zones.iter().enumerate() {
+        assert_eq!(*action, ActionClique::EpargneLigne(rang), "{zones:?}");
+        assert_eq!(zone.height, 1, "une ligne = une zone");
+    }
+    // Les zones se suivent verticalement.
+    for paire in zones.windows(2) {
+        assert_eq!(paire[1].0.y, paire[0].0.y + 1, "{zones:?}");
+    }
+}
+
+#[test]
+fn epargne_integration() {
+    // spec: epargne-allocations/Calcul des totaux alloué et non alloué/Total alloué inférieur à l'épargne disponible
+    let main = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/ledger/main.beancount");
+    if !main.exists() {
+        eprintln!("ledger absent → suite ignorée");
+        return;
+    }
+    let snapshot = household_core::Snapshot::load(&main).expect("chargement");
+    let aujourdhui: NaiveDate = "2026-04-01".parse().expect("date");
+    let donnees = household_gui::viewmodel::build(&snapshot, aujourdhui).expect("view-model");
+    let vue = donnees.allocations.as_ref().expect("allocations chargées");
+
+    assert_eq!(vue.disponible, dec!(30069.48), "Livret A + LDD");
+    assert_eq!(vue.bloquée, dec!(57000), "PEE 12 000 + AssuranceVie 45 000");
+    assert_eq!(vue.enveloppes.len(), 4);
+    assert_eq!(vue.enveloppes.get("Vacances"), Some(&dec!(2400)));
+    assert_eq!(vue.enveloppes.get("Auto"), Some(&dec!(1200)));
+    assert_eq!(vue.enveloppes.get("Travaux"), Some(&dec!(6250)));
+    assert_eq!(vue.enveloppes.get("EtudesEnfants"), Some(&dec!(0)));
+    assert_eq!(vue.total_alloué(), dec!(9850));
+    assert_eq!(vue.non_alloué(), dec!(20219.48));
+
+    // L'onglet rendu avec ces données montre bien les trois blocs.
+    let mut etat = epargne_allocations::UiState::new();
+    let texte = texte_rendu(buffer_rect(), |f| {
+        epargne_allocations::render(f, buffer_rect(), &mut etat, Some(vue), &mut Vec::new());
+    });
+    assert!(texte.contains("30069.48"), "{texte:?}");
+    assert!(texte.contains("57000.00"), "{texte:?}");
+    assert!(texte.contains("Travaux"), "{texte:?}");
+}
+
+#[test]
+fn epargne_persist() {
+    // spec: epargne-allocations/Écriture d'une allocation (création ou mise à jour)/Mise à jour enveloppe existante
+    let main = common::ledger_copy();
+    let scratch = main.parent().and_then(|p| p.parent()).expect("scratch");
+    let snapshot = household_core::Snapshot::load(&main).expect("chargement");
+    let date: NaiveDate = "2026-12-04".parse().expect("date");
+
+    let apres = household_core::write_allocation(&snapshot, date, "Vacances", dec!(3000))
+        .expect("écriture allocation");
+    // « Recharger » : nouveau view-model depuis le snapshot relu.
+    let donnees = household_gui::viewmodel::build(&apres, date).expect("view-model");
+    let vue = donnees.allocations.as_ref().expect("allocations");
+    assert_eq!(
+        vue.enveloppes.get("Vacances"),
+        Some(&dec!(3000)),
+        "{:?}",
+        vue.enveloppes
+    );
+
+    // L'ancienne ligne datée reste dans le fichier (historique).
+    let fichier = main
+        .parent()
+        .expect("parent")
+        .join("allocations_epargnes.beancount");
+    let texte = std::fs::read_to_string(&fichier).expect("fichier allocations");
+    assert!(texte.contains("2400.00"), "historique conservé : {texte}");
+    assert!(texte.contains("3000"), "nouvelle valeur écrite : {texte}");
+
+    common::cleanup(scratch);
+}
+
+#[test]
+fn epargne_crud() {
+    // spec: epargne-allocations/Suppression physique d'une enveloppe/Suppression d'une enveloppe
+    let main = common::ledger_copy();
+    let scratch = main.parent().and_then(|p| p.parent()).expect("scratch");
+    let snapshot = household_core::Snapshot::load(&main).expect("chargement");
+    let date: NaiveDate = "2026-12-04".parse().expect("date");
+
+    // Création.
+    let cree = household_core::write_allocation(&snapshot, date, "Voiture", dec!(15000))
+        .expect("création");
+    let donnees = household_gui::viewmodel::build(&cree, date).expect("view-model");
+    let vue = donnees.allocations.as_ref().expect("allocations");
+    assert_eq!(vue.enveloppes.get("Voiture"), Some(&dec!(15000)));
+    assert_eq!(vue.enveloppes.len(), 5);
+
+    // Suppression physique.
+    let supprime = household_core::remove_allocation(&cree, "Voiture").expect("suppression");
+    let donnees = household_gui::viewmodel::build(&supprime, date).expect("view-model");
+    let vue = donnees.allocations.as_ref().expect("allocations");
+    assert!(
+        !vue.enveloppes.contains_key("Voiture"),
+        "{:?}",
+        vue.enveloppes
+    );
+    assert_eq!(vue.enveloppes.len(), 4);
+    assert_eq!(vue.enveloppes.get("Vacances"), Some(&dec!(2400)));
+
+    let fichier = main
+        .parent()
+        .expect("parent")
+        .join("allocations_epargnes.beancount");
+    let texte = std::fs::read_to_string(&fichier).expect("fichier allocations");
+    assert!(!texte.contains("Voiture"), "{texte}");
+
+    common::cleanup(scratch);
 }
