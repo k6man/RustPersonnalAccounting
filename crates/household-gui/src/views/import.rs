@@ -32,13 +32,35 @@ pub enum Action {
     Annuler,
 }
 
-/// Correction en cours du libellé d'un brouillon de la preview.
+/// Champ d'un brouillon corrigeable dans la preview.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChampCorrige {
+    /// Libellé (narration) de la transaction.
+    Libelle,
+    /// Compte de contrepartie : la catégorie écrite en face du compte du profil.
+    CompteContrepartie,
+}
+
+impl ChampCorrige {
+    /// Invite affichée dans la barre de correction.
+    #[must_use]
+    fn invite(self) -> &'static str {
+        match self {
+            Self::Libelle => " Libellé ",
+            Self::CompteContrepartie => " Compte de contrepartie ",
+        }
+    }
+}
+
+/// Correction en cours d'un champ d'un brouillon de la preview.
 #[derive(Debug)]
 pub struct Correction {
     /// Index de la ligne corrigée dans `preview`.
     pub index: usize,
-    /// Champ de saisie prérempli avec le libellé courant.
-    pub champ: TextInput,
+    /// Champ corrigé (libellé ou compte de contrepartie).
+    pub champ: ChampCorrige,
+    /// Champ de saisie prérempli avec la valeur courante.
+    pub saisie: TextInput,
 }
 
 /// État de l'écran Import.
@@ -173,29 +195,43 @@ impl UiState {
         }
     }
 
-    /// Ouvre la correction du libellé de la ligne sélectionnée (`e`).
-    fn ouvrir_correction(&mut self, index: usize) {
+    /// Ouvre la correction d'un champ de la ligne sélectionnée (`e` libellé,
+    /// `c` compte de contrepartie), préremplie avec la valeur courante.
+    fn ouvrir_correction(&mut self, index: usize, champ: ChampCorrige) {
         let Some(transaction) = self.preview.get(index) else {
             return;
         };
+        let valeur = match champ {
+            ChampCorrige::Libelle => transaction.libelle.clone(),
+            ChampCorrige::CompteContrepartie => transaction
+                .compte_contrepartie()
+                .unwrap_or(&transaction.compte_cible)
+                .to_string(),
+        };
         self.correction = Some(Correction {
             index,
-            champ: TextInput::with_value(transaction.libelle.clone()),
+            champ,
+            saisie: TextInput::with_value(valeur),
         });
         if let Some(correction) = self.correction.as_mut() {
-            correction.champ.set_focused(true);
+            correction.saisie.set_focused(true);
         }
     }
 
-    /// Valide la correction (Entrée) : le libellé saisi remplace celui du
-    /// brouillon (un libellé vide conserve l'ancien). Aucune écriture ici.
+    /// Valide la correction (Entrée) : la valeur saisie remplace celle du
+    /// brouillon (une saisie vide conserve l'ancienne). Aucune écriture ici.
     fn valider_correction(&mut self) {
         if let Some(correction) = self.correction.take() {
-            let libelle = correction.champ.value.trim().to_string();
+            let valeur = correction.saisie.value.trim().to_string();
             if let Some(transaction) = self.preview.get_mut(correction.index)
-                && !libelle.is_empty()
+                && !valeur.is_empty()
             {
-                transaction.libelle = libelle;
+                match correction.champ {
+                    ChampCorrige::Libelle => transaction.libelle = valeur,
+                    ChampCorrige::CompteContrepartie => {
+                        transaction.remplacer_contrepartie(&valeur);
+                    }
+                }
             }
         }
     }
@@ -220,7 +256,7 @@ impl UiState {
                 KeyCode::Esc => self.correction = None,
                 _ => {
                     if let Some(correction) = self.correction.as_mut() {
-                        correction.champ.on_key(key);
+                        correction.saisie.on_key(key);
                     }
                 }
             }
@@ -299,7 +335,14 @@ impl UiState {
             KeyCode::Char('e') if key.modifiers == KeyModifiers::NONE => {
                 // e = corriger le libellé de la ligne sélectionnée.
                 if let Some(indice) = self.table_state.selected() {
-                    self.ouvrir_correction(indice);
+                    self.ouvrir_correction(indice, ChampCorrige::Libelle);
+                }
+                Action::Aucun
+            }
+            KeyCode::Char('c') if key.modifiers == KeyModifiers::NONE => {
+                // c = corriger le compte de contrepartie (la catégorie).
+                if let Some(indice) = self.table_state.selected() {
+                    self.ouvrir_correction(indice, ChampCorrige::CompteContrepartie);
                 }
                 Action::Aucun
             }
@@ -602,7 +645,7 @@ fn render_tableau(f: &mut Frame, etat: &mut UiState, area: Rect) {
         Cell::from("Libellé").style(Style::default().add_modifier(Modifier::BOLD)),
         Cell::from("Montant").style(Style::default().add_modifier(Modifier::BOLD)),
         Cell::from("Devise").style(Style::default().add_modifier(Modifier::BOLD)),
-        Cell::from("Compte cible").style(Style::default().add_modifier(Modifier::BOLD)),
+        Cell::from("Contrepartie").style(Style::default().add_modifier(Modifier::BOLD)),
         Cell::from("⚠").style(Style::default().add_modifier(Modifier::BOLD)),
     ])
     .height(1)
@@ -653,7 +696,11 @@ fn render_tableau(f: &mut Frame, etat: &mut UiState, area: Rect) {
                 Cell::from(t.libelle.clone()),
                 Cell::from(montant_str).style(montant_style),
                 Cell::from(t.devise.clone()),
-                Cell::from(t.compte_cible.clone()),
+                Cell::from(
+                    t.compte_contrepartie()
+                        .unwrap_or(&t.compte_cible)
+                        .to_string(),
+                ),
                 Cell::from(if t.avertissements.is_empty() {
                     ""
                 } else {
@@ -704,11 +751,11 @@ fn render_tableau(f: &mut Frame, etat: &mut UiState, area: Rect) {
         Constraint::Length(5),  // Incl.
         Constraint::Length(12), // Date
         Constraint::Length(2),  // Flag
-        Constraint::Min(12),    // Tiers
+        Constraint::Length(12), // Tiers
         Constraint::Min(20),    // Libellé
-        Constraint::Length(14), // Montant
-        Constraint::Length(8),  // Devise
-        Constraint::Min(20),    // Compte cible
+        Constraint::Length(13), // Montant
+        Constraint::Length(6),  // Devise
+        Constraint::Min(30),    // Contrepartie (compte complet lisible)
         Constraint::Length(3),  // Avertissement
     ];
 
@@ -785,8 +832,11 @@ fn render_avertissements(f: &mut Frame, etat: &UiState, area: Rect) {
 fn render_aide(f: &mut Frame, etat: &UiState, area: Rect) {
     // Correction en cours : la barre d'aide devient le champ de saisie.
     if let Some(correction) = &etat.correction {
-        let ligne = correction.champ.ligne_avec_curseur();
-        let mut spans = vec![Span::styled(" Libellé ", Style::default().fg(Color::Gray))];
+        let ligne = correction.saisie.ligne_avec_curseur();
+        let mut spans = vec![Span::styled(
+            correction.champ.invite(),
+            Style::default().fg(Color::Gray),
+        )];
         spans.extend(ligne.spans);
         spans.push(Span::styled(
             "   [Entrée] valider   [Échap] annuler",
@@ -907,6 +957,12 @@ fn render_aide(f: &mut Frame, etat: &UiState, area: Rect) {
             Style::default().bg(Color::DarkGray).fg(Color::White),
         ));
         spans.push(Span::styled("Libellé", Style::default().fg(Color::White)));
+        spans.push(Span::raw("  "));
+        spans.push(Span::styled(
+            " c ",
+            Style::default().bg(Color::DarkGray).fg(Color::White),
+        ));
+        spans.push(Span::styled("Compte", Style::default().fg(Color::White)));
         spans.push(Span::raw("  "));
         spans.push(Span::styled(
             " a ",

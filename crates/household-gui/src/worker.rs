@@ -49,6 +49,29 @@ pub struct TransactionImportee {
 }
 
 impl TransactionImportee {
+    /// Compte de contrepartie : premier posting qui n'est pas le compte du
+    /// profil (la catégorie proposée pour cette ligne d'import).
+    #[must_use]
+    pub fn compte_contrepartie(&self) -> Option<&str> {
+        self.postings
+            .iter()
+            .find(|(compte, _, _)| compte != &self.compte_cible)
+            .map(|(compte, _, _)| compte.as_str())
+    }
+
+    /// Remplace le compte de contrepartie (aucun effet s'il n'y en a pas :
+    /// une ligne sans contrepartie n'est pas modifiée au hasard).
+    pub fn remplacer_contrepartie(&mut self, compte: &str) {
+        let cible = self.compte_cible.clone();
+        if let Some(posting) = self
+            .postings
+            .iter_mut()
+            .find(|(compte_actuel, _, _)| *compte_actuel != cible)
+        {
+            posting.0 = compte.to_string();
+        }
+    }
+
     /// Convertit en `Brouillon` pour réutiliser la validation de forme +
     /// l'écriture via le writer existant.
     pub fn vers_brouillon(&self) -> Brouillon {

@@ -2091,10 +2091,10 @@ fn import_inclusion_et_correction_des_brouillons() {
     etat.table_state.select(Some(1));
     etat.on_key(key(KeyCode::Char('e'), KeyModifiers::NONE));
     {
-        let champ = &mut etat.correction.as_mut().expect("correction ouverte").champ;
-        assert_eq!(champ.value, "CB PHARMACIE", "champ prérempli");
-        champ.value.clear();
-        champ.cursor = 0;
+        let saisie = &mut etat.correction.as_mut().expect("correction ouverte").saisie;
+        assert_eq!(saisie.value, "CB PHARMACIE", "champ prérempli");
+        saisie.value.clear();
+        saisie.cursor = 0;
     }
     for touche in "Pharmacie".chars() {
         etat.on_key(key(KeyCode::Char(touche), KeyModifiers::NONE));
@@ -2107,6 +2107,67 @@ fn import_inclusion_et_correction_des_brouillons() {
     let brouillons = etat.brouillons_inclus();
     assert_eq!(brouillons.len(), 1);
     assert_eq!(brouillons[0].libelle, "Pharmacie");
+}
+
+#[test]
+fn import_correction_du_compte_de_contrepartie() {
+    // spec: importer-releve/Import de relevé/Correction du compte de contrepartie
+    let mut etat = etat_import_deux_lignes();
+    etat.table_state.select(Some(0));
+
+    // `c` ouvre le compte de contrepartie, prérempli avec le compte proposé.
+    etat.on_key(key(KeyCode::Char('c'), KeyModifiers::NONE));
+    {
+        let correction = etat.correction.as_ref().expect("correction ouverte");
+        assert_eq!(correction.champ, import::ChampCorrige::CompteContrepartie);
+        assert_eq!(correction.saisie.value, "Expenses:Alimentation:Courses");
+    }
+
+    // Échap annule : le compte proposé reste.
+    for touche in "Expenses:Autres".chars() {
+        etat.on_key(key(KeyCode::Char(touche), KeyModifiers::NONE));
+    }
+    etat.on_key(key(KeyCode::Esc, KeyModifiers::NONE));
+    assert!(etat.correction.is_none(), "Échap referme la correction");
+    assert_eq!(
+        etat.preview[0].compte_contrepartie(),
+        Some("Expenses:Alimentation:Courses"),
+        "annulation : compte inchangé"
+    );
+
+    // Entrée valide : seul le compte de contrepartie de la ligne change.
+    etat.on_key(key(KeyCode::Char('c'), KeyModifiers::NONE));
+    {
+        let saisie = &mut etat.correction.as_mut().expect("correction ouverte").saisie;
+        saisie.value.clear();
+        saisie.cursor = 0;
+    }
+    for touche in "Expenses:Alimentation:Restaurants".chars() {
+        etat.on_key(key(KeyCode::Char(touche), KeyModifiers::NONE));
+    }
+    etat.on_key(key(KeyCode::Enter, KeyModifiers::NONE));
+    assert_eq!(
+        etat.preview[0].compte_contrepartie(),
+        Some("Expenses:Alimentation:Restaurants"),
+        "compte corrigé"
+    );
+    assert_eq!(
+        etat.preview[1].compte_contrepartie(),
+        Some("Expenses:Alimentation:Courses"),
+        "ligne non corrigée intacte"
+    );
+
+    // Le brouillon écrit porte le compte corrigé et le compte du profil.
+    let brouillons = etat.brouillons_inclus();
+    assert_eq!(brouillons.len(), 2);
+    assert_eq!(
+        brouillons[0].lignes[0].compte,
+        "Expenses:Alimentation:Restaurants"
+    );
+    assert_eq!(
+        brouillons[0].lignes[1].compte,
+        "Assets:Banque:CompteCourant"
+    );
 }
 
 #[test]
@@ -2152,6 +2213,10 @@ fn import_render_inclusion_et_correction() {
     assert!(texte.contains("[ ]"), "ligne ignorée : {texte:?}");
     assert!(texte.contains("[x]"), "ligne incluse : {texte:?}");
     assert!(texte.contains("1/2"), "compteur rendu : {texte:?}");
+    assert!(
+        texte.contains("Contrepartie") && texte.contains("Expenses:Alimentation:Courses"),
+        "colonne du compte de contrepartie : {texte:?}"
+    );
 
     // La correction ouverte remplace la barre d'aide par le champ de saisie.
     etat.on_key(key(KeyCode::Char('e'), KeyModifiers::NONE));
