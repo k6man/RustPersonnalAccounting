@@ -2095,15 +2095,16 @@ fn epargne_allocations_edit() {
     assert_eq!(nom, "Auto", "1re enveloppe dans l'ordre alphabétique");
     assert_eq!(etat.edition_input.value, "1200");
 
-    // Remplace par 1500 puis valide.
-    for _ in 0..4 {
-        epargne_allocations::on_key(
-            key(KeyCode::Backspace, KeyModifiers::NONE),
-            &mut etat,
-            Some(&vue),
-        );
-    }
-    for c in ['1', '5', '0', '0'] {
+    // La première frappe remplace la valeur préremplie (pas de concaténation).
+    epargne_allocations::on_key(
+        key(KeyCode::Char('1'), KeyModifiers::NONE),
+        &mut etat,
+        Some(&vue),
+    );
+    assert_eq!(etat.edition_input.value, "1", "valeur remplacée");
+
+    // Complète en 1500 puis valide.
+    for c in ['5', '0', '0'] {
         epargne_allocations::on_key(
             key(KeyCode::Char(c), KeyModifiers::NONE),
             &mut etat,

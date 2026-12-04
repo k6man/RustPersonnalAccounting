@@ -43,6 +43,9 @@ pub struct UiState {
     pub edition_nom_phase: bool,
     /// Buffer de saisie pour le montant en cours d'édition.
     pub edition_buffer: String,
+    /// La valeur du champ est préremplie : la première frappe la remplace
+    /// au lieu de s'y coller (« 1200 » + « 3000 » ne doit pas donner « 12003000 »).
+    pub remplacer_au_premier_char: bool,
     /// Zone de saisie texte pour l'édition.
     pub edition_input: TextInput,
 }
@@ -57,6 +60,7 @@ impl UiState {
             edition: None,
             edition_nom_phase: false,
             edition_buffer: String::new(),
+            remplacer_au_premier_char: false,
             edition_input: TextInput::new(),
         }
     }
@@ -66,6 +70,7 @@ impl UiState {
 pub fn demarrer_nouvelle_enveloppe(state: &mut UiState) {
     state.edition = Some((String::new(), usize::MAX)); // index MAX = nouvelle
     state.edition_nom_phase = true;
+    state.remplacer_au_premier_char = false;
     state.edition_input = TextInput::new().placeholder("Nom de l'enveloppe");
     state.edition_input.set_focused(true);
 }
@@ -261,6 +266,18 @@ pub fn on_key(
 ) -> Option<Action> {
     use crossterm::event::KeyCode;
 
+    // Champ prérempli avec le montant courant : la première frappe repart de
+    // zéro (sinon la saisie se colle à l'ancienne valeur).
+    if state.remplacer_au_premier_char {
+        state.remplacer_au_premier_char = false;
+        if let KeyCode::Char(_) = key.code {
+            state.edition_input = TextInput::new().placeholder("Montant en €");
+            state.edition_input.set_focused(true);
+            state.edition_input.on_key(key);
+            return None;
+        }
+    }
+
     // Si on est en mode édition inline
     if let Some((nom, idx)) = &mut state.edition {
         let is_new = *idx == usize::MAX;
@@ -290,6 +307,7 @@ pub fn on_key(
                     let nom_clone = nom.clone();
                     state.edition = None;
                     state.edition_nom_phase = false;
+                    state.remplacer_au_premier_char = false;
                     state.edition_input = TextInput::new();
                     return Some(Action::EcrireAllocation(nom_clone, montant));
                 }
@@ -300,6 +318,7 @@ pub fn on_key(
                 // Annuler l'édition
                 state.edition = None;
                 state.edition_nom_phase = false;
+                state.remplacer_au_premier_char = false;
                 state.edition_input = TextInput::new();
                 None
             }
@@ -330,6 +349,7 @@ pub fn on_key(
                     if let Some(nom) = enveloppes.get(state.selection) {
                         state.edition = Some((nom.clone(), state.selection));
                         state.edition_nom_phase = false; // Directement phase montant pour existantes
+                        state.remplacer_au_premier_char = true;
                         state.edition_input = TextInput::with_value(
                             view.enveloppes
                                 .get(nom)

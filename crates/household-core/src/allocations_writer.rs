@@ -14,7 +14,7 @@ use rustledger_core::{Amount, Currency, Custom, Directive, MetaValue, NaiveDate}
 
 use crate::error::CoreError;
 use crate::snapshot::Snapshot;
-use crate::writer::{canonical_directive_block, edit_ledger_file};
+use crate::writer::{FileChange, canonical_directive_block, edit_ledger_file, edit_ledger_files};
 
 /// Nom du fichier d'allocations (à la racine du ledger, même niveau que main.beancount).
 pub const ALLOCATIONS_FILE: &str = "allocations_epargnes.beancount";
@@ -54,11 +54,51 @@ pub fn write_allocation(
         None
     };
 
-    edit_ledger_file(&main, target, move |old| {
+    let mut changes = vec![FileChange::new(target, move |old| {
         Ok(Some(normalise(crate::writer::insert_sorted(
             old, &block, &iso, header,
         ))))
-    })
+    })];
+
+    // Un ledger qui n'inclut pas le fichier verrait l'écriture sans effet :
+    // l'include est ajouté dans la même mutation atomique (même règle que
+    // l'include d'une année de budget).
+    if !main_inclut_allocations(&main) {
+        let include_line = format!("include \"{ALLOCATIONS_FILE}\"");
+        changes.push(FileChange::new(main.clone(), move |old| {
+            Ok(Some(ensure_include(old, &include_line)))
+        }));
+    }
+
+    edit_ledger_files(&main, changes)
+}
+
+/// Vrai si `main.beancount` inclut le fichier d'allocations.
+fn main_inclut_allocations(main: &Path) -> bool {
+    let needle = format!("include \"{ALLOCATIONS_FILE}\"");
+    std::fs::read_to_string(main)
+        .map(|texte| texte.lines().any(|l| l.trim() == needle))
+        .unwrap_or(false)
+}
+
+/// Garantit `include "allocations_epargnes.beancount"` dans `main.beancount` :
+/// inséré après le dernier `include` existant (ordre stable et déterministe),
+/// sinon en fin de fichier. Contenu inchangé si l'include est déjà là.
+fn ensure_include(old: &str, include_line: &str) -> String {
+    if old.lines().any(|l| l.trim() == include_line) {
+        return old.to_string();
+    }
+    let mut lignes: Vec<String> = old.lines().map(String::from).collect();
+    let position = lignes
+        .iter()
+        .rposition(|l| l.trim_start().starts_with("include "))
+        .map_or(lignes.len(), |i| i + 1);
+    lignes.insert(position, include_line.to_string());
+    let mut out = lignes.join("\n");
+    if !out.ends_with('\n') {
+        out.push('\n');
+    }
+    out
 }
 
 /// Supprime physiquement une enveloppe d'allocation de `allocations_epargnes.beancount`.
@@ -275,6 +315,43 @@ mod tests {
         assert!(resultat.is_err(), "écriture refusée : {resultat:?}");
         let apres = std::fs::read_to_string(allocations_file(&main)).expect("fichier");
         assert_eq!(avant, apres, "le fichier original reste inchangé");
+        nettoyer(&main);
+    }
+
+    #[test]
+    fn write_allocation_ajoute_l_include_manquant() {
+        // Un ledger sans include verrait l'écriture sans effet : l'include est
+        // ajouté par la même mutation, sinon l'enveloppe reste invisible.
+        let main = scratch_ledger(false, None);
+        let snapshot = Snapshot::load(&main).expect("chargement du ledger scratch");
+        assert!(!main_inclut_allocations(&main), "pas d'include au départ");
+        let date = NaiveDate::new(2026, 11, 22).expect("date");
+
+        let apres = write_allocation(&snapshot, date, "Vacances", dec!(2400)).expect("écriture");
+
+        let main_texte = std::fs::read_to_string(&main).expect("main.beancount");
+        assert!(
+            main_texte.contains("include \"allocations_epargnes.beancount\""),
+            "include ajouté : {main_texte}"
+        );
+        assert!(apres.is_valid(), "ledger valide après ajout de l'include");
+        assert_eq!(
+            parse_allocations(&apres).get("Vacances"),
+            Some(&dec!(2400)),
+            "l'enveloppe est visible dans le snapshot rechargé"
+        );
+
+        // Deuxième écriture : l'include est déjà là, il n'est pas dupliqué.
+        let date2 = NaiveDate::new(2026, 11, 23).expect("date");
+        write_allocation(&apres, date2, "Auto", dec!(1200)).expect("2e écriture");
+        let main_texte = std::fs::read_to_string(&main).expect("main.beancount");
+        assert_eq!(
+            main_texte
+                .matches("include \"allocations_epargnes.beancount\"")
+                .count(),
+            1,
+            "include non dupliqué : {main_texte}"
+        );
         nettoyer(&main);
     }
 

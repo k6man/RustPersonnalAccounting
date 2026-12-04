@@ -1612,6 +1612,89 @@ mod tests {
         Some(app)
     }
 
+    /// Scénario utilisateur complet : un ledger qui n'inclut pas le fichier
+    /// d'allocations, création d'une enveloppe à la main (N puis saisie),
+    /// écriture par le worker, enveloppe visible après rechargement.
+    #[test]
+    fn ecriture_allocation_ajoute_l_include_et_devient_visible() {
+        // spec: garantir-integrite-ecritures/Writer pour allocations_epargnes.beancount/Ajout ou mise à jour d'une allocation
+        use household_core::{ModeLedger, ResolutionLedger, SourceResolution};
+
+        let dir = std::env::temp_dir().join(format!("rpa-e2e-alloc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch e2e");
+        let main = dir.join("main.beancount");
+        std::fs::write(
+            &main,
+            "option \"operating_currency\" \"EUR\"\ninclude \"accounts.beancount\"\n",
+        )
+        .expect("main.beancount");
+        std::fs::write(
+            dir.join("accounts.beancount"),
+            "2024-01-01 open Assets:Epargne:LivretA\n2024-01-01 open Assets:Epargne:LDD\n",
+        )
+        .expect("accounts.beancount");
+
+        let mut app = App::new(
+            ResolutionLedger {
+                chemin: main.clone(),
+                mode: ModeLedger::Reel,
+                source: SourceResolution::Argument,
+                avertissement: None,
+            },
+            Some(Onglet::EpargneAllocations),
+            false,
+        );
+
+        // N → nom → Entrée → montant → Entrée.
+        app.on_key(touche(KeyCode::Char('n')));
+        for c in "Vacances".chars() {
+            app.on_key(touche(KeyCode::Char(c)));
+        }
+        app.on_key(touche(KeyCode::Enter));
+        for c in "2400".chars() {
+            app.on_key(touche(KeyCode::Char(c)));
+        }
+        app.on_key(touche(KeyCode::Enter));
+
+        // Laisse le worker écrire puis recharger.
+        for _ in 0..150 {
+            while let Ok(outcome) = app.outcome_rx.try_recv() {
+                app.traiter_outcome(outcome);
+            }
+            let visible = app
+                .donnees
+                .as_ref()
+                .and_then(|d| d.allocations.as_ref())
+                .is_some_and(|a| a.enveloppes.contains_key("Vacances"));
+            if visible {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+
+        let enveloppes = app
+            .donnees
+            .as_ref()
+            .and_then(|d| d.allocations.as_ref())
+            .map(|a| a.enveloppes.clone());
+        eprintln!("flash = {:?} / enveloppes = {enveloppes:?}", app.flash);
+        assert!(
+            enveloppes
+                .as_ref()
+                .is_some_and(|e| e.contains_key("Vacances")),
+            "enveloppe visible après rechargement : {enveloppes:?} (flash {:?})",
+            app.flash
+        );
+        let main_texte = std::fs::read_to_string(&main).expect("main.beancount");
+        assert!(
+            main_texte.contains("include \"allocations_epargnes.beancount\""),
+            "include ajouté : {main_texte}"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn suppression_allocation_passe_par_la_modale() {
         // spec: consulter-tableau-de-bord/Onglet Épargne / Allocations/Suppression d'une enveloppe
