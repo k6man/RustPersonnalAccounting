@@ -1541,6 +1541,7 @@ mod tests {
 
     #[test]
     fn touches_fonction_changent_d_ecran() {
+        // spec: consulter-tableau-de-bord/Onglet Épargne / Allocations/Affichage de l'onglet
         // F1..F7 = Ctrl+1..7 : F1 → Tableau de bord … F7 → Git.
         let attendus = [
             Onglet::TableauDeBord,

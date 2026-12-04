@@ -2038,7 +2038,7 @@ fn vue_allocations_exemple() -> household_core::AllocationsView {
     household_core::AllocationsView {
         enveloppes,
         disponible: dec!(30069.48),
-        bloquée: dec!(57000),
+        bloquee: dec!(57000),
     }
 }
 
@@ -2228,17 +2228,29 @@ fn epargne_integration() {
     let snapshot = household_core::Snapshot::load(&main).expect("chargement");
     let aujourdhui: NaiveDate = "2026-04-01".parse().expect("date");
     let donnees = household_gui::viewmodel::build(&snapshot, aujourdhui).expect("view-model");
+    // spec: ouvrir-ledger/Comptes Assets:Epargne:Bloque:* dans le plan de comptes/Comptes bloqués ouverts
+    for compte in [
+        "Assets:Epargne:Bloque:PEE",
+        "Assets:Epargne:Bloque:AssuranceVie",
+    ] {
+        assert!(
+            donnees.comptes.iter().any(|c| c.nom == compte),
+            "{compte} absent du plan : {:?}",
+            donnees.comptes.iter().map(|c| &c.nom).collect::<Vec<_>>()
+        );
+    }
+
     let vue = donnees.allocations.as_ref().expect("allocations chargées");
 
     assert_eq!(vue.disponible, dec!(30069.48), "Livret A + LDD");
-    assert_eq!(vue.bloquée, dec!(57000), "PEE 12 000 + AssuranceVie 45 000");
+    assert_eq!(vue.bloquee, dec!(57000), "PEE 12 000 + AssuranceVie 45 000");
     assert_eq!(vue.enveloppes.len(), 4);
     assert_eq!(vue.enveloppes.get("Vacances"), Some(&dec!(2400)));
     assert_eq!(vue.enveloppes.get("Auto"), Some(&dec!(1200)));
     assert_eq!(vue.enveloppes.get("Travaux"), Some(&dec!(6250)));
     assert_eq!(vue.enveloppes.get("EtudesEnfants"), Some(&dec!(0)));
-    assert_eq!(vue.total_alloué(), dec!(9850));
-    assert_eq!(vue.non_alloué(), dec!(20219.48));
+    assert_eq!(vue.total_alloue(), dec!(9850));
+    assert_eq!(vue.non_alloue(), dec!(20219.48));
 
     // L'onglet rendu avec ces données montre bien les trois blocs.
     let mut etat = epargne_allocations::UiState::new();

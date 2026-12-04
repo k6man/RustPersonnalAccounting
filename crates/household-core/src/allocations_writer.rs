@@ -55,9 +55,9 @@ pub fn write_allocation(
     };
 
     edit_ledger_file(&main, target, move |old| {
-        Ok(Some(crate::writer::insert_sorted(
+        Ok(Some(normalise(crate::writer::insert_sorted(
             old, &block, &iso, header,
-        )))
+        ))))
     })
 }
 
@@ -117,10 +117,7 @@ pub fn remove_allocation(snapshot: &Snapshot, nom: &str) -> Result<Snapshot, Cor
             lines.remove(idx);
         }
 
-        // Normalise les lignes vides en excès
-        let content = normalize_blank_lines(lines.join("\n"));
-
-        Ok(Some(content))
+        Ok(Some(normalise(lines.join("\n"))))
     })
 }
 
@@ -136,6 +133,22 @@ fn allocation_directive(date: NaiveDate, nom: &str, montant: Decimal) -> Directi
     )
 }
 
+/// Contenu canonique : une seule ligne vide entre directives, un seul `\n` final.
+///
+/// `insert_sorted` ajoute une ligne vide finale à chaque insertion : sans cette
+/// normalisation, les écritures successives laissaient des lignes vides en fin de
+/// fichier et salissaient les diffs git.
+fn normalise(texte: String) -> String {
+    let mut out = normalize_blank_lines(texte);
+    while out.ends_with("\n\n") {
+        out.pop();
+    }
+    if !out.is_empty() && !out.ends_with('\n') {
+        out.push('\n');
+    }
+    out
+}
+
 /// Normalise les séquences de 3+ lignes vides en une seule ligne vide.
 fn normalize_blank_lines(text: String) -> String {
     let mut out = text;
@@ -148,25 +161,144 @@ fn normalize_blank_lines(text: String) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::allocations::parse_allocations;
     use rust_decimal_macros::dec;
     use std::path::PathBuf;
 
-    fn load_example_snapshot() -> Option<Snapshot> {
-        let main =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/ledger/main.beancount");
-        if !main.exists() {
-            return None;
+    /// Ledger scratch : `main.beancount` (avec ou sans include) et, si `contenu`
+    /// est fourni, le fichier d'allocations à côté.
+    fn scratch_ledger(avec_include: bool, contenu: Option<&str>) -> PathBuf {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "household-alloc-writer-{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&dir).expect("scratch writer");
+        let main = dir.join("main.beancount");
+        let entete = if avec_include {
+            "include \"allocations_epargnes.beancount\"\n"
+        } else {
+            "option \"operating_currency\" \"EUR\"\n"
+        };
+        std::fs::write(&main, entete).expect("écriture main.beancount");
+        if let Some(contenu) = contenu {
+            std::fs::write(dir.join(ALLOCATIONS_FILE), contenu).expect("écriture allocations");
         }
-        Snapshot::load(&main).ok()
+        main
+    }
+
+    fn nettoyer(main: &Path) {
+        if let Some(dir) = main.parent() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
     }
 
     #[test]
-    fn write_allocation_creates_file() {
-        let Some(_snapshot) = load_example_snapshot() else {
-            return;
-        };
-        // Test d'écriture - vérifier que ça ne panique pas
-        // Note: le test réel d'intégration se fait via les tests GUI
+    fn write_allocation_cree_le_fichier() {
+        // spec: epargne-allocations/Écriture d'une allocation (création ou mise à jour)/Nouvelle enveloppe
+        // spec: garantir-integrite-ecritures/Writer pour allocations_epargnes.beancount/Ajout ou mise à jour d'une allocation
+        let main = scratch_ledger(false, None);
+        let snapshot = Snapshot::load(&main).expect("chargement du ledger scratch");
+        let date = NaiveDate::new(2026, 11, 22).expect("date");
+
+        write_allocation(&snapshot, date, "Voiture", dec!(15000)).expect("écriture");
+
+        let texte = std::fs::read_to_string(allocations_file(&main)).expect("fichier créé");
+        assert!(
+            texte.contains("custom \"allocation\" \"Voiture\""),
+            "{texte}"
+        );
+        assert!(texte.contains("15000"), "{texte}");
+        assert!(
+            texte.starts_with("# Allocations d'épargne"),
+            "en-tête : {texte}"
+        );
+        // Fichier canonique : un seul \n final, pas de lignes vides résiduelles.
+        assert!(texte.ends_with("EUR\n"), "fin de fichier : {texte:?}");
+        assert!(
+            !texte.contains("\n\n\n"),
+            "lignes vides en excès : {texte:?}"
+        );
+        nettoyer(&main);
+    }
+
+    #[test]
+    fn write_allocation_refuse_si_le_ledger_est_invalide() {
+        // spec: garantir-integrite-ecritures/Writer pour allocations_epargnes.beancount/Échec de pré-validation
+        let main = scratch_ledger(
+            true,
+            Some("2026-11-01 custom \"allocation\" \"Auto\" 1200 EUR\n"),
+        );
+        let snapshot = Snapshot::load(&main).expect("chargement");
+        let avant = std::fs::read_to_string(allocations_file(&main)).expect("fichier");
+
+        // Le ledger est corrompu APRÈS le chargement : la pré-validation doit refuser.
+        std::fs::write(
+            &main,
+            "include \"allocations_epargnes.beancount\"\ndate invalide !!!\n",
+        )
+        .expect("corruption volontaire");
+
+        let date = NaiveDate::new(2026, 11, 22).expect("date");
+        let resultat = write_allocation(&snapshot, date, "Voiture", dec!(15000));
+
+        assert!(resultat.is_err(), "écriture refusée : {resultat:?}");
+        let apres = std::fs::read_to_string(allocations_file(&main)).expect("fichier");
+        assert_eq!(avant, apres, "le fichier original reste inchangé");
+        nettoyer(&main);
+    }
+
+    #[test]
+    fn write_allocation_historise_et_accepte_zero() {
+        // spec: epargne-allocations/Écriture d'une allocation (création ou mise à jour)/Montant à zéro (suppression logique)
+        let main = scratch_ledger(true, Some(""));
+        let snapshot = Snapshot::load(&main).expect("chargement du ledger scratch");
+        let date = NaiveDate::new(2026, 11, 22).expect("date");
+
+        let apres = write_allocation(&snapshot, date, "EtudesEnfants", dec!(2400)).expect("1re");
+        assert_eq!(
+            parse_allocations(&apres).get("EtudesEnfants"),
+            Some(&dec!(2400))
+        );
+        let apres = write_allocation(&apres, date, "EtudesEnfants", dec!(0)).expect("2e");
+
+        // Les deux lignes restent (historique) ; la dernière valeur datée fait foi.
+        let texte = std::fs::read_to_string(allocations_file(&main)).expect("fichier");
+        assert_eq!(texte.matches("EtudesEnfants").count(), 2, "{texte}");
+        assert!(!texte.contains("\n\n\n"), "{texte:?}");
+        assert_eq!(
+            parse_allocations(&apres).get("EtudesEnfants"),
+            Some(&dec!(0))
+        );
+        nettoyer(&main);
+    }
+
+    #[test]
+    fn remove_allocation_retire_toutes_les_lignes() {
+        // spec: epargne-allocations/Suppression physique d'une enveloppe/Suppression d'une enveloppe
+        // spec: garantir-integrite-ecritures/Writer pour allocations_epargnes.beancount/Suppression physique d'une enveloppe
+        let main = scratch_ledger(
+            true,
+            Some(
+                "2026-11-01 custom \"allocation\" \"Vacances\" 2400 EUR\n\n\
+                 2026-11-02 custom \"allocation\" \"Vacances\" 3000 EUR\n\n\
+                 2026-11-02 custom \"allocation\" \"Auto\" 1200 EUR\n",
+            ),
+        );
+        let snapshot = Snapshot::load(&main).expect("chargement du ledger scratch");
+        assert_eq!(parse_allocations(&snapshot).len(), 2);
+
+        let apres = remove_allocation(&snapshot, "Vacances").expect("suppression");
+
+        let texte = std::fs::read_to_string(allocations_file(&main)).expect("fichier");
+        assert!(!texte.contains("Vacances"), "{texte}");
+        let restantes = parse_allocations(&apres);
+        assert_eq!(restantes.len(), 1, "{restantes:?}");
+        assert_eq!(restantes.get("Auto"), Some(&dec!(1200)));
+        assert!(!texte.contains("\n\n\n"), "{texte:?}");
+        nettoyer(&main);
     }
 
     #[test]

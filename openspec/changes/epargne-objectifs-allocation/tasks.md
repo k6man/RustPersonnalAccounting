@@ -61,6 +61,13 @@
 - [x] 9.1 Mettre à jour `README.md` si nouvelle section "Épargne / Allocations" utile — vérifier : `cargo doc --no-deps` passe
 - [x] 9.2 Vérifier `openspec validate --all --strict` passe — vérifier : commande OK
 
+## Dette de test restante
+
+- [ ] Couvrir le scénario `garantir-integrite-ecritures` / « Verrou concurrent » : l'attente ou
+      l'échec sous verrou `.write.lock` n'est pas testé (dépend du timing).
+- [ ] Couvrir le rechargement automatique (watcher `notify`) après écriture d'une allocation :
+      la persistance est vérifiée par un rechargement explicite, pas par le watcher.
+
 ## Workflow follow-up
 
 - Archive the change after the project's review requirements are satisfied.

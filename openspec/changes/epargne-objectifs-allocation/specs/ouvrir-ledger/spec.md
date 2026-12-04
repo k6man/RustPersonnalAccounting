@@ -15,7 +15,8 @@ Le système SHALL reconnaître et charger le fichier `allocations_epargnes.beanc
 
 #### Scenario: Fichier allocations introuvable mais include déclaré
 - **WHEN** l'include est présent dans `main.beancount` mais le fichier n'existe pas
-- **THEN** le chargement échoue avec une erreur fatale `CoreError` (comportement standard des includes)
+- **THEN** le chargement aboutit mais le ledger est signalé invalide, l'erreur d'include introuvable étant remontée à l'utilisateur (bannière d'erreurs) ; aucune allocation n'est exposée
+- **AND** le comportement est celui, standard, des includes de rustledger — pas un échec fatal du chargement
 
 ### Requirement: Comptes Assets:Epargne:Bloque:* dans le plan de comptes
 Le système SHALL exposer les comptes `Assets:Epargne:Bloque:*` (PEE, AssuranceVie, etc.) dans la liste des comptes ouverts, avec leurs devises et métadonnées, pour permettre le calcul de l'épargne bloquée.

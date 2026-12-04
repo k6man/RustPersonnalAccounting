@@ -90,10 +90,19 @@ croyant écrire dans le vrai ledger).
   agrégat « Autres »), cascade annuelle suivant l'**identité comptable**
   Revenus − Dépenses = Δ patrimoine (l'épargne nette, non additive, est en
   barre d'information à part — pas de double-compte des intérêts),
-  budget vs réel du mois en barres groupées. Raccourcis Ctrl+1 à Ctrl+7.
+  budget vs réel du mois en barres groupées. Raccourcis Ctrl+1 à Ctrl+9
+  (ou F1..F9) pour changer d'écran.
 - **Git** : statut des fichiers modifiés, résumé du diff, message de commit
   suggéré (`ledger: AAAA-MM — saisie/édition…`), historique filtré sur le
   ledger. Le commit valide le ledger avant d'indexer (ADR-002).
+- **Épargne / Allocations** (Ctrl+9 ou F9) : épargne disponible (Livret A +
+  LDD, hors comptes bloqués), enveloppes d'objectifs avec part du total
+  alloué, reste non alloué (rouge si négatif) et épargne bloquée (PEE,
+  assurance vie) présentée à part. Enveloppes lues dans
+  `allocations_epargnes.beancount` (`custom "allocation" "Nom" montant`, la
+  dernière valeur datée fait foi) : édition inline avec Entrée, création avec
+  N, suppression avec confirmation (Suppr). Toute écriture passe par le
+  writer atomique du ledger (copie scratch + pré-validation + rename).
 
 ## Structure
 
@@ -104,6 +113,7 @@ croyant écrire dans le vrai ledger).
   accounts.beancount        # open/close + plan de comptes (noms français, sans accents)
   commodities.beancount
   /budgets/2026.beancount   # budgets : custom "budget" (convention Fava)
+  allocations_epargnes.beancount # enveloppes d'épargne : custom "allocation"
   /transactions/2025…       # un fichier par mois ; croisement par date
   README.md                 # rappel : exemple ≠ vrai ledger (hors dépôt)
 /crates

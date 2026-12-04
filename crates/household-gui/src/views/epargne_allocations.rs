@@ -101,11 +101,11 @@ pub fn render(
         );
         let bloquee_text = format!(
             "Épargne bloquée (PEE, Assurance Vie…) : {:.2} €",
-            view.bloquée
+            view.bloquee
         );
         let total_text = format!(
             "Patrimoine épargne total : {:.2} €",
-            view.disponible + view.bloquée
+            view.disponible + view.bloquee
         );
 
         let resume = Paragraph::new(vec![
@@ -130,8 +130,8 @@ pub fn render(
     if let Some(view) = allocations {
         for (nom, montant) in &view.enveloppes {
             enveloppes_noms.push(nom.clone());
-            let pct = if view.total_alloué() > Decimal::ZERO {
-                (*montant / view.total_alloué() * Decimal::from(100))
+            let pct = if view.total_alloue() > Decimal::ZERO {
+                (*montant / view.total_alloue() * Decimal::from(100))
                     .round_dp(1)
                     .to_string()
             } else {
@@ -225,7 +225,7 @@ pub fn render(
 
     // --- Zone 3 : Totaux ---
     if let Some(view) = allocations {
-        let non_alloue = view.non_alloué();
+        let non_alloue = view.non_alloue();
         let non_alloue_style = if non_alloue < Decimal::ZERO {
             Style::default().fg(Color::Red).add_modifier(Modifier::BOLD)
         } else {
@@ -236,7 +236,7 @@ pub fn render(
             Line::from(vec![
                 Span::raw("Total alloué : "),
                 Span::styled(
-                    format!("{:.2} €", view.total_alloué()),
+                    format!("{:.2} €", view.total_alloue()),
                     Style::default().fg(Color::Cyan),
                 ),
             ]),
@@ -390,7 +390,7 @@ mod tests {
                 m
             },
             disponible: dec!(30069),
-            bloquée: dec!(0),
+            bloquee: dec!(0),
         };
 
         // Down
@@ -420,7 +420,7 @@ mod tests {
                 m
             },
             disponible: dec!(30069),
-            bloquée: dec!(0),
+            bloquee: dec!(0),
         };
 
         let action = on_key(
@@ -443,7 +443,7 @@ mod tests {
                 m
             },
             disponible: dec!(30069),
-            bloquée: dec!(0),
+            bloquee: dec!(0),
         };
 
         // 1. Press 'n' to create new envelope
@@ -515,7 +515,7 @@ mod tests {
         let view = AllocationsView {
             enveloppes: std::collections::BTreeMap::new(),
             disponible: dec!(30069),
-            bloquée: dec!(0),
+            bloquee: dec!(0),
         };
 
         // Press 'n' to create new envelope
@@ -544,7 +544,7 @@ mod tests {
         let view = AllocationsView {
             enveloppes: std::collections::BTreeMap::new(),
             disponible: dec!(30069),
-            bloquée: dec!(0),
+            bloquee: dec!(0),
         };
 
         // Press 'n' to create new envelope

@@ -23,20 +23,20 @@ pub struct AllocationsView {
     /// Épargne disponible (somme LivretA + LDD, hors comptes Bloqué).
     pub disponible: Decimal,
     /// Épargne bloquée (somme comptes Assets:Epargne:Bloque:*).
-    pub bloquée: Decimal,
+    pub bloquee: Decimal,
 }
 
 impl AllocationsView {
     /// Total alloué = somme des montants de toutes les enveloppes.
     #[must_use]
-    pub fn total_alloué(&self) -> Decimal {
+    pub fn total_alloue(&self) -> Decimal {
         self.enveloppes.values().copied().sum()
     }
 
     /// Non alloué = disponible − total_alloué (peut être négatif).
     #[must_use]
-    pub fn non_alloué(&self) -> Decimal {
-        self.disponible - self.total_alloué()
+    pub fn non_alloue(&self) -> Decimal {
+        self.disponible - self.total_alloue()
     }
 
     /// Vrai si au moins une enveloppe est définie.
@@ -73,11 +73,12 @@ pub fn parse_allocations(snapshot: &Snapshot) -> BTreeMap<String, Decimal> {
             continue;
         };
         let key = (custom.date, nom.as_str().to_string());
-        // On garde la plus récente (date, puis nom pour tri stable)
+        // On garde la plus récente : `>=` pour que, à date égale, la ligne
+        // rencontrée en dernier (donc la plus récemment écrite) fasse foi.
         by_name
             .entry(nom.as_str().to_string())
             .and_modify(|existing| {
-                if key > (existing.0, existing.1.clone()) {
+                if key >= (existing.0, existing.1.clone()) {
                     *existing = (custom.date, nom.as_str().to_string(), amt.number);
                 }
             })
@@ -134,12 +135,12 @@ pub fn build_allocations_view(
 ) -> Result<AllocationsView, crate::error::CoreError> {
     let enveloppes = parse_allocations(snapshot);
     let disponible = compute_epargne_disponible(snapshot)?;
-    let bloquée = compute_epargne_bloquee(snapshot)?;
+    let bloquee = compute_epargne_bloquee(snapshot)?;
 
     Ok(AllocationsView {
         enveloppes,
         disponible,
-        bloquée,
+        bloquee,
     })
 }
 
@@ -189,8 +190,24 @@ mod tests {
     }
 
     #[test]
+    fn include_declare_sans_fichier_echoue() {
+        // spec: ouvrir-ledger/Prise en charge du fichier allocations_epargnes.beancount/Fichier allocations introuvable mais include déclaré
+        let main = scratch_main("include \"allocations_epargnes.beancount\"\n");
+        let snapshot = Snapshot::load(&main).expect("le chargement aboutit");
+        // Le loader ne fait pas échouer le chargement : l'include introuvable
+        // remonte comme erreur du ledger (bannière d'erreurs de la GUI).
+        assert!(
+            !snapshot.is_valid(),
+            "include introuvable → ledger invalide"
+        );
+        assert!(parse_allocations(&snapshot).is_empty());
+        cleanup(&main);
+    }
+
+    #[test]
     fn parse_allocations_exemple() {
         // spec: epargne-allocations/Lecture du fichier allocations/Fichier allocations présent avec plusieurs enveloppes
+        // spec: epargne-allocations/Lecture du fichier allocations/Enveloppe à zéro
         let Some(snapshot) = load_example_snapshot() else {
             return;
         };
@@ -220,6 +237,7 @@ mod tests {
     #[test]
     fn compute_epargne_disponible_excludes_bloque() {
         // spec: epargne-allocations/Calcul de l'épargne disponible non bloquée/Comptes LivretA et LDD seulement
+        // spec: epargne-allocations/Calcul de l'épargne disponible non bloquée/Compte bloqué présent
         let Some(snapshot) = load_example_snapshot() else {
             return;
         };
@@ -230,6 +248,8 @@ mod tests {
 
     #[test]
     fn compute_epargne_bloquee_only_bloque() {
+        // spec: epargne-allocations/Calcul de l'épargne bloquée/PEE et AssuranceVie
+        // spec: ouvrir-ledger/Comptes Assets:Epargne:Bloque:* dans le plan de comptes/Comptes bloqués ouverts
         let Some(snapshot) = load_example_snapshot() else {
             return;
         };
@@ -245,18 +265,19 @@ mod tests {
         view.enveloppes.insert("Auto".to_string(), dec!(1200));
         view.disponible = dec!(30069.48);
 
-        assert_eq!(view.total_alloué(), dec!(3600));
-        assert_eq!(view.non_alloué(), dec!(26469.48));
+        assert_eq!(view.total_alloue(), dec!(3600));
+        assert_eq!(view.non_alloue(), dec!(26469.48));
     }
 
     #[test]
     fn allocations_view_negative_non_alloue() {
+        // spec: epargne-allocations/Calcul des totaux alloué et non alloué/Total alloué supérieur à l'épargne disponible
         let mut view = AllocationsView::default();
         view.enveloppes.insert("Vacances".to_string(), dec!(20000));
         view.enveloppes.insert("Travaux".to_string(), dec!(15000));
         view.disponible = dec!(30000);
 
-        assert_eq!(view.total_alloué(), dec!(35000));
-        assert_eq!(view.non_alloué(), dec!(-5000));
+        assert_eq!(view.total_alloue(), dec!(35000));
+        assert_eq!(view.non_alloue(), dec!(-5000));
     }
 }

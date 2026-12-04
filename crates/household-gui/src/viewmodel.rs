@@ -328,7 +328,7 @@ pub fn build(snapshot: &Snapshot, aujourdhui: NaiveDate) -> Result<UiData, Strin
     let allocations_view = household_core::build_allocations_view(snapshot).ok();
     let epargne_bloquee = allocations_view
         .as_ref()
-        .map(|v| v.bloquée)
+        .map(|v| v.bloquee)
         .unwrap_or(Decimal::ZERO);
 
     // Grilles budgétaires par année budgétée (éditeur + carte du mois).
@@ -479,7 +479,7 @@ pub fn build_with_allocations(
 ) -> Result<UiData, String> {
     let mut data = build(snapshot, aujourdhui)?;
     data.allocations = Some(allocations_view.clone());
-    data.epargne_bloquee = allocations_view.bloquée;
+    data.epargne_bloquee = allocations_view.bloquee;
     Ok(data)
 }
 
