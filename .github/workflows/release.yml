@@ -56,10 +56,12 @@ jobs:
           if-no-files-found: error
 
   # macOS : une seule machine (arm64) compile les deux architectures ; le SDK
-  # d'Apple lie l'autre architecture sans runner Intel dédié.
+  # d'Apple lie l'autre architecture sans runner Intel dédié. `macos-14` est
+  # retiré depuis le 2 novembre 2026 (les jobs étaient annulés à l'allocation),
+  # `macos-15` est la première image arm64 encore servie.
   macos:
     name: macOS ${{ matrix.target }}
-    runs-on: macos-14
+    runs-on: macos-15
     strategy:
       fail-fast: false
       matrix:
