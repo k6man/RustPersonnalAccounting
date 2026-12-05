@@ -5,11 +5,13 @@
 //!
 //! ```text
 //! household-cli check [<main.beancount>]    # exit 0 valide, 1 invalide, 2 usage
-//! household-cli balances [<main.beancount>] [--date=AAAA-MM-JJ]
+//! household-cli balances [<main.beancount>] [--date AAAA-MM-JJ]
 //! ```
 //!
-//! Les arguments de `balances` sont acceptés dans n'importe quel ordre. Sans
-//! chemin explicite, la chaîne de résolution standard s'applique (variable
+//! Les arguments de `balances` sont acceptés dans n'importe quel ordre ; la
+//! valeur de `--date` est l'argument **suivant** (forme séparée uniquement,
+//! `--date=…` est refusée). Sans chemin explicite, la chaîne de résolution
+//! standard s'applique (variable
 //! `RPA_LEDGER`, puis ledger d'exemple du dépôt avec avertissement) — cf.
 //! `household_core::resolution`.
 
@@ -19,7 +21,7 @@ use household_core::{ModeLedger, Snapshot, Through, VAR_ENV, resoudre_ledger};
 use rustledger_core::NaiveDate;
 use rustledger_loader::ErrorSeverity;
 
-const USAGE: &str = "usage: household-cli check [<main.beancount>]\n       household-cli balances [<main.beancount>] [--date=AAAA-MM-JJ]\n\nbalances : arguments dans n'importe quel ordre";
+const USAGE: &str = "usage: household-cli check [<main.beancount>]\n       household-cli balances [<main.beancount>] [--date AAAA-MM-JJ]\n\nbalances : arguments dans n'importe quel ordre, valeur de --date dans l'argument suivant";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -63,14 +65,22 @@ fn parse_chemin(args: &[String]) -> Result<Option<PathBuf>, ()> {
     }
 }
 
-/// Arguments de `balances` : chemin positionnel optionnel et `--date=…`, dans
-/// n'importe quel ordre ; toute option inconnue, date illisible ou argument en
-/// trop est un usage invalide (code 2).
+/// Arguments de `balances` : chemin positionnel optionnel et `--date AAAA-MM-JJ`
+/// (valeur dans l'argument **suivant**), dans n'importe quel ordre. Une forme
+/// collée `--date=…`, une date illisible, une valeur manquante, une option
+/// inconnue ou un argument en trop sont un usage invalide (code 2).
 fn parse_balances(args: &[String]) -> Result<(Option<PathBuf>, Option<NaiveDate>), ()> {
     let mut chemin = None;
     let mut date = None;
-    for arg in args {
-        if let Some(brut) = arg.strip_prefix("--date=") {
+    let mut restants = args.iter();
+    while let Some(arg) = restants.next() {
+        if arg == "--date" {
+            // Forme séparée : le jeton suivant est toujours la valeur, même
+            // s'il commence par `-` — une date invalide reste une erreur.
+            let Some(brut) = restants.next() else {
+                eprintln!("✗ --date attend une date : --date AAAA-MM-JJ");
+                return Err(());
+            };
             let Ok(jour) = brut.parse::<NaiveDate>() else {
                 eprintln!("✗ date invalide : {brut} (attendu AAAA-MM-JJ)");
                 return Err(());
@@ -79,11 +89,10 @@ fn parse_balances(args: &[String]) -> Result<(Option<PathBuf>, Option<NaiveDate>
                 eprintln!("✗ --date donnée plusieurs fois");
                 return Err(());
             }
-        } else if arg == "--date" {
-            // Forme séparée (`--date 2026-01-01`) : la valeur serait prise
-            // pour le chemin du ledger. Le message dit la forme attendue au
-            // lieu de la seule option inconnue.
-            eprintln!("✗ --date attend une valeur : --date=AAAA-MM-JJ");
+        } else if arg.starts_with("--date=") {
+            // Forme collée : non acceptée, une seule syntaxe (change
+            // `date-separee-pour-balances`). Le message dit la forme attendue.
+            eprintln!("✗ --date prend sa valeur dans l'argument suivant : --date AAAA-MM-JJ");
             return Err(());
         } else if arg.starts_with('-') {
             eprintln!("✗ option inconnue : {arg}");

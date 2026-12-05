@@ -171,7 +171,7 @@ fn check_usage_invalide_sort_en_deux() {
 #[test]
 fn balances_date_invalide_sort_en_deux() {
     let (racine, main) = ledger(VALIDE, "valide");
-    let sortie = cli(&["balances", "--date=2026-13-01", str_de(&main)]);
+    let sortie = cli(&["balances", "--date", "2026-13-01", str_de(&main)]);
     common::cleanup(&racine);
     assert_eq!(sortie.code, 2, "stderr: {}", sortie.stderr);
     assert!(sortie.stderr.contains("date invalide"), "{}", sortie.stderr);
@@ -182,7 +182,7 @@ fn balances_date_invalide_sort_en_deux() {
 fn balances_date_seule_resout_le_ledger_et_filtre_a_la_date() {
     let (racine, main) = ledger(VALIDE, "valide");
     let output = Command::new(BIN)
-        .args(["balances", "--date=2026-01-15"])
+        .args(["balances", "--date", "2026-01-15"])
         .env(VAR_ENV, &main)
         .output()
         .expect("exécution de household-cli");
@@ -199,8 +199,8 @@ fn balances_date_seule_resout_le_ledger_et_filtre_a_la_date() {
 #[test]
 fn balances_chemin_puis_date_comme_l_ordre_inverse() {
     let (racine, main) = ledger(VALIDE, "valide");
-    let apres = cli(&["balances", str_de(&main), "--date=2026-01-15"]);
-    let avant = cli(&["balances", "--date=2026-01-15", str_de(&main)]);
+    let apres = cli(&["balances", str_de(&main), "--date", "2026-01-15"]);
+    let avant = cli(&["balances", "--date", "2026-01-15", str_de(&main)]);
     common::cleanup(&racine);
     assert_eq!(apres.code, 0, "stderr: {}", apres.stderr);
     assert_eq!(avant.code, 0, "stderr: {}", avant.stderr);
@@ -212,17 +212,30 @@ fn balances_chemin_puis_date_comme_l_ordre_inverse() {
     );
 }
 
-/// Forme séparée `--date 2026-01-01` : usage invalide (la spec ne connaît
-/// que `--date=…`), mais le message indique la forme attendue.
+// spec: valider-et-versionner/Commande balances/Forme collée refusée
 #[test]
-fn balances_date_separee_donne_la_forme_attendue() {
+fn balances_forme_collee_refusee() {
     let (racine, main) = ledger(VALIDE, "valide");
-    let sortie = cli(&["balances", "--date", "2026-01-15", str_de(&main)]);
+    let sortie = cli(&["balances", "--date=2026-01-15", str_de(&main)]);
     common::cleanup(&racine);
     assert_eq!(sortie.code, 2, "stderr: {}", sortie.stderr);
     assert!(
-        sortie.stderr.contains("--date=AAAA-MM-JJ"),
+        sortie.stderr.contains("--date AAAA-MM-JJ"),
         "le message doit donner la forme attendue : {}",
+        sortie.stderr
+    );
+}
+
+// spec: valider-et-versionner/Commande balances/Valeur manquante
+#[test]
+fn balances_date_sans_valeur_sort_en_deux() {
+    let (racine, main) = ledger(VALIDE, "valide");
+    let sortie = cli(&["balances", str_de(&main), "--date"]);
+    common::cleanup(&racine);
+    assert_eq!(sortie.code, 2, "stderr: {}", sortie.stderr);
+    assert!(
+        sortie.stderr.contains("--date attend une date"),
+        "le message doit attendre une date : {}",
         sortie.stderr
     );
 }
