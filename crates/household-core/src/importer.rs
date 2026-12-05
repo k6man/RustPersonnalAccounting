@@ -31,21 +31,35 @@ impl ImportersConfig {
     /// Fichier absent ou illisible → config vide (jamais de panique).
     #[must_use]
     pub fn charger(chemin: Option<&Path>) -> Self {
+        Self::charger_avec_diagnostic(chemin).0
+    }
+
+    /// Comme [`Self::charger`], en renvoyant aussi le motif d'une
+    /// configuration illisible : l'écran Import l'affiche au lieu de
+    /// présenter une liste de profils vide sans explication.
+    #[must_use]
+    pub fn charger_avec_diagnostic(chemin: Option<&Path>) -> (Self, Option<String>) {
         let Some(chemin) = chemin else {
-            return Self::default();
+            return (Self::default(), None);
         };
         match std::fs::read_to_string(chemin) {
             Ok(texte) => match toml::from_str(&texte) {
-                Ok(config) => config,
+                Ok(config) => (config, None),
                 Err(e) => {
-                    eprintln!(
-                        "⚠ importers.toml illisible ({}) : {e} — config vide utilisée",
-                        chemin.display()
-                    );
-                    Self::default()
+                    let motif: String = e.to_string().lines().take(2).collect::<Vec<_>>().join(" ");
+                    let message =
+                        format!("importers.toml illisible ({}) : {motif}", chemin.display());
+                    eprintln!("⚠ {message} — config vide utilisée");
+                    (Self::default(), Some(message))
                 }
             },
-            Err(_) => Self::default(),
+            Err(e) => (
+                Self::default(),
+                Some(format!(
+                    "importers.toml illisible ({}) : {e}",
+                    chemin.display()
+                )),
+            ),
         }
     }
 }
@@ -67,9 +81,12 @@ pub struct ImporterProfile {
     #[serde(default)]
     pub currency: Option<String>,
     /// Options CSV — toutes au niveau de la table (aplaties via `flatten`).
-    /// Inconnues ignorées grâce à `default` sur HashMap.
+    /// Valeurs TOML typées : `rledger` 0.24 refuse `skip_header = "false"`
+    /// (booléen attendu) et accepte `skip_rows = 0` ou `mappings = []` :
+    /// une map de chaînes faisait échouer la désérialisation du fichier
+    /// entier, donc perdre tous les profils.
     #[serde(default, flatten)]
-    pub options: HashMap<String, String>,
+    pub options: HashMap<String, toml::Value>,
 }
 
 impl ImporterProfile {
@@ -85,12 +102,27 @@ impl ImporterProfile {
         self.r#type.eq_ignore_ascii_case("ofx") || self.r#type.eq_ignore_ascii_case("qfx")
     }
 
+    /// Valeur brute d'une option (`None` si absente).
+    #[must_use]
+    pub fn option(&self, cle: &str) -> Option<&toml::Value> {
+        self.options.get(cle)
+    }
+
+    /// Option texte ; une option d'un autre type (booléen, nombre, liste)
+    /// renvoie `None` au lieu de faire échouer le chargement.
+    #[must_use]
+    pub fn option_texte(&self, cle: &str) -> Option<&str> {
+        self.option(cle).and_then(toml::Value::as_str)
+    }
+
     /// Construit les arguments `rledger extract` pour ce profil.
     /// Ne comprend PAS le fichier source (à ajouter par l'appelant).
     #[must_use]
     pub fn arguments_rledger(&self) -> Vec<String> {
+        // `--profile` ne sélectionne pas le profil quand le nom du fichier
+        // ne correspond à aucun motif : `--importer` le fait toujours.
         let mut args = vec![
-            "--profile".to_string(),
+            "--importer".to_string(),
             self.name.clone(),
             "--account".to_string(),
             self.account.clone(),
@@ -193,8 +225,9 @@ pub fn resoudre_importers(chemin_ledger: &Path) -> ResolutionImporters {
 pub fn charger_importers_pour_ledger(
     chemin_ledger: &Path,
 ) -> (ImportersConfig, ResolutionImporters) {
-    let resolution = resoudre_importers(chemin_ledger);
-    let config = ImportersConfig::charger(resolution.chemin.as_deref());
+    let mut resolution = resoudre_importers(chemin_ledger);
+    let (config, erreur) = ImportersConfig::charger_avec_diagnostic(resolution.chemin.as_deref());
+    resolution.avertissement = erreur;
     (config, resolution)
 }
 
@@ -235,8 +268,8 @@ delimiter = ";"
         assert!(p.est_csv());
         assert_eq!(p.account, "Assets:Test");
         assert_eq!(p.currency, Some("EUR".to_string()));
-        assert_eq!(p.options.get("date_column"), Some(&"Date".to_string()));
-        assert_eq!(p.options.get("delimiter"), Some(&";".to_string()));
+        assert_eq!(p.option_texte("date_column"), Some("Date"));
+        assert_eq!(p.option_texte("delimiter"), Some(";"));
     }
 
     #[test]
@@ -330,6 +363,45 @@ currency = "USD"
     }
 
     #[test]
+    fn options_typees_sans_perdre_les_profils() {
+        let toml = r#"
+[[importers]]
+name = "csv-type"
+type = "csv"
+account = "Assets:Test"
+skip_rows = 0
+skip_header = false
+mappings = []
+"#;
+        let config: ImportersConfig = toml::from_str(toml).expect("deserialisation");
+        assert_eq!(config.importers.len(), 1);
+        let p = &config.importers[0];
+        assert_eq!(
+            p.option("skip_rows").and_then(toml::Value::as_integer),
+            Some(0)
+        );
+        assert_eq!(
+            p.option("skip_header").and_then(toml::Value::as_bool),
+            Some(false)
+        );
+        assert!(
+            p.option("mappings")
+                .and_then(toml::Value::as_array)
+                .is_some_and(Vec::is_empty)
+        );
+    }
+
+    #[test]
+    fn diagnostic_configuration_illisible() {
+        let chemin = creer_fichier_temporaire("[[importers]]\nname = 3\n");
+        let (config, erreur) = ImportersConfig::charger_avec_diagnostic(Some(&chemin));
+        assert!(config.importers.is_empty());
+        let erreur = erreur.expect("motif expose");
+        assert!(erreur.contains("illisible"), "{erreur}");
+        nettoyer(&chemin);
+    }
+
+    #[test]
     fn arguments_rledger_de_base() {
         let profil = ImporterProfile {
             name: "mon-csv".to_string(),
@@ -339,7 +411,7 @@ currency = "USD"
             options: HashMap::new(),
         };
         let args = profil.arguments_rledger();
-        assert!(args.contains(&"--profile".to_string()));
+        assert!(args.contains(&"--importer".to_string()));
         assert!(args.contains(&"mon-csv".to_string()));
         assert!(args.contains(&"--account".to_string()));
         assert!(args.contains(&"Assets:Test".to_string()));

@@ -31,11 +31,12 @@
 #   skip_rows        = 0                # lignes d'en-tête à ignorer
 #   skip_header      = false            # alias de skip_rows
 #   invert_amounts   = false            # inverser le signe des montants
-#   invert_sign      = false            # alias de invert_amounts
-#   include_zero_amounts = false        # garder les lignes à 0
-#   auto             = false            # auto-détection format CSV
-#   no_header        = false            # pas de ligne d'en-tête
-#   use_merchant_dict = "true"            # catégoriser via dictionnaire marchands
+#   use_merchant_dict = true            # catégoriser via dictionnaire marchands
+#   filename_pattern = "*.csv"          # choisir ce profil sans --importer
+#
+# Seules ces clés sont acceptées par rledger 0.24 (une clé inconnue, un
+# booléen quoté ou une option de la ligne de commande comme `auto` ou
+# `include_zero_amounts` font refuser le fichier entier).
 #   default_expense  = "Expenses:Unknown" # compte de dépense par défaut
 #   default_income   = "Income:Unknown"   # compte de revenu par défaut
 #   mappings         = []               # règles de catégorisation (voir docs rledger)
@@ -56,7 +57,7 @@ payee_column = "Tiers"
 amount_column = "Montant"
 amount_locale = "fr_FR"
 delimiter = ";"
-use_merchant_dict = "true"
+use_merchant_dict = true
 
 [[importers]]
 name = "boursorama-csv"
@@ -70,7 +71,7 @@ payee_column = "Bénéficiaire"
 amount_column = "Montant"
 amount_locale = "fr_FR"
 delimiter = ","
-use_merchant_dict = "true"
+use_merchant_dict = true
 
 [[importers]]
 name = "lcl-csv"
@@ -84,8 +85,8 @@ payee_column = "Tiers"
 amount_column = "Montant"
 amount_locale = "fr_FR"
 delimiter = ";"
-invert_sign = "true"
-use_merchant_dict = "true"
+invert_amounts = true
+use_merchant_dict = true
 
 [[importers]]
 name = "bnp-csv"
@@ -100,7 +101,7 @@ debit_column = "Débit"
 credit_column = "Crédit"
 amount_locale = "fr_FR"
 delimiter = ";"
-use_merchant_dict = "true"
+use_merchant_dict = true
 
 [[importers]]
 name = "generic-euro-csv"
@@ -114,7 +115,7 @@ payee_column = "Payee"
 amount_column = "Amount"
 amount_locale = "en_US"
 delimiter = ","
-use_merchant_dict = "true"
+use_merchant_dict = true
 
 [[importers]]
 name = "generic-usd-csv"
@@ -128,7 +129,7 @@ payee_column = "Payee"
 amount_column = "Amount"
 amount_locale = "en_US"
 delimiter = ","
-use_merchant_dict = "true"
+use_merchant_dict = true
 
 [[importers]]
 name = "credit-mutuel-ofx"

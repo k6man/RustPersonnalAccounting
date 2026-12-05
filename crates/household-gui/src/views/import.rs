@@ -112,14 +112,24 @@ pub struct UiState {
     /// Profil d'import par défaut configuré dans les préférences (nom du profil).
     /// Utilisé au chargement pour pré-sélectionner le bon profil.
     pub profil_defaut: Option<String>,
+    /// Profils chargés au moins une fois : `importers.toml` n'est plus relu à
+    /// chaque image (une config sans profil ne boucle plus sur un écran vide).
+    pub profils_charges: bool,
+    /// Motif d'une configuration d'import illisible — affiché pour que
+    /// « aucun profil » ne soit pas une impasse silencieuse.
+    pub erreur_profils: Option<String>,
+    /// Une entrée par ligne de `preview` : déjà présente dans le ledger ?
+    pub doublons: Vec<bool>,
 }
 
 impl UiState {
     /// Charge les profils depuis le ledger actif.
     pub fn charger_profils(&mut self, main: &std::path::Path) {
         let (config, resolution) = charger_importers_pour_ledger(main);
+        self.erreur_profils = resolution.avertissement.clone();
         self.profils = config.importers;
         self.resolution = Some(resolution);
+        self.profils_charges = true;
 
         // Si un profil par défaut est configuré, essayer de le sélectionner
         if let Some(ref defaut) = self.profil_defaut {
@@ -139,6 +149,7 @@ impl UiState {
     pub fn reset_apres_ecriture(&mut self) {
         self.preview.clear();
         self.incluses.clear();
+        self.doublons.clear();
         self.correction = None;
         self.message_import = None;
         self.avertissements_import.clear();
@@ -147,6 +158,7 @@ impl UiState {
         self.table_state = TableState::default();
         self.defilement = 0;
         self.champ_fichier = TextInput::new();
+        self.doublons.clear();
     }
 
     /// Ouvre l'explorateur intégré, positionné sur le dossier du dernier
@@ -198,8 +210,11 @@ impl UiState {
         });
         if let Some(fichier) = fichier {
             self.explorateur = None;
-            self.preparer_import(fichier);
-            return Action::ImporterFichier;
+            return if self.preparer_import(fichier) {
+                Action::ImporterFichier
+            } else {
+                Action::Aucun
+            };
         }
 
         let resultat = self
@@ -213,8 +228,30 @@ impl UiState {
         Action::Aucun
     }
 
-    /// Retient le relevé à importer et remet la preview à zéro.
-    fn preparer_import(&mut self, fichier: PathBuf) {
+    /// Retient le relevé à importer et remet la preview à zéro. Sans profil
+    /// chargé, l'import est refusé avec un motif et l'écran reste utilisable
+    /// (au lieu de rester en chargement pour toujours). Renvoie `true` quand
+    /// l'extraction peut être demandée au worker.
+    #[must_use]
+    pub fn preparer_import(&mut self, fichier: PathBuf) -> bool {
+        // Config résolue mais aucun profil exploitable (fichier vide ou
+        // illisible) : refus immédiat avec motif. Sans fichier du tout, le
+        // worker refuse l'extraction avec son propre message.
+        let config_sans_profil = self.profils_charges
+            && self.profils.is_empty()
+            && self
+                .resolution
+                .as_ref()
+                .is_some_and(ResolutionImporters::fichier_trouve);
+        if config_sans_profil {
+            self.en_chargement = false;
+            self.fichier_source = None;
+            self.derniere_erreur = Some(
+                "aucun profil d'import chargé — vérifiez importers.toml, puis 'r' pour recharger"
+                    .to_string(),
+            );
+            return false;
+        }
         self.fichier_source = Some(fichier);
         self.en_chargement = true;
         self.derniere_erreur = None;
@@ -225,6 +262,8 @@ impl UiState {
         self.table_state = TableState::default();
         self.defilement = 0;
         self.champ_fichier = TextInput::new();
+        self.doublons.clear();
+        true
     }
 
     /// Profil actuellement sélectionné.
@@ -233,10 +272,16 @@ impl UiState {
     }
 
     /// La ligne `index` sera-t-elle écrite ? Vrai par défaut : une preview
-    /// fraîche inclut toutes ses lignes.
+    /// fraîche inclut toutes ses lignes, sauf les doublons.
     #[must_use]
     pub fn est_incluse(&self, index: usize) -> bool {
         self.incluses.get(index).copied().unwrap_or(true)
+    }
+
+    /// La ligne `index` est-elle déjà présente dans le ledger ?
+    #[must_use]
+    pub fn est_doublon(&self, index: usize) -> bool {
+        self.doublons.get(index).copied().unwrap_or(false)
     }
 
     /// Nombre de brouillons retenus pour l'écriture.
@@ -360,8 +405,11 @@ impl UiState {
             if key.code == KeyCode::Enter {
                 let chemin = self.champ_fichier.value.trim().to_string();
                 if !chemin.is_empty() {
-                    self.preparer_import(PathBuf::from(chemin));
-                    return Action::ImporterFichier;
+                    return if self.preparer_import(PathBuf::from(chemin)) {
+                        Action::ImporterFichier
+                    } else {
+                        Action::Aucun
+                    };
                 }
             }
             return Action::Aucun;
@@ -552,9 +600,16 @@ impl UiState {
                 transactions,
                 message,
                 avertissements,
+                doublons,
             } => {
                 self.preview = transactions.clone();
-                self.incluses = vec![true; self.preview.len()];
+                self.doublons = if doublons.len() == self.preview.len() {
+                    doublons.clone()
+                } else {
+                    vec![false; self.preview.len()]
+                };
+                // Réimport : les lignes déjà présentes sont décochées.
+                self.incluses = self.doublons.iter().map(|doublon| !*doublon).collect();
                 self.correction = None;
                 self.message_import = Some(message.clone());
                 self.avertissements_import = avertissements.clone();
@@ -580,8 +635,8 @@ impl UiState {
 
 /// Rend l'écran Import.
 pub fn render(f: &mut Frame, etat: &mut UiState, main: &std::path::Path, area: Rect) {
-    // Charger profils si pas encore fait
-    if etat.profils.is_empty() {
+    // Charger les profils une seule fois (chargement explicite ou touche 'r').
+    if !etat.profils_charges {
         etat.charger_profils(main);
     }
 
@@ -758,14 +813,17 @@ fn render_tableau(f: &mut Frame, etat: &mut UiState, area: Rect) {
         Cell::from("Montant").style(Style::default().add_modifier(Modifier::BOLD)),
         Cell::from("Devise").style(Style::default().add_modifier(Modifier::BOLD)),
         Cell::from("Contrepartie").style(Style::default().add_modifier(Modifier::BOLD)),
-        Cell::from("⚠").style(Style::default().add_modifier(Modifier::BOLD)),
+        Cell::from("Dbl.").style(Style::default().add_modifier(Modifier::BOLD)),
     ])
     .height(1)
     .bottom_margin(0);
 
-    // Lignes visibles (fenêtre glissante)
-    let debut = etat.defilement;
-    let fin = (debut + etat.table_visibles).min(etat.preview.len());
+    // Hauteur visible mesurée avant de découper la fenêtre : la table ne
+    // reçoit que les lignes affichées, donc sa sélection est locale.
+    let inner = Block::default().borders(Borders::ALL).inner(area);
+    etat.table_visibles = inner.height.saturating_sub(1) as usize; // -1 pour l'en-tête
+    let debut = etat.defilement.min(etat.preview.len().saturating_sub(1));
+    let fin = (debut + etat.table_visibles.max(1)).min(etat.preview.len());
     let lignes_visibles = &etat.preview[debut..fin];
 
     let rows: Vec<Row> = lignes_visibles
@@ -813,7 +871,9 @@ fn render_tableau(f: &mut Frame, etat: &mut UiState, area: Rect) {
                         .unwrap_or(&t.compte_cible)
                         .to_string(),
                 ),
-                Cell::from(if t.avertissements.is_empty() {
+                Cell::from(if etat.est_doublon(absolu) {
+                    "doublon"
+                } else if t.avertissements.is_empty() {
                     ""
                 } else {
                     "⚠"
@@ -841,10 +901,6 @@ fn render_tableau(f: &mut Frame, etat: &mut UiState, area: Rect) {
         })
         .collect();
 
-    // Calculer hauteur visible pour scroll
-    let inner = Block::default().borders(Borders::ALL).inner(area);
-    etat.table_visibles = inner.height.saturating_sub(1) as usize; // -1 pour header
-
     // Titre avec indicateur de scroll
     let incluses = etat.nb_incluses();
     let titre = if etat.preview.len() > etat.table_visibles {
@@ -868,7 +924,7 @@ fn render_tableau(f: &mut Frame, etat: &mut UiState, area: Rect) {
         Constraint::Length(13), // Montant
         Constraint::Length(6),  // Devise
         Constraint::Min(30),    // Contrepartie (compte complet lisible)
-        Constraint::Length(3),  // Avertissement
+        Constraint::Length(8),  // Doublon / avertissement
     ];
 
     let table = Table::new(rows, widths)
@@ -887,13 +943,30 @@ fn render_tableau(f: &mut Frame, etat: &mut UiState, area: Rect) {
         )
         .column_spacing(1);
 
-    f.render_stateful_widget(table, area, &mut etat.table_state);
+    // La table ne contient que la fenêtre visible : sa sélection est donc
+    // locale, sinon la surbrillance porte sur une autre ligne que celle
+    // actionnée (Espace, e, c).
+    let mut selection_locale = TableState::default();
+    selection_locale.select(
+        etat.table_state
+            .selected()
+            .map(|selection| selection.saturating_sub(debut)),
+    );
+    f.render_stateful_widget(table, area, &mut selection_locale);
 }
 
 fn render_avertissements(f: &mut Frame, etat: &UiState, area: Rect) {
     let mut lignes = Vec::new();
 
     if let Some(ref err) = etat.derniere_erreur {
+        lignes.push(Line::from(vec![
+            Span::styled(
+                "✗ ",
+                Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(err.clone(), Style::default().fg(Color::Red)),
+        ]));
+    } else if let Some(ref err) = etat.erreur_profils {
         lignes.push(Line::from(vec![
             Span::styled(
                 "✗ ",

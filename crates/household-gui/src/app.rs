@@ -259,7 +259,13 @@ impl App {
                 self.echec = None;
             }
             LoadOutcome::Echec(echec) => {
-                self.echec = Some(echec);
+                // Un échec d'import doit quitter l'état de chargement de
+                // l'onglet et s'afficher dans son panneau, pas figer l'écran.
+                if self.import.en_chargement {
+                    self.import.traiter_outcome(&LoadOutcome::Echec(echec));
+                } else {
+                    self.echec = Some(echec);
+                }
                 self.saisie_en_vol = false;
             }
             LoadOutcome::Ecrit { donnees, message } => {
@@ -285,6 +291,10 @@ impl App {
                 self.notifier(message, false);
             }
             LoadOutcome::Refuse(refus) => {
+                if self.import.en_chargement {
+                    self.import
+                        .traiter_outcome(&LoadOutcome::Refuse(refus.clone()));
+                }
                 self.notifier(refus, true);
                 self.saisie_en_vol = false;
             }
@@ -301,12 +311,14 @@ impl App {
                 transactions,
                 message,
                 avertissements,
+                doublons,
             } => {
                 // Déléguer à l'état de l'écran Import.
                 self.import.traiter_outcome(&LoadOutcome::Importe {
                     transactions,
                     message,
                     avertissements,
+                    doublons,
                 });
                 self.en_chargement = false;
             }
@@ -568,18 +580,28 @@ impl App {
                     // La vue a déjà retenu le fichier et remis la preview à
                     // zéro ; il ne reste qu'à demander l'extraction au worker.
                     let profil_name = self.import.profil_actuel().map(|p| p.name.clone());
-                    if let (Some(profil_name), Some(fichier)) =
-                        (profil_name, self.import.fichier_source.clone())
-                    {
-                        self.import.en_chargement = true;
-                        let _ = self.cmd_tx.send(Command::Importer {
-                            fichier_source: fichier,
-                            profil_name,
-                            compte_cible_override: None,
-                            currency_override: None,
-                            detecter_doublons: self.import.detecter_doublons,
-                            suggérer_catégories: self.import.suggérer_catégories,
-                        });
+                    match (profil_name, self.import.fichier_source.clone()) {
+                        (Some(profil_name), Some(fichier)) => {
+                            self.import.en_chargement = true;
+                            let _ = self.cmd_tx.send(Command::Importer {
+                                fichier_source: fichier,
+                                profil_name,
+                                compte_cible_override: None,
+                                currency_override: None,
+                                detecter_doublons: self.import.detecter_doublons,
+                                suggérer_catégories: self.import.suggérer_catégories,
+                            });
+                        }
+                        (None, _) => {
+                            // Aucun profil : refuser avec un motif plutôt que
+                            // laisser l'onglet en chargement pour toujours.
+                            self.import.en_chargement = false;
+                            self.import.derniere_erreur = Some(
+                                "aucun profil d'import chargé — vérifiez importers.toml, puis 'r' pour recharger"
+                                    .to_string(),
+                            );
+                        }
+                        _ => {}
                     }
                 }
                 crate::views::import::Action::ConfirmerEcriture => {

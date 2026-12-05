@@ -226,6 +226,9 @@ pub enum LoadOutcome {
         message: String,
         /// Avertissements globaux (ex: lignes ignorées, comptes par défaut).
         avertissements: Vec<String>,
+        /// Une entrée par transaction : déjà présente dans le ledger ?
+        /// (décochée par défaut dans la preview).
+        doublons: Vec<bool>,
     },
     /// Épargne / Allocations : vue complète prête pour l'onglet.
     Allocations {
@@ -929,12 +932,14 @@ fn importer(
         }
     };
 
-    // 3. Construire la commande rledger extract
+    // 3. Construire la commande rledger extract. `--profile` ne sélectionne
+    //    le profil que si le nom du fichier correspond à un motif : avec un
+    //    relevé quelconque, seul `--importer` retient le profil demandé.
     let mut cmd = tokio::process::Command::new("rledger");
     cmd.arg("extract")
         .arg("--config")
         .arg(&config_path)
-        .arg("--profile")
+        .arg("--importer")
         .arg(profil_name)
         .arg(fichier_source);
 
@@ -1003,6 +1008,13 @@ fn importer(
                 ));
             }
 
+            let doublons = marquer_doublons(main, &transactions);
+            let nb_doublons = doublons.iter().filter(|d| **d).count();
+            if nb_doublons > 0 {
+                avertissements.push(format!(
+                    "{nb_doublons} ligne(s) déjà présente(s) dans le ledger — décochée(s)"
+                ));
+            }
             let message = format!(
                 "{} transaction(s) extraite(s) via profil '{}'",
                 transactions.len(),
@@ -1012,6 +1024,7 @@ fn importer(
                 transactions,
                 message,
                 avertissements,
+                doublons,
             }
         }
         Err(e) => LoadOutcome::Echec(format!("échec parsing sortie rledger : {e}")),
@@ -1122,7 +1135,17 @@ fn importer_ecrire(main: &Path, transactions: Vec<Brouillon>) -> LoadOutcome {
 ///   Assets:Test  2500.00 EUR
 ///   Income:Unknown
 /// ```
-fn parser_sortie_beancount(
+/// Un posting lu dans la sortie d'extraction. `rledger extract` élide le
+/// montant de la contrepartie (`  Expenses:Unknown`) : la ligne doit être
+/// conservée, sinon le brouillon perd sa catégorie et n'est plus équilibré.
+enum PostingLu {
+    /// Compte, montant signé et devise.
+    Complet(String, Decimal, String),
+    /// Compte d'un posting sans montant (contrepartie élidée).
+    Elide(String),
+}
+
+pub fn parser_sortie_beancount(
     sortie: &str,
     profil: &ImporterProfile,
 ) -> Result<(Vec<TransactionImportee>, Vec<String>), String> {
@@ -1143,9 +1166,9 @@ fn parser_sortie_beancount(
             continue;
         }
 
-        // Ligne d'en-tête : date flag "narration"
-        // Ex: 2024-01-15 * "Supermarket"
-        let (date, flag, narration, _reste_ligne) = match parser_ligne_entete(ligne) {
+        // Ligne d'en-tête : date flag "tiers" "libellé" (ou une seule chaîne)
+        // Ex: 2024-01-15 * "Supermarket" "CB SUPERMARKET"
+        let (date, flag, tiers_entete, narration) = match parser_ligne_entete(ligne) {
             Ok(v) => v,
             Err(e) => {
                 avertissements.push(format!("ligne d'en-tête invalide ignorée : {e}"));
@@ -1154,15 +1177,41 @@ fn parser_sortie_beancount(
         };
 
         // Parser les postings (lignes indentées suivantes)
-        let mut postings = Vec::new();
+        let mut postings: Vec<(String, Decimal, String)> = Vec::new();
+        let mut elides: Vec<String> = Vec::new();
         while let Some(&next) = lignes.peek() {
             let trimmed = next.trim_start();
             if trimmed.is_empty() || !next.starts_with("  ") && !next.starts_with('\t') {
                 break; // Fin de cette transaction
             }
             lignes.next(); // Consommer
-            if let Some(posting) = parser_posting(trimmed) {
-                postings.push(posting);
+            match parser_posting(trimmed) {
+                Some(PostingLu::Complet(compte, montant, devise)) => {
+                    postings.push((compte, montant, devise));
+                }
+                Some(PostingLu::Elide(compte)) => elides.push(compte),
+                None => avertissements.push(format!("posting ignoré : {trimmed}")),
+            }
+        }
+
+        // Contrepartie élidée : elle reçoit l'opposé de la somme des montants
+        // réels. Plusieurs postings élidés ou plusieurs devises rendent la
+        // répartition indéterminée : la transaction est signalée, pas devinée.
+        if !elides.is_empty() {
+            let devises: std::collections::BTreeSet<&str> =
+                postings.iter().map(|(_, _, d)| d.as_str()).collect();
+            if elides.len() == 1 && devises.len() == 1 {
+                let somme: Decimal = postings.iter().map(|(_, montant, _)| *montant).sum();
+                let devise = devises.into_iter().next().unwrap_or("EUR").to_string();
+                for compte in elides {
+                    postings.push((compte, -somme, devise.clone()));
+                }
+            } else {
+                avertissements.push(format!(
+                    "transaction {date} ignorée : contrepartie sans montant et {} devise(s)",
+                    devises.len()
+                ));
+                continue;
             }
         }
 
@@ -1186,10 +1235,12 @@ fn parser_sortie_beancount(
             .map(|(_, _, d)| d.clone())
             .unwrap_or_else(|| "EUR".to_string());
 
-        // Extraire tiers depuis narration si format "Tiers - Libellé" ou via payee
-        // Pour l'instant, on met tout dans libellé et tiers = None
-        // TODO: améliorer avec les métadonnées payee si rledger les sort
-        let (tiers, libelle) = extraire_tiers_libelle(&narration);
+        // En-tête à deux chaînes : tiers puis libellé. Une seule chaîne garde
+        // le repli « Tiers - Libellé » historique.
+        let (tiers, libelle) = match tiers_entete {
+            Some(tiers) => (Some(tiers), narration),
+            None => extraire_tiers_libelle(&narration),
+        };
 
         transactions.push(TransactionImportee {
             date,
@@ -1212,12 +1263,25 @@ fn parser_sortie_beancount(
     Ok((transactions, avertissements))
 }
 
-/// Parse une ligne d'en-tête beancount : `2024-01-15 * "Supermarket"`
-fn parser_ligne_entete(ligne: &str) -> Result<(NaiveDate, char, String, String), String> {
-    let mut parts = ligne.splitn(3, ' ');
-    let date_str = parts.next().ok_or("date manquante")?;
-    let flag_str = parts.next().ok_or("flag manquant")?;
-    let narration = parts.next().unwrap_or("").trim().trim_matches('"');
+/// Parse une ligne d'en-tête beancount : `2024-01-15 * "Supermarket"`,
+/// `2024-01-15 * "Tiers" "Libellé"`. Renvoie (date, flag, tiers, libellé) ;
+/// le tiers vaut `None` quand l'en-tête ne porte qu'une chaîne.
+fn parser_ligne_entete(ligne: &str) -> Result<(NaiveDate, char, Option<String>, String), String> {
+    let mut mots = ligne.split_whitespace();
+    let date_str = mots.next().ok_or("date manquante")?;
+    let flag_str = mots.next().ok_or("flag manquant")?;
+    // Texte après le flag : délimité par des positions, pour ne pas dépendre
+    // du nombre d'espaces entre date, flag et chaînes.
+    let apres_date = ligne
+        .find(date_str)
+        .map(|i| i + date_str.len())
+        .unwrap_or(0);
+    let queue = ligne[apres_date..].trim_start();
+    let apres_flag = queue
+        .find(flag_str)
+        .map(|i| i + flag_str.len())
+        .unwrap_or(0);
+    let reste = queue[apres_flag..].trim();
 
     let date = NaiveDate::strptime("%Y-%m-%d", date_str)
         .map_err(|e| format!("date invalide {date_str}: {e}"))?;
@@ -1226,20 +1290,92 @@ fn parser_ligne_entete(ligne: &str) -> Result<(NaiveDate, char, String, String),
         return Err(format!("flag invalide : {flag}"));
     }
 
-    Ok((date, flag, narration.to_string(), String::new()))
+    let chaines = chaines_entete(reste);
+    match chaines.len() {
+        0 => Ok((date, flag, None, reste.to_string())),
+        1 => Ok((date, flag, None, chaines[0].clone())),
+        _ => Ok((date, flag, Some(chaines[0].clone()), chaines[1..].join(" "))),
+    }
 }
 
-/// Parse une ligne de posting : `  Assets:Test   -45.67 EUR`
-fn parser_posting(ligne: &str) -> Option<(String, Decimal, String)> {
+/// Extrait les chaînes entre guillemets d'un en-tête beancount (échappement
+/// `\"` respecté). Sans guillemet, renvoie une liste vide.
+fn chaines_entete(reste: &str) -> Vec<String> {
+    let mut chaines = Vec::new();
+    let mut courant = String::new();
+    let mut dans_chaine = false;
+    let mut echappe = false;
+    for c in reste.chars() {
+        if !dans_chaine {
+            if c == '"' {
+                dans_chaine = true;
+                courant.clear();
+            }
+        } else if echappe {
+            courant.push(c);
+            echappe = false;
+        } else if c == '\\' {
+            echappe = true;
+        } else if c == '"' {
+            chaines.push(std::mem::take(&mut courant));
+            dans_chaine = false;
+        } else {
+            courant.push(c);
+        }
+    }
+    if dans_chaine {
+        chaines.push(courant);
+    }
+    chaines
+}
+
+/// Parse une ligne de posting : `  Assets:Test   -45.67 EUR` ou, montant
+/// élidé, `  Expenses:Unknown`.
+fn parser_posting(ligne: &str) -> Option<PostingLu> {
     let mut parts = ligne.split_whitespace();
     let compte = parts.next()?.to_string();
-    let montant_str = parts.next()?;
+    let Some(montant_str) = parts.next() else {
+        return Some(PostingLu::Elide(compte));
+    };
     let devise = parts.next().unwrap_or("EUR").to_string();
 
-    // Parser le montant (peut avoir un signe)
-    let montant = montant_str.parse::<Decimal>().ok()?;
+    // Parser le montant (peut avoir un signe, virgule décimale tolérée)
+    let montant = montant_str.replace(',', ".").parse::<Decimal>().ok()?;
 
-    Some((compte, montant, devise))
+    Some(PostingLu::Complet(compte, montant, devise))
+}
+
+/// Marque les transactions déjà présentes dans le ledger (même date et même
+/// posting significatif) : au réimport du même relevé, elles sont décochées
+/// par défaut et restent visibles avec une marque.
+fn marquer_doublons(main: &Path, transactions: &[TransactionImportee]) -> Vec<bool> {
+    let Ok(snapshot) = household_core::Snapshot::load(main) else {
+        return vec![false; transactions.len()];
+    };
+    let mut existants: Vec<(NaiveDate, String, Decimal)> = Vec::new();
+    for entree in snapshot.entries() {
+        let Directive::Transaction(t) = &entree.value else {
+            continue;
+        };
+        for posting in &t.postings {
+            if let Some(IncompleteAmount::Complete(a)) = &posting.value.units {
+                existants.push((t.date, posting.value.account.as_str().to_string(), a.number));
+            }
+        }
+    }
+    transactions
+        .iter()
+        .map(|t| {
+            let significatifs: Vec<&(String, Decimal, String)> =
+                t.postings.iter().filter(|(_, m, _)| !m.is_zero()).collect();
+            !significatifs.is_empty()
+                && significatifs.iter().all(|(compte, montant, _)| {
+                    existants
+                        .iter()
+                        .any(|(date, c, m)| *date == t.date && c == compte && m == montant)
+                })
+        })
+        .collect()
 }
 
 /// Extraction basique tiers/libellé depuis la narration.
