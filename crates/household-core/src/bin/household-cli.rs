@@ -79,6 +79,12 @@ fn parse_balances(args: &[String]) -> Result<(Option<PathBuf>, Option<NaiveDate>
                 eprintln!("✗ --date donnée plusieurs fois");
                 return Err(());
             }
+        } else if arg == "--date" {
+            // Forme séparée (`--date 2026-01-01`) : la valeur serait prise
+            // pour le chemin du ledger. Le message dit la forme attendue au
+            // lieu de la seule option inconnue.
+            eprintln!("✗ --date attend une valeur : --date=AAAA-MM-JJ");
+            return Err(());
         } else if arg.starts_with('-') {
             eprintln!("✗ option inconnue : {arg}");
             return Err(());

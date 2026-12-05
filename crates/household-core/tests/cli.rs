@@ -212,6 +212,21 @@ fn balances_chemin_puis_date_comme_l_ordre_inverse() {
     );
 }
 
+/// Forme séparée `--date 2026-01-01` : usage invalide (la spec ne connaît
+/// que `--date=…`), mais le message indique la forme attendue.
+#[test]
+fn balances_date_separee_donne_la_forme_attendue() {
+    let (racine, main) = ledger(VALIDE, "valide");
+    let sortie = cli(&["balances", "--date", "2026-01-15", str_de(&main)]);
+    common::cleanup(&racine);
+    assert_eq!(sortie.code, 2, "stderr: {}", sortie.stderr);
+    assert!(
+        sortie.stderr.contains("--date=AAAA-MM-JJ"),
+        "le message doit donner la forme attendue : {}",
+        sortie.stderr
+    );
+}
+
 #[test]
 fn balances_option_inconnue_ou_argument_en_trop_sort_en_deux() {
     let (racine, main) = ledger(VALIDE, "valide");

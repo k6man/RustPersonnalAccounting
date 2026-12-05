@@ -23,7 +23,11 @@
 #   payee_column     = "Payee"          # colonne tiers (optionnel)
 #   amount_column    = "Amount"         # colonne montant
 #   currency_column  = "Currency"       # colonne devise par ligne (optionnel)
-#   amount_locale    = "fr_FR"          # locale pour parser les montants
+#   amount_locale    = "fr_FR"          # locale pour parser les montants :
+#                                        # elle fixe les séparateurs, pas
+#                                        # seulement le format — `fr_FR` lit
+#                                        # `-45.67` comme -4567 (`.` = milliers),
+#                                        # `en_US` exige le point décimal
 #   amount_format    = ""               # format custom (ex: "#,##0.00")
 #   debit_column     = "Debit"          # colonne débit (si débit/crédit séparés)
 #   credit_column    = "Credit"         # colonne crédit (si débit/crédit séparés)

@@ -1095,6 +1095,55 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    /// Le verrou public (`sous_verrou_ecriture`, utilisé par le commit de
+    /// l'écran Git) sérialise lui aussi ses sections : jamais deux corps
+    /// sous verrou en même temps, et les deux finissent par passer.
+    #[test]
+    fn sous_verrou_ecriture_serialise_les_sections() {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+        let dir = temp_dir("household-lock-public");
+        fs::create_dir_all(&dir).expect("scratch");
+        let main = dir.join("main.beancount");
+        fs::write(&main, "option \"operating_currency\" \"EUR\"\n").expect("main");
+
+        fn section(
+            main: &Path,
+            en_section: &AtomicBool,
+            entrees: &AtomicUsize,
+        ) -> Result<u8, CoreError> {
+            sous_verrou_ecriture(main, || {
+                assert!(
+                    !en_section.swap(true, Ordering::SeqCst),
+                    "deux sections critiques sous verrou"
+                );
+                entrees.fetch_add(1, Ordering::SeqCst);
+                thread::sleep(Duration::from_millis(50));
+                en_section.store(false, Ordering::SeqCst);
+                1u8
+            })
+        }
+
+        let en_section = AtomicBool::new(false);
+        let entrees = AtomicUsize::new(0);
+        thread::scope(|scope| {
+            let a = scope.spawn(|| section(&main, &en_section, &entrees));
+            let b = scope.spawn(|| section(&main, &en_section, &entrees));
+            assert_eq!(a.join().expect("fil A").expect("A obtient le verrou"), 1);
+            assert_eq!(b.join().expect("fil B").expect("B obtient le verrou"), 1);
+        });
+        assert_eq!(
+            entrees.load(Ordering::SeqCst),
+            2,
+            "les deux sections ont eu lieu, l'une après l'autre"
+        );
+        assert!(
+            !dir.join(LOCK_FILE).exists(),
+            "verrou libéré après la dernière section"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     /// La pré-vérification ne copie ni `.git`, ni les pièces jointes, ni les
     /// liens symboliques (qui feraient récurser sans fin vers un ancêtre).
     #[test]

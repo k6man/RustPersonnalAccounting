@@ -55,6 +55,14 @@ du CHANGELOG, avec les tests golden en garde-fou.
 - **Équilibre** : beancount équilibre **par groupe de devise** ; une transaction −100 EUR / +90 USD sans
   annotation de prix n'est pas équilibrée. La validation de forme du brouillon suit cette sémantique.
 - **Assertions `balance`** : vérifiées à 00:00 de leur date (voir ADR-005).
+- **`rledger extract` et `amount_locale`** : la locale fixe les **séparateurs**, pas seulement le
+  format d'affichage. `fr_FR` lit `-45.67` comme **-4567** (le point est un séparateur de milliers) et
+  attend la virgule décimale ; un export à point décimal veut `en_US`. Vérifié sur 0.24.0 :
+  `rledger extract --config … --importer <nom>` applique la locale du profil. `--profile` ne sélectionne
+  que par `filename_pattern`, d'où `--importer` dans `household-core::importer`.
+- **Clés de profil** : une seule clé inconnue fait refuser tout le fichier (`unknown field
+  description_column, expected one of …`). La colonne libellé est `narration_column` ; les options
+  valides sont celles listées dans le message d'erreur de `rledger`.
 - `Bucket::label` produit un libellé de ligne de total (« TOTAL », « TOTAL (Assets) ») ; pour un nom de
   catégorie, utiliser `AccountTypeKind::as_str()` (vocabulaire filaire).
 - **Budget mensuel Fava** : en force tous les mois suivants jusqu'à supersession (décembre est budgété
