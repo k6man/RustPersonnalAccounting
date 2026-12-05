@@ -3,16 +3,18 @@
 Point d'entrée « reprise à froid » : **ce fichier**, puis `openspec/project.md` (contexte, carte des
 capabilities) et `openspec list` (changes ouverts et avancement de leurs `tasks.md`). Décisions
 d'architecture : `docs/ADR-00*.md` ; notes techniques sur rustledger : `docs/rustledger-0.24.md`.
-Il n'y a plus de `TODO.md` : son dernier état reste dans l'historique git
-(`git log --diff-filter=D -- TODO.md`, puis `git show <hash>^:TODO.md`).
 Comportements attendus du logiciel : **`openspec/`** (specs par parcours utilisateur et
 changes en cours) — voir la section « OpenSpec » plus bas. Ordre de reprise à froid :
 `openspec list` (changes ouverts), puis la spec de la capability concernée.
 
-## Commandes de validation (toutes obligatoires avant chaque commit)
+## Commandes de validation
+
+`just check` est **obligatoire avant chaque commit**. Les autres commandes servent au
+diagnostic ciblé.
 
 ```sh
 just check          # fmt-check + clippy -D warnings + cargo test --workspace + rledger check
+                    # + openspec validate + verifier-specs
 just run            # TUI (cargo run -p household-gui)
 cargo test -p household-gui --test gui_tui                # tous les tests TUI
 cargo test -p household-gui --test budget_gui grille_2026 # un seul test
@@ -23,20 +25,21 @@ just verifier-specs # traçabilité spec → test (déjà dans `just check`)
 
 - Clippy et tests doivent être verts avec `-D warnings` ; `unsafe_code = "forbid"` (lints workspace).
 - **`just setup` à faire après un clone** : active `githooks/` (pre-commit valide le ledger).
-- CI (`.github/workflows/ci.yml`) rejoue fmt, clippy, tests et `rledger check` sur main/develop.
+- CI (`.github/workflows/ci.yml`) rejoue fmt, clippy, tests, `rledger check`, `cargo audit` et
+  `cargo deny` sur main/develop ; `just check` n'exécute pas ces deux derniers.
 
 ## OpenSpec — comportements attendus et changes
 
-L'état d'avancement vit dans les `tasks.md` cochés de `openspec/changes/<id>/` (il remplace l'ancien
-`TODO.md`) ; `openspec/specs/` dit **ce que le logiciel doit faire** ; l'historique est dans `git log` ;
+L'état d'avancement vit dans les `tasks.md` cochés de `openspec/changes/<id>/` ;
+`openspec/specs/` dit **ce que le logiciel doit faire** ; l'historique est dans `git log` ;
 les décisions d'architecture sont dans `docs/`. **Ne recréez pas de fichier de suivi parallèle.**
 
 - `openspec/project.md` : contexte, conventions, carte parcours → capability → crate.
-- `openspec/specs/<capability>/spec.md` : 10 capabilities **par parcours utilisateur** — ouvrir-ledger,
+- `openspec/specs/<capability>/spec.md` : 12 capabilities **par parcours utilisateur** — ouvrir-ledger,
   naviguer-application, consulter-tableau-de-bord, parcourir-journal, saisir-transaction,
   garantir-integrite-ecritures, piloter-budget, analyser-annee, valider-et-versionner,
-  regler-application. Reconstruites à partir du code (backfill) : elles décrivent le comportement
-  **actuel**, pas forcément l'intention d'origine.
+  regler-application, importer-releve, epargne-allocations. Reconstruites à partir du code
+  (backfill) : elles décrivent le comportement **actuel**, pas forcément l'intention d'origine.
 - `openspec/changes/<id>/` : évolutions proposées (`proposal.md`, `tasks.md`, deltas de specs).
 - `openspec/GAPS.md` : écarts connus entre specs, code et documentation — à traiter, pas à ignorer.
 - Si un bloc géré par OpenSpec (balises `<!-- OPENSPEC:START -->` … `<!-- OPENSPEC:END -->`) est présent
@@ -134,8 +137,10 @@ de dépendance sans effet de comportement. **En cas de doute, ouvrez un change.*
 - `crates/household-core` : wrapper rustledger — `Snapshot::load` (balances/validation)
   + writer transactionnel (`append_transaction`, `replace_transaction`, `remove_transaction`,
   `monthly_file`) + binaire `household-cli` (hook pre-commit).
-- `crates/household-budget` : logique budgétaire **pure** (`compare`/`rollover`/
-  `duplicate_year`/`writer::set_cell`, `write_year`). Tout testé sans GUI.
+- `crates/household-budget` : logique budgétaire **pure** (`BudgetGrid`,
+  `RolloverSeries`, `duplicate_year`, `writer::set_cell` / `set_comment` / `write_year`,
+  commentaires). Tout testé sans GUI ; la comparaison budget vs réel se calcule dans
+  `household-gui/src/viewmodel.rs`.
 - `crates/household-git` : git2 (libgit2, pas de binaire git). **Un commit via libgit2
   n'exécute pas le hook pre-commit** → la validation du ledger est reproduite côté app
   (ADR-002). Les chemins du statut sont relatifs à la **racine du dépôt**.
