@@ -18,9 +18,9 @@ recette, jamais éditées par des outils).
 
 ```sh
 just check          # fmt-check + clippy -D warnings + cargo test --workspace + rledger check
-just run            # GUI (cargo run -p household-gui)
-cargo test -p household-gui --test budget_gui grille_2026   # un seul test
-cargo run -q -p household-core --bin rpa -- check examples/ledger/main.beancount   # repli si rledger absent
+just run            # GUI (cargo run -p rpa-gui)
+cargo test -p rpa-gui --test budget_gui grille_2026   # un seul test
+cargo run -q -p rpa-core --bin rpa -- check examples/ledger/main.beancount   # repli si rledger absent
 ```
 
 - **Clippy et tests verts avec `-D warnings`** ; `unsafe_code = "forbid"` (lints
@@ -31,7 +31,7 @@ cargo run -q -p household-core --bin rpa -- check examples/ledger/main.beancount
 
 ## Éditeur de ledger
 
-Toutes les écritures passent par les **writers** de `household-core`
+Toutes les écritures passent par les **writers** de `rpa-core`
 (copie scratch + pré-validation + écriture atomique tmp+rename + blocs
 canoniques déterministes). Ne nouvelles pas votre propre fichier ledger.
 

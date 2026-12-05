@@ -78,10 +78,10 @@ README.md
   /budgets/2026.beancount   # directives custom "budget" par année
   /transactions/2026/01.beancount ...   # un fichier par mois
 /crates (workspace Cargo)
-  /household-core           # wrapper rustledger, modèle de domaine, accès ledger
-  /household-budget         # logique budgétaire (pur, testé)
-  /household-git            # opérations git (statut, commit, historique)
-  /household-gui            # application eframe/egui
+  /rpa-core           # wrapper rustledger, modèle de domaine, accès ledger
+  /rpa-budget         # logique budgétaire (pur, testé)
+  /rpa-git            # opérations git (statut, commit, historique)
+  /rpa-gui            # application eframe/egui
 /docs
 ```
 

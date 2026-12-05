@@ -22,7 +22,7 @@ voies :
 
 3. **Le vrai ledger du foyer est un dépôt git indépendant** (propre
    arborescence, son propre historique), référencé par la chaîne de
-   résolution partagée `household_core::resolution` (argument CLI >
+   résolution partagée `rpa_core::resolution` (argument CLI >
    `RPA_LEDGER` > champ `chemin_ledger` de
    `~/.config/RustPersonnalAccounting/config.toml` > repli sur l'exemple avec
    badge). Convention de forme : un `main.beancount` à la racine du dépôt

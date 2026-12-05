@@ -12,10 +12,10 @@ mises à jour des dépendances.
 
 ### Added
 
-- **Versionnement + git** : `household-core` (wrapper rustledger, load/snapshot/
-  resolution/writers atomiques), `household-budget` (grille, rollover,
-  duplication d'année), `household-git` (git2 statut/commit/historique),
-  `household-gui` (ratatui/crossterm vue applicatif + worker + vues).
+- **Versionnement + git** : `rpa-core` (wrapper rustledger, load/snapshot/
+  resolution/writers atomiques), `rpa-budget` (grille, rollover,
+  duplication d'année), `rpa-git` (git2 statut/commit/historique),
+  `rpa-gui` (ratatui/crossterm vue applicatif + worker + vues).
 - **Ledger** : `examples/ledger/main.beancount` + budgets (Fava `custom
   budget`), validation par `rledger check` en CI.
 - **GUI** : tableau de bord (soldes, plafonds à 3 états, patrimoine, budget),

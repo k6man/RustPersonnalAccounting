@@ -1,10 +1,10 @@
 [workspace]
 resolver = "2"
 members = [
-  "crates/household-core",
-  "crates/household-budget",
-  "crates/household-git",
-  "crates/household-gui",
+  "crates/rpa-core",
+  "crates/rpa-budget",
+  "crates/rpa-git",
+  "crates/rpa-gui",
 ]
 
 [workspace.package]
@@ -30,7 +30,7 @@ rustledger-validate = "=0.24.0"
 rustledger-budget = "=0.24.0"
 
 # Crates du foyer (dépendances internes, même version).
-household-core = { path = "crates/household-core" }
+rpa-core = { path = "crates/rpa-core" }
 
 # Types de domaine — réutilisés tels quels (aucune conversion aux frontières).
 rust_decimal = "1.43"

@@ -20,7 +20,7 @@ pas les hooks**.
 
 - **git2 (libgit2) en processus** : pas de dépendance à un binaire externe,
   statut/stage/commit testés unitairement sur dépôts réels
-  (`crate household-git`).
+  (`crate rpa-git`).
 - **L'application valide le ledger AVANT de commiter** (chargement complet
   `Snapshot::load`, refus si une erreur). Ce contrôle côté app est
   *complémentaire* du hook : les commits faits depuis la GUI n'exécutent pas

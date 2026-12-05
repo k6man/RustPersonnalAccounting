@@ -15,10 +15,10 @@ diagnostic ciblé.
 ```sh
 just check          # fmt-check + clippy -D warnings + cargo test --workspace + rledger check
                     # + openspec validate + verifier-specs
-just run            # TUI (cargo run -p household-gui)
-cargo test -p household-gui --test gui_tui                # tous les tests TUI
-cargo test -p household-gui --test budget_gui grille_2026 # un seul test
-cargo run -q -p household-core --bin rpa -- check examples/ledger/main.beancount  # repli si rledger absent
+just run            # TUI (cargo run -p rpa-gui)
+cargo test -p rpa-gui --test gui_tui                # tous les tests TUI
+cargo test -p rpa-gui --test budget_gui grille_2026 # un seul test
+cargo run -q -p rpa-core --bin rpa -- check examples/ledger/main.beancount  # repli si rledger absent
 openspec validate --all --strict   # specs et changes valides (contrôle de forme uniquement)
 just verifier-specs # traçabilité spec → test (déjà dans `just check`)
 ```
@@ -101,7 +101,7 @@ de dépendance sans effet de comportement. **En cas de doute, ouvrez un change.*
   uniquement des données fictives.
 - **Le vrai ledger du foyer vit hors du dépôt** : dépôt git **séparé**
   (ADR-004), `main.beancount` à sa racine. Il est désigné par la chaîne de
-  résolution `household-core::resolution` : argument CLI > `RPA_LEDGER` >
+  résolution `rpa-core::resolution` : argument CLI > `RPA_LEDGER` >
   champ `chemin_ledger` de `~/.config/RustPersonnalAccounting/config.toml` > repli
   sur l'exemple avec badge. Après création de ce dépôt :
   `just setup-ledger <dossier-du-ledger>` attache une fois pour toutes le
@@ -110,7 +110,7 @@ de dépendance sans effet de comportement. **En cas de doute, ouvrez un change.*
 - `examples/ledger/main.beancount` (options + includes globs) : **jamais édité par les outils**, sauf
   l'ajout d'un include budget, allocations ou année de transactions (première écriture d'une année
   non couverte par les globs). Une directive par ligne dans `examples/ledger/budgets/AAAA.beancount`.
-- Toute écriture passe par les writers de `household-core` / `household-budget` :
+- Toute écriture passe par les writers de `rpa-core` / `rpa-budget` :
   copie scratch + pré-validation + écriture atomique (tmp + rename) + blocs canoniques
   déterministes (diffs git propres). Ne réinventez pas ce chemin.
 - Les tests ne touchent **jamais à l'exemple du dépôt** : chaque suite d'intégration recopie le
@@ -134,17 +134,17 @@ de dépendance sans effet de comportement. **En cas de doute, ouvrez un change.*
 
 ## Architecture (ce que les noms de fichiers ne disent pas)
 
-- `crates/household-core` : wrapper rustledger — `Snapshot::load` (balances/validation)
+- `crates/rpa-core` : wrapper rustledger — `Snapshot::load` (balances/validation)
   + writer transactionnel (`append_transaction`, `replace_transaction`, `remove_transaction`,
   `monthly_file`) + binaire `rpa` (hook pre-commit).
-- `crates/household-budget` : logique budgétaire **pure** (`BudgetGrid`,
+- `crates/rpa-budget` : logique budgétaire **pure** (`BudgetGrid`,
   `RolloverSeries`, `duplicate_year`, `writer::set_cell` / `set_comment` / `write_year`,
   commentaires). Tout testé sans GUI ; la comparaison budget vs réel se calcule dans
-  `household-gui/src/viewmodel.rs`.
-- `crates/household-git` : git2 (libgit2, pas de binaire git). **Un commit via libgit2
+  `rpa-gui/src/viewmodel.rs`.
+- `crates/rpa-git` : git2 (libgit2, pas de binaire git). **Un commit via libgit2
   n'exécute pas le hook pre-commit** → la validation du ledger est reproduite côté app
   (ADR-002). Les chemins du statut sont relatifs à la **racine du dépôt**.
-- `crates/household-gui` (binaire `compta-foyer`) : **TUI ratatui plein écran**
+- `crates/rpa-gui` (binaire `rpa-tui`) : **TUI ratatui plein écran**
   (une seule « fenêtre » terminal, pas d'egui). Le worker (`worker.rs`) fait
   **tout** le chargement/l'écriture dans un thread dédié via
   `Command`/`LoadOutcome` (mpsc) ; la boucle de `App::run` ne fait que
@@ -202,7 +202,7 @@ de dépendance sans effet de comportement. **En cas de doute, ouvrez un change.*
 - Un change : proposal, tasks et deltas de specs committés **avant** le code ; `openspec archive`
   dans le dernier commit du change, avec ses `tasks.md` cochés. Message : `Change <id> — <titre>`.
 - Message type pour le ledger : `ledger: AAAA-MM — saisie/édition (N fichiers)`
-  (`household_git::suggere_message`).
+  (`rpa_git::suggere_message`).
 
 ## Licence
 

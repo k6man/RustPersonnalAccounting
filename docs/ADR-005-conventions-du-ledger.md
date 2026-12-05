@@ -25,7 +25,7 @@ suivant**, et le writer la respecte. La directive `commodity` exige une date.
 
 ### 4. Pas d'héritage de budget entre années
 La supersession est datée : recopier une année est une **opération d'édition** (outil de duplication,
-`household-budget::duplicate`), pas une règle du moteur. La duplication refuse d'écraser une année déjà
+`rpa-budget::duplicate`), pas une règle du moteur. La duplication refuse d'écraser une année déjà
 budgétée.
 
 ### 5. Préférences de l'application hors du ledger

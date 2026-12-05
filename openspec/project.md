@@ -3,11 +3,11 @@
 ## Objectif
 Comptabilité personnelle de foyer (couple + 2 enfants, EUR) fondée sur **Beancount**
 (moteur Rust `rustledger`), versionnée dans git, pilotée par une **TUI ratatui**
-(binaire `compta-foyer`). Le ledger est la seule source de vérité des données.
+(binaire `rpa-tui`). Le ledger est la seule source de vérité des données.
 
 ## Stack
-- Rust, édition 2024, workspace de 4 crates : `household-core`, `household-budget`,
-  `household-git`, `household-gui`.
+- Rust, édition 2024, workspace de 4 crates : `rpa-core`, `rpa-budget`,
+  `rpa-git`, `rpa-gui`.
 - Moteur : `rustledger-* = "=0.24.0"` (épinglé exactement, API instable).
 - UI : `ratatui 0.26` + `crossterm 0.27`. Git : `git2` (libgit2, pas de binaire git).
 - Licence : GPL-3.0-only (ADR-001).
@@ -18,7 +18,7 @@ Comptabilité personnelle de foyer (couple + 2 enfants, EUR) fondée sur **Beanc
 - Langue : code, commentaires, UI et comptes en français ; identifiants sans accents
   (`Expenses:Alimentation:Courses`).
 - `unsafe_code = "forbid"` ; clippy `-D warnings`.
-- Toute écriture du ledger passe par les writers de `household-core` / `household-budget`.
+- Toute écriture du ledger passe par les writers de `rpa-core` / `rpa-budget`.
 - Les tests ne touchent jamais `examples/ledger/` : ils travaillent sur une copie scratch.
 
 ## Validation avant commit
@@ -36,18 +36,18 @@ le code, à titre informatif.
 
 | Parcours | Capability | Code principal |
 |---|---|---|
-| Ouvrir son ledger | ouvrir-ledger | household-core (resolution, snapshot), household-gui (worker, app) |
-| Se déplacer dans l'application | naviguer-application | household-gui (app) |
-| Voir sa situation | consulter-tableau-de-bord | household-gui (viewmodel, views/dashboard) |
-| Retrouver / corriger une écriture | parcourir-journal | household-gui (views/journal, worker) |
-| Enregistrer une écriture | saisir-transaction | household-gui (saisie, views/saisie) |
-| Être sûr de ne rien casser | garantir-integrite-ecritures | household-core (writer) |
-| Piloter son budget | piloter-budget | household-budget, household-gui (views/budget) |
-| Analyser l'année | analyser-annee | household-gui (viewmodel, views/rapports, graphiques) |
-| Valider et sauvegarder | valider-et-versionner | household-git, household-core (bin), githooks |
-| Régler l'application | regler-application | household-gui (config) |
-| Importer un relevé bancaire | importer-releve | household-gui (views/import, worker), household-core (import) |
-| Suivre son épargne par objectifs | epargne-allocations | household-core (allocations, allocations_writer), household-gui (views/epargne_allocations) |
+| Ouvrir son ledger | ouvrir-ledger | rpa-core (resolution, snapshot), rpa-gui (worker, app) |
+| Se déplacer dans l'application | naviguer-application | rpa-gui (app) |
+| Voir sa situation | consulter-tableau-de-bord | rpa-gui (viewmodel, views/dashboard) |
+| Retrouver / corriger une écriture | parcourir-journal | rpa-gui (views/journal, worker) |
+| Enregistrer une écriture | saisir-transaction | rpa-gui (saisie, views/saisie) |
+| Être sûr de ne rien casser | garantir-integrite-ecritures | rpa-core (writer) |
+| Piloter son budget | piloter-budget | rpa-budget, rpa-gui (views/budget) |
+| Analyser l'année | analyser-annee | rpa-gui (viewmodel, views/rapports, graphiques) |
+| Valider et sauvegarder | valider-et-versionner | rpa-git, rpa-core (bin), githooks |
+| Régler l'application | regler-application | rpa-gui (config) |
+| Importer un relevé bancaire | importer-releve | rpa-gui (views/import, worker), rpa-core (import) |
+| Suivre son épargne par objectifs | epargne-allocations | rpa-core (allocations, allocations_writer), rpa-gui (views/epargne_allocations) |
 
 Capability transversale : `garantir-integrite-ecritures` s'applique à toute voie d'écriture, y compris
 les changes futurs (ex. `importer-releve`).

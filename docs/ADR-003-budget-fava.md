@@ -21,7 +21,7 @@ Budgétiser dans beancount revient à choisir entre :
 3. **Supersession datée** : le changement de montant se pose au 1ᵉʳ du mois
    cible (nouvelle directive datée, la précédente reste valide avant) ;
    remise à zéro = montant `0.00 EUR` explicite. Le writer chirurgical
-   (`household_budget::writer::set_cell`) modifie le token montant in place
+   (`rpa_budget::writer::set_cell`) modifie le token montant in place
    quand une directive du même mois existe — round-trip identique à valeur
    égale — sinon insère une supersession triée.
 4. **Sémantique rollover = « cumul annuel »** : disponible(mois) = budget

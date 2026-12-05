@@ -15,7 +15,7 @@ pre-commit, CI).
 ## Décision
 
 - **Moteur** : rustledger, épinglé exact (`rustledger-* = "0.24.0"`).
-- **Interface** : les crates `household-*` dépendent des crates publics
+- **Interface** : les crates `rpa-*` dépendent des crates publics
   `rustledger-core`, `rustledger-loader`, `rustledger-budget` ; la CLI
   `rledger` (binaire installé) est réservée à la validation scriptée.
 - **Licence** : GPL-3.0 **only** pour ce dépôt — rustledger est GPL-3.0, et

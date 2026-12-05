@@ -14,8 +14,8 @@ moteur **rustledger** (implémentation Rust), suivi **git** natif, et une TUI **
 | Jalon | Contenu | État |
 |---|---|---|
 | 1 | Workspace + ledger d'exemple valide | ✅ |
-| 2 | `household-core` (lecture/écriture ledger) | ✅ |
-| 3 | `household-budget` (grille, rollover, duplication) | ✅ |
+| 2 | `rpa-core` (lecture/écriture ledger) | ✅ |
+| 3 | `rpa-budget` (grille, rollover, duplication) | ✅ |
 | 4 | GUI lecture seule (dashboard, journal) | ✅ |
 | 5 | Saisie/écriture de transactions | ✅ |
 | 6 | Éditeur de budget postes × 12 mois | ✅ |
@@ -36,7 +36,7 @@ just setup
 ## Lancer
 
 ```sh
-cargo run -p household-gui   # GUI
+cargo run -p rpa-gui   # GUI
 just check                   # fmt + clippy + tests + validation du ledger d'exemple
 just test                    # cargo test --workspace
 rledger check examples/ledger/main.beancount   # validation du ledger d'exemple
@@ -47,9 +47,9 @@ rledger check examples/ledger/main.beancount   # validation du ledger d'exemple
 Le dépôt ne contient **que des données fictives** (`examples/ledger/`) : le
 vrai ledger du foyer vit hors de ce dépôt, dans sa propre arborescence
 (idéalement son propre dépôt git). Il est désigné par la chaîne de résolution
-`household-core::resolution`, du plus précis au plus implicite :
+`rpa-core::resolution`, du plus précis au plus implicite :
 
-1. **argument** : `cargo run -p household-gui -- /chemin/vrai/main.beancount`
+1. **argument** : `cargo run -p rpa-gui -- /chemin/vrai/main.beancount`
    (ou `rpa check /chemin/vrai/main.beancount`) ;
 2. **variable d'environnement** : `RPA_LEDGER=/chemin/vrai/main.beancount` ;
 3. **fichier de préférences** : dans `~/.config/RustPersonnalAccounting/config.toml` :
@@ -119,10 +119,10 @@ croyant écrire dans le vrai ledger).
   /transactions/2025…       # un fichier par mois ; croisement par date
   README.md                 # rappel : exemple ≠ vrai ledger (hors dépôt)
 /crates
-  /household-core           # wrapper rustledger : load, snapshot, resolution, writer transactions (atomique)
-  /household-budget         # budget pur : grille postes×12 mois, rollover, duplication d'année
-  /household-git            # git2 : statut, commit (avec revalidation), historique
-  /household-gui            # ratatui/crossterm : état applicatif / commandes worker / vues
+  /rpa-core           # wrapper rustledger : load, snapshot, resolution, writer transactions (atomique)
+  /rpa-budget         # budget pur : grille postes×12 mois, rollover, duplication d'année
+  /rpa-git            # git2 : statut, commit (avec revalidation), historique
+  /rpa-gui            # ratatui/crossterm : état applicatif / commandes worker / vues
 /docs                       # ADR (décisions d'architecture)
 ```
 

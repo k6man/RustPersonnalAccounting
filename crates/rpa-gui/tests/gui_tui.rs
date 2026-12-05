@@ -1,0 +1,2924 @@
+//! Tests d'intégration de l'interface TUI (ratatui).
+//!
+//! Ces tests vérifient les actions retournées par les vues (navigation,
+//! édition, validation) ainsi que le rendu sans affichage réel via un
+//! `Buffer` ratatui.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::Frame;
+use ratatui::backend::TestBackend;
+use ratatui::layout::Rect;
+use rpa_git::{CommitInfo, EtatFichier, FichierStatut, ResumeDiff};
+use rust_decimal::Decimal;
+use rust_decimal_macros::dec;
+use rustledger_core::NaiveDate;
+
+use rpa_budget::{BudgetGrid, GridCell, GridRow};
+use rpa_gui::app::{ActionClique, titres_onglets, zones_onglets};
+use rpa_gui::viewmodel::{
+    BudgetVsReel, CascadeAnnee, GraphesData, LigneJournal, PostingVue, RapportsData, UiData,
+};
+use rpa_gui::views::{
+    budget, dashboard, epargne_allocations, git, graphiques, import, journal, saisie,
+};
+use rpa_gui::widgets::text_input::TextInput;
+use rpa_gui::worker::GitDonnees;
+
+mod common;
+
+// ----------------------------------------------------------------- helpers ---
+
+fn buffer_rect() -> Rect {
+    Rect::new(0, 0, 120, 40)
+}
+
+/// Construit un `UiData` minimal pour les tests.
+fn donnees_test() -> Arc<UiData> {
+    let mut grilles = BTreeMap::new();
+    let grille = BudgetGrid::avec_lignes(2026, Vec::new());
+    grilles.insert(2026, grille);
+
+    let rapport = RapportsData {
+        annee: 2026,
+        depenses_categories: BTreeMap::new(),
+        depenses_mois: [Decimal::ZERO; 12],
+        depenses_annee_precedente: None,
+        revenus_mois: [Decimal::ZERO; 12],
+        epargne_mois: [Decimal::ZERO; 12],
+    };
+
+    let graphiques = GraphesData {
+        annee: 2026,
+        mois: 1,
+        repartition_annee: vec![
+            ("Logement".to_string(), Decimal::new(407751, 2)),
+            ("Courses".to_string(), Decimal::new(85000, 2)),
+        ],
+        repartition_mois: vec![],
+        cascade: CascadeAnnee {
+            revenus: Decimal::new(235000, 2),
+            depenses: Decimal::new(839329, 2),
+            variation_patrimoine: Decimal::new(493216, 2),
+            epargne: Decimal::new(90000, 2),
+        },
+    };
+
+    Arc::new(UiData {
+        main: std::path::PathBuf::from("examples/ledger/main.beancount"),
+        charge_le: "2026-11-14 00:00:00".to_string(),
+        tableau_de_bord: rpa_gui::viewmodel::DashboardData {
+            solde_cc: Some(Decimal::new(687739, 2)),
+            solde_livret_a: Some(Decimal::new(1845012, 2)),
+            solde_ldd: Some(Decimal::new(987055, 2)),
+            jauges: vec![],
+            patrimoine_net: Decimal::new(3694687, 2),
+            budget_mois: vec![BudgetVsReel {
+                compte: "Expenses:Alimentation:Courses".to_string(),
+                budgete: Decimal::new(90000, 2),
+                reel: Decimal::new(30985, 2),
+            }],
+            budget_mois_label: "2026-11".to_string(),
+            total_budgete: Decimal::new(90000, 2),
+            total_reel: Decimal::new(30985, 2),
+            reste_a_depenser: Decimal::new(59015, 2),
+            budget_avertissements: vec![],
+            courbe: vec![("2026-01".to_string(), Decimal::new(300000, 2))],
+        },
+        journal: rpa_gui::viewmodel::JournalData {
+            lignes: vec![
+                LigneJournal {
+                    index: 0,
+                    date: "2026-03-15".parse().unwrap(),
+                    flag: '*',
+                    tiers: Some("Carrefour".to_string()),
+                    libelle: "Courses hebdomadaires".to_string(),
+                    lignes_posting: vec![PostingVue {
+                        compte: "Expenses:Alimentation:Courses".to_string(),
+                        montant: Some((Decimal::new(8500, 2), "EUR".to_string())),
+                    }],
+                    categories: "Alimentation".to_string(),
+                    tags: vec!["courses".to_string()],
+                    liens: vec![],
+                    fichier: "transactions/2026/03.beancount".to_string(),
+                    ligne: 42,
+                    montant: Some(Decimal::new(8500, 2)),
+                },
+                LigneJournal {
+                    index: 1,
+                    date: "2026-03-20".parse().unwrap(),
+                    flag: '*',
+                    tiers: Some("SNCF".to_string()),
+                    libelle: "Billet de train".to_string(),
+                    lignes_posting: vec![PostingVue {
+                        compte: "Expenses:Transport:Train".to_string(),
+                        montant: Some((Decimal::new(4500, 2), "EUR".to_string())),
+                    }],
+                    categories: "Transport".to_string(),
+                    tags: vec![],
+                    liens: vec![],
+                    fichier: "transactions/2026/03.beancount".to_string(),
+                    ligne: 57,
+                    montant: Some(Decimal::new(4500, 2)),
+                },
+            ],
+        },
+        comptes: vec![],
+        payees: vec![],
+        grilles,
+        commentaires_budget: BTreeMap::from([(
+            2026,
+            BTreeMap::from([(
+                "Expenses:Alimentation:Courses".to_string(),
+                "Courses hebdo du foyer".to_string(),
+            )]),
+        )]),
+        directives_budget: vec![],
+        rapports: rapport,
+        graphiques,
+        erreurs: vec![],
+        allocations: None,
+        epargne_bloquee: Decimal::ZERO,
+    })
+}
+
+/// Construit un `GitDonnees` minimal pour les tests.
+fn donnees_git_test() -> GitDonnees {
+    GitDonnees {
+        disponible: true,
+        fichiers: vec![FichierStatut {
+            chemin: "transactions/2026/03.beancount".to_string(),
+            etats: vec![EtatFichier::Modifie],
+        }],
+        resume: ResumeDiff {
+            fichiers: 2,
+            insertions: 10,
+            suppressions: 3,
+        },
+        historique: vec![CommitInfo {
+            oid: "abc1234".to_string(),
+            date: "2026-03-15 10:00".to_string(),
+            auteur: "Test".to_string(),
+            sujet: "ledger: 2026-03 — saisie/édition".to_string(),
+        }],
+        message_suggere: "ledger: 2026-03 — saisie/édition (2 fichiers)".to_string(),
+    }
+}
+
+/// Rend une vue dans un terminal de test et vérifie qu'il n'y a pas de panic.
+fn render_safe<F: FnOnce(&mut Frame)>(area: Rect, f: F) {
+    let backend = TestBackend::new(area.width, area.height);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal.draw(f).unwrap();
+}
+
+/// Crée un KeyEvent avec `KeyEventKind::Press` et `KeyEventState::empty()`.
+fn key(code: KeyCode, modifiers: KeyModifiers) -> KeyEvent {
+    KeyEvent::new(code, modifiers)
+}
+
+// ----------------------------------------------------------------- TextInput ---
+
+#[test]
+fn text_input_insere_et_deplace_curseur() {
+    let mut input = TextInput::with_value("abc");
+    input.on_key(key(KeyCode::Char('X'), KeyModifiers::NONE));
+    assert_eq!(input.value, "abcX");
+    assert_eq!(input.cursor, 4);
+}
+
+#[test]
+fn text_input_supprime_et_deplace() {
+    let mut input = TextInput::with_value("abcde");
+    input.cursor = 3; // entre 'c' et 'd'
+    input.on_key(key(KeyCode::Delete, KeyModifiers::NONE));
+    assert_eq!(input.value, "abce");
+    assert_eq!(input.cursor, 3);
+
+    input.on_key(key(KeyCode::Backspace, KeyModifiers::NONE));
+    assert_eq!(input.value, "abe");
+    assert_eq!(input.cursor, 2);
+}
+
+#[test]
+fn text_input_ligne_curseur_inverse_le_caractere_sous_le_curseur() {
+    let mut input = TextInput::with_value("abc");
+    input.set_focused(true);
+    input.cursor = 1; // entre 'a' et 'b' → le caret est sur 'b'
+
+    let ligne = input.ligne_avec_curseur();
+    let contenus: Vec<&str> = ligne.spans.iter().map(|s| s.content.as_ref()).collect();
+    assert_eq!(contenus, vec!["a", "b", "c"], "découpe autour du curseur");
+    assert_eq!(
+        ligne.spans[1].style.bg,
+        Some(ratatui::style::Color::White),
+        "le caractère sous le curseur porte le caret"
+    );
+}
+
+#[test]
+fn text_input_ligne_sans_focus_pas_de_caret() {
+    let input = TextInput::with_value("abc");
+    let ligne = input.ligne_avec_curseur();
+    assert_eq!(ligne.spans.len(), 1, "sans focus : texte simple");
+    assert_eq!(ligne.spans[0].content, "abc");
+}
+
+#[test]
+fn text_input_ligne_curseur_en_fin_bloc_plein() {
+    let mut input = TextInput::with_value("abc");
+    input.set_focused(true);
+
+    let ligne = input.ligne_avec_curseur();
+    let dernier = ligne.spans.last().expect("au moins un span");
+    assert_eq!(dernier.content, " ", "curseur en fin : bloc plein");
+    assert_eq!(dernier.style.bg, Some(ratatui::style::Color::White));
+}
+
+// spec: saisir-transaction/Saisie au clavier dans les champs texte/Flèche droite
+#[test]
+fn text_input_fleche_droite_avance_d_un_caractere() {
+    let mut input = TextInput::with_value("Café");
+    input.move_home();
+    input.on_key(key(KeyCode::Right, KeyModifiers::NONE));
+    assert_eq!(input.cursor, 1, "un caractère ASCII avance de un octet");
+    input.on_key(key(KeyCode::Right, KeyModifiers::NONE));
+    input.on_key(key(KeyCode::Right, KeyModifiers::NONE));
+    assert_eq!(input.cursor, 3, "curseur devant le é");
+    input.on_key(key(KeyCode::Right, KeyModifiers::NONE));
+    assert_eq!(input.cursor, 5, "le é fait deux octets mais un caractère");
+    assert_eq!(input.value, "Café");
+}
+
+// spec: saisir-transaction/Saisie au clavier dans les champs texte/Caractère accentué à la limite de largeur
+#[test]
+fn text_input_troncature_sur_frontiere_de_caractere() {
+    // « aé » fait 3 octets mais 2 colonnes : tronquer en octets paniquerait
+    // au milieu du é.
+    let input = TextInput::with_value("aébc").max_width(2);
+    let ligne = input.ligne_avec_curseur();
+    assert_eq!(ligne.spans[0].content, "aé");
+}
+
+// ----------------------------------------------------------------- Journal ---
+
+#[test]
+fn journal_deplace_selection_et_actions() {
+    let donnees = donnees_test();
+    let mut etat = journal::UiState::new();
+    etat.set_selection(0);
+    let lignes_filtrees: Vec<_> = donnees.journal.lignes.iter().collect();
+
+    // Flèche bas déplace la sélection.
+    let action = journal::on_key(
+        key(KeyCode::Down, KeyModifiers::NONE),
+        &mut etat,
+        &lignes_filtrees,
+    );
+    assert!(action.is_none());
+    assert_eq!(etat.selection, Some(1));
+
+    // Entrée sur la sélection retourne Modifier.
+    let action = journal::on_key(
+        key(KeyCode::Enter, KeyModifiers::NONE),
+        &mut etat,
+        &lignes_filtrees,
+    );
+    assert!(
+        matches!(action, Some(journal::ActionJournal::Modifier(1))),
+        "Entrée retourne Modifier : {action:?}"
+    );
+
+    // Flèche haut revient à 0.
+    let action = journal::on_key(
+        key(KeyCode::Up, KeyModifiers::NONE),
+        &mut etat,
+        &lignes_filtrees,
+    );
+    assert!(action.is_none());
+    assert_eq!(etat.selection, Some(0));
+}
+
+#[test]
+fn journal_molette_deplace_la_selection() {
+    let donnees = donnees_test();
+    let mut etat = journal::UiState::new();
+    let lignes_filtrees: Vec<_> = donnees.journal.lignes.iter().collect();
+    let nb = lignes_filtrees.len();
+
+    // Pas de sélection explicite : la molette vers le bas sélectionne 1.
+    etat.descendre(nb);
+    assert_eq!(etat.selection, Some(1));
+
+    // La molette vers le haut remonte.
+    etat.monter(nb);
+    assert_eq!(etat.selection, Some(0));
+
+    // Bornes : remonter depuis 0 ne fait rien, descendre au max s'arrête.
+    etat.monter(nb);
+    assert_eq!(etat.selection, Some(0), "borné en haut");
+    for _ in 0..10 {
+        etat.descendre(nb);
+    }
+    assert_eq!(etat.selection, Some(nb - 1), "borné en bas");
+}
+
+#[test]
+fn journal_supprime_selection() {
+    let donnees = donnees_test();
+    let mut etat = journal::UiState::new();
+    etat.set_selection(0);
+    let lignes_filtrees: Vec<_> = donnees.journal.lignes.iter().collect();
+
+    let action = journal::on_key(
+        key(KeyCode::Delete, KeyModifiers::NONE),
+        &mut etat,
+        &lignes_filtrees,
+    );
+    assert!(
+        matches!(action, Some(journal::ActionJournal::Supprimer(0))),
+        "Suppr retourne Supprimer : {action:?}"
+    );
+}
+
+#[test]
+fn journal_supprime_l_index_du_ledger_sous_filtre() {
+    // Un filtre décale la position d'affichage et l'index du ledger : la
+    // suppression doit viser l'index du ledger, sinon elle supprime une
+    // autre transaction que celle affichée.
+    let donnees = donnees_test();
+    let mut premiere = donnees.journal.lignes[0].clone();
+    premiere.index = 7;
+    let mut seconde = donnees.journal.lignes[1].clone();
+    seconde.index = 42;
+    let lignes_filtrees = vec![&premiere, &seconde];
+    let mut etat = journal::UiState::new();
+    etat.set_selection(1);
+
+    let action = journal::on_key(
+        key(KeyCode::Delete, KeyModifiers::NONE),
+        &mut etat,
+        &lignes_filtrees,
+    );
+    assert!(
+        matches!(action, Some(journal::ActionJournal::Supprimer(42))),
+        "index du ledger attendu, pas la position filtrée : {action:?}"
+    );
+}
+
+#[test]
+fn journal_render_ne_panique_pas() {
+    let donnees = donnees_test();
+    let mut etat = journal::UiState::new();
+    etat.set_selection(0);
+
+    render_safe(buffer_rect(), |frame| {
+        journal::afficher(
+            frame,
+            buffer_rect(),
+            &donnees.journal,
+            &mut etat,
+            &mut Vec::new(),
+        );
+    });
+}
+
+#[test]
+fn journal_zones_lignes_apres_en_tete() {
+    let donnees = donnees_test();
+    let mut etat = journal::UiState::new();
+    etat.set_selection(0);
+
+    let area = buffer_rect();
+    let mut zones = Vec::new();
+    render_safe(area, |frame| {
+        journal::afficher(frame, area, &donnees.journal, &mut etat, &mut zones);
+    });
+
+    // 7 champs de filtre + 2 lignes de transactions = 9 zones.
+    assert_eq!(zones.len(), 9, "7 filtres + 2 lignes : {zones:?}");
+
+    // Les 7 premières zones sont les champs de filtre (ligne y=0, hauteur 5).
+    for (i, zone) in zones.iter().take(7).enumerate() {
+        assert_eq!(zone.0.y, area.y, "filtre {i} sur la première ligne");
+        assert_eq!(zone.0.height, 5, "hauteur du panneau filtre");
+    }
+
+    // Les zones de lignes commencent après : filtres (5) + info (3) + bordure tableau (1) + en-tête (1) + marge (1) = 11.
+    assert_eq!(zones[7].0.y, area.y + 11, "première ligne de transaction");
+    assert_eq!(zones[7].0.y + 1, zones[8].0.y, "zones de lignes contiguës");
+    // Les zones portent les index de transaction, pas les positions.
+    assert_eq!(zones[7].1, rpa_gui::app::ActionClique::JournalLigne(0));
+    assert_eq!(zones[8].1, rpa_gui::app::ActionClique::JournalLigne(1));
+}
+
+/// Journal synthétique de `nb` transactions (pagination, défilement).
+fn journal_data(nb: usize) -> rpa_gui::viewmodel::JournalData {
+    let base = donnees_test().journal.lignes[0].clone();
+    let lignes = (0..nb)
+        .map(|i| {
+            let mut ligne = base.clone();
+            ligne.index = i;
+            ligne
+        })
+        .collect();
+    rpa_gui::viewmodel::JournalData { lignes }
+}
+
+#[test]
+fn journal_filtre_date_conserve_la_frappe() {
+    // spec: parcourir-journal/Filtres du journal/Date en cours de frappe
+    let mut etat = journal::UiState::new();
+    // '/' active « Texte », trois Tab mènent à « Date min ».
+    journal::on_key(key(KeyCode::Char('/'), KeyModifiers::NONE), &mut etat, &[]);
+    for _ in 0..3 {
+        journal::on_key(key(KeyCode::Tab, KeyModifiers::NONE), &mut etat, &[]);
+    }
+    assert_eq!(etat.champ_filtre_actif, Some(journal::ChampFiltre::DateMin));
+
+    for c in "2026-0".chars() {
+        journal::on_key(key(KeyCode::Char(c), KeyModifiers::NONE), &mut etat, &[]);
+    }
+    assert_eq!(etat.filtre.date_min, "2026-0", "la frappe reste affichée");
+    assert!(etat.filtre.date_min_option().is_none(), "borne inactive");
+    assert!(
+        !etat.filtre.actif(),
+        "une borne incomplète n'est pas présentée comme active"
+    );
+
+    for c in "3-15".chars() {
+        journal::on_key(key(KeyCode::Char(c), KeyModifiers::NONE), &mut etat, &[]);
+    }
+    assert_eq!(etat.filtre.date_min, "2026-03-15");
+    assert_eq!(
+        etat.filtre.date_min_option(),
+        Some("2026-03-15".parse().unwrap())
+    );
+
+    // Backspace édite le texte de la borne, pas une valeur reparsée.
+    journal::on_key(key(KeyCode::Backspace, KeyModifiers::NONE), &mut etat, &[]);
+    assert_eq!(etat.filtre.date_min, "2026-03-1");
+    assert!(etat.filtre.date_min_option().is_none());
+}
+
+#[test]
+fn journal_page_down_et_up_selectionnent_la_tete() {
+    // spec: parcourir-journal/Pagination du journal/Page suivante
+    let journal = journal_data(250);
+    let lignes: Vec<&LigneJournal> = journal.lignes.iter().collect();
+    let mut etat = journal::UiState::new();
+    etat.set_selection(42);
+
+    journal::on_key(
+        key(KeyCode::PageDown, KeyModifiers::NONE),
+        &mut etat,
+        &lignes,
+    );
+    assert_eq!(etat.pagination.page, 1);
+    assert_eq!(etat.selection, Some(0), "première ligne de la page");
+
+    // spec: parcourir-journal/Pagination du journal/Page précédente
+    journal::on_key(
+        key(KeyCode::PageDown, KeyModifiers::NONE),
+        &mut etat,
+        &lignes,
+    );
+    assert_eq!(etat.pagination.page, 2);
+    journal::on_key(key(KeyCode::PageUp, KeyModifiers::NONE), &mut etat, &lignes);
+    assert_eq!(etat.pagination.page, 1);
+    assert_eq!(etat.selection, Some(0), "première ligne de la page");
+}
+
+#[test]
+fn journal_zones_cliquables_suivent_le_defilement() {
+    // spec: parcourir-journal/Navigation clavier et molette/Clic après défilement
+    let journal = journal_data(60);
+    let mut etat = journal::UiState::new();
+    etat.set_selection(50);
+
+    let area = Rect::new(0, 0, 120, 20);
+    let mut zones = Vec::new();
+    render_safe(area, |frame| {
+        journal::afficher(frame, area, &journal, &mut etat, &mut zones);
+    });
+
+    let indices: Vec<usize> = zones
+        .iter()
+        .skip(7)
+        .map(|(_, action)| match action {
+            ActionClique::JournalLigne(index) => *index,
+            autre => panic!("ligne attendue, obtenu {autre:?}"),
+        })
+        .collect();
+    assert!(indices[0] > 0, "le tableau a défilé : {indices:?}");
+    assert!(
+        indices.contains(&50),
+        "la ligne sélectionnée reste cliquable : {indices:?}"
+    );
+    assert_eq!(zones[7].0.y, area.y + 11, "première ligne affichée");
+}
+
+// ----------------------------------------------------------------- Saisie ---
+
+// spec: saisir-transaction/Saisie au clavier dans les champs texte/Plus dans le libellé
+#[test]
+fn saisie_plus_est_du_texte_dans_le_libelle() {
+    let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
+    etat.champ_actif = saisie::Champ::Libelle;
+    let avant = etat.nb_postings();
+
+    let action = etat.on_key(key(KeyCode::Char('+'), KeyModifiers::NONE), &[], &[]);
+    assert!(action.is_none());
+    assert_eq!(etat.brouillon.libelle, "+", "« + » inséré dans le libellé");
+    assert_eq!(etat.nb_postings(), avant, "aucun posting ajouté");
+
+    // Hors champ texte, « + » reste le raccourci d'ajout de posting.
+    etat.champ_actif = saisie::Champ::Postings;
+    etat.on_key(key(KeyCode::Char('+'), KeyModifiers::NONE), &[], &[]);
+    assert_eq!(etat.nb_postings(), avant + 1);
+}
+
+// spec: saisir-transaction/Validation de forme/Aucun montant saisi
+#[test]
+fn saisie_refuse_un_brouillon_sans_aucun_montant() {
+    let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
+    etat.brouillon.libelle = "Sans montant".to_string();
+    etat.brouillon.lignes = vec![rpa_gui::saisie::LigneBrouillon {
+        compte: "Expenses:Divers".to_string(),
+        montant: String::new(),
+    }];
+    assert!(
+        etat.brouillon
+            .erreurs()
+            .iter()
+            .any(|e| e.contains("au moins un montant")),
+        "{:?}",
+        etat.brouillon.erreurs()
+    );
+    assert!(etat.brouillon.vers_transaction().is_err());
+}
+
+#[test]
+fn saisie_navigue_champs_avec_tab() {
+    let donnees = donnees_test();
+    let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
+    assert_eq!(etat.champ_actif, saisie::Champ::Date);
+
+    // Tab passe au champ suivant (Flag).
+    let action = etat.on_key(
+        key(KeyCode::Tab, KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    assert!(action.is_none());
+    assert_eq!(etat.champ_actif, saisie::Champ::Flag);
+
+    // Un autre Tab passe à Tiers.
+    let action = etat.on_key(
+        key(KeyCode::Tab, KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    assert!(action.is_none());
+    assert_eq!(etat.champ_actif, saisie::Champ::Tiers);
+
+    // Maj+Tab revient au précédent (Flag).
+    let action = etat.on_key(
+        key(KeyCode::Tab, KeyModifiers::SHIFT),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    assert!(action.is_none());
+    assert_eq!(etat.champ_actif, saisie::Champ::Flag);
+}
+
+#[test]
+fn saisie_navigue_cycle_complet_avec_shift_tab() {
+    let donnees = donnees_test();
+    let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
+    assert_eq!(etat.champ_actif, saisie::Champ::Date);
+
+    // Avance jusqu'à Postings : Date → Flag → Tiers → Libellé → Tags → Liens → Postings
+    for expected in [
+        saisie::Champ::Flag,
+        saisie::Champ::Tiers,
+        saisie::Champ::Libelle,
+        saisie::Champ::Tags,
+        saisie::Champ::Liens,
+        saisie::Champ::Postings,
+    ] {
+        let action = etat.on_key(
+            key(KeyCode::Tab, KeyModifiers::NONE),
+            &donnees.comptes,
+            &donnees.payees,
+        );
+        assert!(action.is_none());
+        assert_eq!(etat.champ_actif, expected);
+    }
+
+    // Un Tab de plus revient à Date (cycle).
+    let action = etat.on_key(
+        key(KeyCode::Tab, KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    assert!(action.is_none());
+    assert_eq!(etat.champ_actif, saisie::Champ::Date);
+
+    // Maj+Tab depuis Date va à Postings (cycle inverse).
+    let action = etat.on_key(
+        key(KeyCode::Tab, KeyModifiers::SHIFT),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    assert!(action.is_none());
+    assert_eq!(etat.champ_actif, saisie::Champ::Postings);
+
+    // Remonte tout le cycle avec Maj+Tab.
+    for expected in [
+        saisie::Champ::Liens,
+        saisie::Champ::Tags,
+        saisie::Champ::Libelle,
+        saisie::Champ::Tiers,
+        saisie::Champ::Flag,
+        saisie::Champ::Date,
+    ] {
+        let action = etat.on_key(
+            key(KeyCode::Tab, KeyModifiers::SHIFT),
+            &donnees.comptes,
+            &donnees.payees,
+        );
+        assert!(action.is_none());
+        assert_eq!(etat.champ_actif, expected);
+    }
+}
+
+#[test]
+fn saisie_navigue_champs_avec_fleches_haut_bas() {
+    let donnees = donnees_test();
+    let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
+    assert_eq!(etat.champ_actif, saisie::Champ::Date);
+
+    // Flèche bas avance : Date → Flag → Tiers → Libellé → Tags → Liens → Postings
+    for expected in [
+        saisie::Champ::Flag,
+        saisie::Champ::Tiers,
+        saisie::Champ::Libelle,
+        saisie::Champ::Tags,
+        saisie::Champ::Liens,
+        saisie::Champ::Postings,
+    ] {
+        let action = etat.on_key(
+            key(KeyCode::Down, KeyModifiers::NONE),
+            &donnees.comptes,
+            &donnees.payees,
+        );
+        assert!(action.is_none());
+        assert_eq!(etat.champ_actif, expected);
+    }
+
+    // Flèche bas depuis Postings ne cycle PAS vers Date (Haut/Bas
+    // naviguent les postings quand on est dans le champ Postings).
+    // Pour passer au champ suivant, utiliser Tab.
+    let action = etat.on_key(
+        key(KeyCode::Down, KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    assert!(action.is_none());
+    assert_eq!(
+        etat.champ_actif,
+        saisie::Champ::Postings,
+        "Haut/Bas naviguent les postings dans le champ Postings"
+    );
+
+    // Tab depuis Postings cycle vers Date.
+    let action = etat.on_key(
+        key(KeyCode::Tab, KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    assert!(action.is_none());
+    assert_eq!(etat.champ_actif, saisie::Champ::Date);
+
+    // Remonte le cycle avec flèche haut (s'arrête à Postings, car
+    // dans ce champ Haut/Bas naviguent les postings).
+    let action = etat.on_key(
+        key(KeyCode::Up, KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    assert!(action.is_none());
+    assert_eq!(
+        etat.champ_actif,
+        saisie::Champ::Postings,
+        "Haut depuis Date → Postings"
+    );
+    // Maintenant dans Postings : Up navigue les postings (pas de champ
+    // précédent). Pour continuer le cycle inverse, utiliser Maj+Tab.
+}
+
+#[test]
+fn saisie_fleches_haut_bas_naviguent_postings_dans_champ_postings() {
+    // Quand on est dans le champ Postings, Haut/Bas naviguent les lignes
+    // de postings, pas les champs du formulaire.
+    let donnees = donnees_test();
+    let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
+    // Ajoute 3 lignes de postings via le raccourci '+' (hors champ texte).
+    etat.champ_actif = saisie::Champ::Postings;
+    for _ in 0..3 {
+        etat.on_key(
+            key(KeyCode::Char('+'), KeyModifiers::NONE),
+            &donnees.comptes,
+            &donnees.payees,
+        );
+    }
+    etat.posting_selectionne = 0;
+    etat.champ_actif = saisie::Champ::Postings;
+
+    // Flèche bas sélectionne la ligne suivante.
+    let action = etat.on_key(
+        key(KeyCode::Down, KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    assert!(action.is_none());
+    assert_eq!(etat.posting_selectionne, 1);
+
+    let action = etat.on_key(
+        key(KeyCode::Down, KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    assert!(action.is_none());
+    assert_eq!(etat.posting_selectionne, 2);
+
+    // Flèche haut remonte.
+    let action = etat.on_key(
+        key(KeyCode::Up, KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    assert!(action.is_none());
+    assert_eq!(etat.posting_selectionne, 1);
+
+    // Ne dépasse pas les bornes.
+    etat.posting_selectionne = 0;
+    let action = etat.on_key(
+        key(KeyCode::Up, KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    assert!(action.is_none());
+    assert_eq!(etat.posting_selectionne, 0);
+}
+
+#[test]
+fn saisie_edite_champ_libelle() {
+    let donnees = donnees_test();
+    let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
+    // Se positionne sur Libellé (3 tabs depuis Date : Date -> Flag -> Tiers -> Libelle).
+    for _ in 0..3 {
+        etat.on_key(
+            key(KeyCode::Tab, KeyModifiers::NONE),
+            &donnees.comptes,
+            &donnees.payees,
+        );
+    }
+    assert_eq!(etat.champ_actif, saisie::Champ::Libelle);
+
+    // Tape du texte dans le libellé.
+    etat.on_key(
+        key(KeyCode::Char('T'), KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    assert_eq!(etat.brouillon.libelle, "T");
+}
+
+#[test]
+fn saisie_saisit_les_lettres_commandes_dans_un_champ_texte() {
+    // Régression : e, x, q, r étaient interceptés comme commandes même
+    // dans les champs texte — impossible de taper « Boulangerie ».
+    // (« + » est du texte dans un champ, testé à part.)
+    let donnees = donnees_test();
+    let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
+    for _ in 0..3 {
+        etat.on_key(
+            key(KeyCode::Tab, KeyModifiers::NONE),
+            &donnees.comptes,
+            &donnees.payees,
+        );
+    }
+    for c in "Boulangeriexqr".chars() {
+        etat.on_key(
+            key(KeyCode::Char(c), KeyModifiers::NONE),
+            &donnees.comptes,
+            &donnees.payees,
+        );
+    }
+    assert_eq!(etat.brouillon.libelle, "Boulangeriexqr");
+    assert_eq!(
+        etat.champ_actif,
+        saisie::Champ::Libelle,
+        "pas de saut de champ"
+    );
+    assert_eq!(
+        etat.brouillon.lignes.len(),
+        2,
+        "brouillon vierge : 2 lignes prêtes, aucune ajoutée"
+    );
+}
+
+#[test]
+fn saisie_ajoute_et_supprime_posting() {
+    let donnees = donnees_test();
+    let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
+
+    // '+' ajoute une ligne de posting hors champ texte (le brouillon
+    // vierge en a déjà 2).
+    etat.champ_actif = saisie::Champ::Postings;
+    let action = etat.on_key(
+        key(KeyCode::Char('+'), KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    assert!(action.is_none());
+    assert_eq!(etat.brouillon.lignes.len(), 3);
+    assert_eq!(etat.posting_selectionne, 2);
+
+    // '×' supprime la ligne.
+    let action = etat.on_key(
+        key(KeyCode::Char('×'), KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    assert!(action.is_none());
+    assert_eq!(etat.brouillon.lignes.len(), 2);
+}
+
+#[test]
+fn saisie_bascule_le_flag_avec_f() {
+    let donnees = donnees_test();
+    let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
+
+    // Depuis le champ Flag, 'f' bascul '*' ⇄ '!'.
+    etat.on_key(
+        key(KeyCode::Tab, KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    assert_eq!(etat.champ_actif, saisie::Champ::Flag);
+    etat.on_key(
+        key(KeyCode::Char('f'), KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    assert_eq!(etat.brouillon.flag, '!');
+    etat.on_key(
+        key(KeyCode::Char('f'), KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    assert_eq!(etat.brouillon.flag, '*');
+
+    // Mais dans un champ texte, 'f' reste du texte (retour sur Tiers).
+    etat.on_key(
+        key(KeyCode::Tab, KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    assert_eq!(etat.champ_actif, saisie::Champ::Tiers);
+    etat.on_key(
+        key(KeyCode::Char('f'), KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    assert_eq!(etat.brouillon.tiers, "f");
+    assert_eq!(etat.brouillon.flag, '*', "le flag n'a pas bougé");
+}
+
+#[test]
+fn saisie_edite_posting_compte_puis_montant() {
+    let donnees = donnees_test();
+    let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
+
+    // Ajoute une ligne (hors champ texte), puis 'e' ouvre l'éditeur sur le
+    // compte.
+    etat.champ_actif = saisie::Champ::Postings;
+    etat.on_key(
+        key(KeyCode::Char('+'), KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    etat.on_key(
+        key(KeyCode::Char('e'), KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    let edition = etat.edition_posting.as_ref().expect("édition ouverte");
+    assert_eq!(edition.index, 2);
+    assert_eq!(edition.champ, saisie::ChampPosting::Compte);
+
+    // Tape le compte : les lettres consommées (r, x, e…) restent du texte.
+    for c in "Expenses:Alimentation:Courses".chars() {
+        etat.on_key(
+            key(KeyCode::Char(c), KeyModifiers::NONE),
+            &donnees.comptes,
+            &donnees.payees,
+        );
+    }
+
+    // Tab passe au montant.
+    etat.on_key(
+        key(KeyCode::Tab, KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    let edition = etat.edition_posting.as_ref().expect("toujours en édition");
+    assert_eq!(edition.champ, saisie::ChampPosting::Montant);
+    assert_eq!(
+        edition.compte_edite, "Expenses:Alimentation:Courses",
+        "le compte édité est conservé"
+    );
+
+    // Saisie du montant (virgule décimale), Entrée valide.
+    for c in "25,50".chars() {
+        etat.on_key(
+            key(KeyCode::Char(c), KeyModifiers::NONE),
+            &donnees.comptes,
+            &donnees.payees,
+        );
+    }
+    let action = etat.on_key(
+        key(KeyCode::Enter, KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    assert!(
+        action.is_none(),
+        "la validation d'un posting n'enregistre pas"
+    );
+    assert!(etat.edition_posting.is_none(), "édition fermée");
+    assert_eq!(
+        etat.brouillon.lignes[2],
+        crate_saisie_ligne("Expenses:Alimentation:Courses", "25,50")
+    );
+}
+
+#[test]
+fn saisie_edition_posting_esc_annule_sans_ecrire() {
+    let donnees = donnees_test();
+    let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
+    etat.champ_actif = saisie::Champ::Postings;
+
+    etat.on_key(
+        key(KeyCode::Char('+'), KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    etat.on_key(
+        key(KeyCode::Char('e'), KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    etat.edition_posting.as_mut().unwrap().input.value = "Assets:Test".to_string();
+
+    let action = etat.on_key(
+        key(KeyCode::Esc, KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    assert!(action.is_none(), "Esc n'enregistre pas");
+    assert!(etat.edition_posting.is_none(), "édition fermée");
+    assert_eq!(etat.brouillon.lignes[2].compte, "", "brouillon inchangé");
+}
+
+#[test]
+fn saisie_edition_posting_montant_invalide_garde_ouverte() {
+    let donnees = donnees_test();
+    let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
+    etat.champ_actif = saisie::Champ::Postings;
+
+    etat.on_key(
+        key(KeyCode::Char('+'), KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    etat.on_key(
+        key(KeyCode::Char('e'), KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    // Compte saisi, passage au montant.
+    etat.edition_posting.as_mut().unwrap().input.value = "Expenses:Test".to_string();
+    etat.on_key(
+        key(KeyCode::Tab, KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    etat.edition_posting.as_mut().unwrap().input.value = "abc".to_string();
+
+    let action = etat.on_key(
+        key(KeyCode::Enter, KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    assert!(action.is_none(), "montant invalide : aucune écriture");
+    assert!(
+        etat.edition_posting.is_some(),
+        "l'édition reste ouverte pour corriger"
+    );
+    assert_eq!(etat.brouillon.lignes[2].montant, "", "brouillon inchangé");
+}
+
+#[test]
+fn saisie_modification_prefill_parsable() {
+    // Régression : le pré-remplissage passait par fmt::eur (« 85,00 € »),
+    // non re-parsable — depuis_ligne rend « 85.00 ».
+    let donnees = donnees_test();
+    let ligne = &donnees.journal.lignes[0];
+    let etat = saisie::UiState::modification(ligne);
+
+    assert_eq!(
+        etat.brouillon.lignes[0].compte,
+        "Expenses:Alimentation:Courses"
+    );
+    assert_eq!(etat.brouillon.lignes[0].montant, "85.00");
+    assert!(
+        rpa_gui::saisie::parse_montant(&etat.brouillon.lignes[0].montant).is_ok(),
+        "montant pré-rempli re-parsable"
+    );
+    assert_eq!(etat.brouillon.tiers, "Carrefour");
+    assert_eq!(etat.brouillon.tags, "#courses", "tags avec préfixe");
+}
+
+#[test]
+fn saisie_rendu_edition_posting_ne_panique_pas() {
+    let donnees = donnees_test();
+    let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
+    etat.on_key(
+        key(KeyCode::Char('+'), KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    etat.on_key(
+        key(KeyCode::Char('e'), KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    for c in "Assets:Banque:CompteCourant".chars() {
+        etat.on_key(
+            key(KeyCode::Char(c), KeyModifiers::NONE),
+            &donnees.comptes,
+            &donnees.payees,
+        );
+    }
+    etat.on_key(
+        key(KeyCode::Tab, KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    for c in "25,50".chars() {
+        etat.on_key(
+            key(KeyCode::Char(c), KeyModifiers::NONE),
+            &donnees.comptes,
+            &donnees.payees,
+        );
+    }
+
+    render_safe(buffer_rect(), |frame| {
+        saisie::afficher(
+            frame,
+            buffer_rect(),
+            &mut etat,
+            &donnees.comptes,
+            &donnees.payees,
+            &mut Vec::new(),
+        );
+    });
+}
+
+/// Petit helper de test : une LigneBrouillon attendue.
+fn crate_saisie_ligne(compte: &str, montant: &str) -> rpa_gui::saisie::LigneBrouillon {
+    rpa_gui::saisie::LigneBrouillon {
+        compte: compte.to_string(),
+        montant: montant.to_string(),
+    }
+}
+
+#[test]
+fn saisie_valide_et_annule() {
+    let donnees = donnees_test();
+    let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
+
+    // Navigue jusqu'au champ Postings, puis Entrée valide.
+    for _ in 0..6 {
+        etat.on_key(
+            key(KeyCode::Tab, KeyModifiers::NONE),
+            &donnees.comptes,
+            &donnees.payees,
+        );
+    }
+    assert_eq!(etat.champ_actif, saisie::Champ::Postings);
+
+    let action = etat.on_key(
+        key(KeyCode::Enter, KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    assert!(
+        matches!(action, Some(saisie::Action::Enregistrer)),
+        "Entrée sur Postings retourne Enregistrer : {action:?}"
+    );
+
+    // Nouveau brouillon, puis Échap annule.
+    let mut etat2 = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
+    let action = etat2.on_key(
+        key(KeyCode::Esc, KeyModifiers::NONE),
+        &donnees.comptes,
+        &donnees.payees,
+    );
+    assert!(
+        matches!(action, Some(saisie::Action::Annuler)),
+        "Échap retourne Annuler : {action:?}"
+    );
+}
+
+#[test]
+fn saisie_render_ne_panique_pas() {
+    let donnees = donnees_test();
+    let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
+
+    render_safe(buffer_rect(), |frame| {
+        saisie::afficher(
+            frame,
+            buffer_rect(),
+            &mut etat,
+            &donnees.comptes,
+            &donnees.payees,
+            &mut Vec::new(),
+        );
+    });
+}
+
+// ----------------------------------------------------------------- Budget ---
+
+#[test]
+fn budget_affiche_sans_panique() {
+    let donnees = donnees_test();
+    let mut etat = budget::UiState::nouveau(2026);
+
+    let _grille = Some(&donnees.grilles[&2026]);
+    render_safe(buffer_rect(), |frame| {
+        budget::afficher(
+            frame,
+            buffer_rect(),
+            _grille,
+            &mut etat,
+            &commentaires_vide(),
+            &|_| false,
+            &mut Vec::new(),
+        );
+    });
+}
+
+#[test]
+fn budget_navigue_lignes_et_mois() {
+    let donnees = donnees_test();
+    let mut etat = budget::UiState::nouveau(2026);
+
+    let _grille = Some(&donnees.grilles[&2026]);
+    assert_eq!(etat.ligne_index(Some(&donnees.grilles[&2026])), 0);
+
+    etat.mois_suivant();
+    assert_eq!(etat.mois_selectionne, 1);
+
+    etat.mois_precedent();
+    assert_eq!(etat.mois_selectionne, 0);
+}
+
+#[test]
+fn budget_croix_de_selection_visible() {
+    // La sélection doit se lire en 2D : cellule active en bleu, en-tête du
+    // mois sélectionné marqué, ligne en gris discret — l'ancien REVERSED
+    // intégral marquait la ligne mais pas le mois.
+    let grille = grille_essai();
+    let mut etat = budget::UiState::nouveau(2026);
+    etat.mois_selectionne = 1; // Fév, pour ne pas tomber sur Jan
+    let area = Rect::new(0, 0, 80, 24);
+    let backend = TestBackend::new(area.width, area.height);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| {
+            budget::afficher(
+                frame,
+                area,
+                Some(&grille),
+                &mut etat,
+                &commentaires_vide(),
+                &|_| false,
+                &mut Vec::new(),
+            );
+        })
+        .unwrap();
+    let contenu = terminal.backend().buffer().content().to_vec();
+
+    // Première occurrence d'une séquence de symboles d'un caractère.
+    fn position(contenu: &[ratatui::buffer::Cell], seq: &str) -> Option<usize> {
+        let lettres: Vec<char> = seq.chars().collect();
+        contenu.windows(lettres.len()).position(|fenetre| {
+            fenetre
+                .iter()
+                .zip(&lettres)
+                .all(|(cellule, attendu)| cellule.symbol() == attendu.to_string())
+        })
+    }
+
+    // 1. Les cellules mensuelles « 900 » : la ligne sélectionnée est
+    //    grisée (Jan, première occurrence) et la cellule active Fév est
+    //    en bleu. Sur 80 colonnes les cellules mensuelles sont clippées
+    //    (« 900,00 » → « 900 ») mais lisible.
+    let pos_900 = position(&contenu, "900").expect("cellule 900 rendue");
+    assert_eq!(
+        contenu[pos_900].bg,
+        ratatui::style::Color::DarkGray,
+        "la ligne sélectionnée est grisée (Jan, première occurrence)"
+    );
+    let bleue = contenu.windows(3).any(|fenetre| {
+        fenetre
+            .iter()
+            .zip("900".chars())
+            .all(|(c, a)| c.symbol() == a.to_string())
+            && fenetre[0].bg == ratatui::style::Color::Blue
+    });
+    assert!(bleue, "la cellule sélectionnée est en fond bleu");
+
+    // 2. L'en-tête « Fév » porte le même marqueur bleu — « Fév » apparaît
+    //    aussi dans le titre (position complète), on cherche donc une
+    //    occurrence bleue ; « Mar » n'existe que dans l'en-tête.
+    let fev_marque = contenu.windows(3).any(|fenetre| {
+        fenetre
+            .iter()
+            .zip("Fév".chars())
+            .all(|(c, a)| c.symbol() == a.to_string())
+            && fenetre[0].bg == ratatui::style::Color::Blue
+    });
+    assert!(fev_marque, "l'en-tête du mois sélectionné est marqué");
+    let pos_mar = position(&contenu, "Mar").expect("en-tête Mar rendu");
+    assert_ne!(contenu[pos_mar].bg, ratatui::style::Color::Blue);
+
+    // 3. La ligne sélectionnée est en gris discret (le compte commence la
+    //    ligne) — le titre contient aussi le compte, on cherche donc une
+    //    occurrence grisée ; plus aucun REVERSED dans tout l'écran.
+    let ligne_grise = contenu
+        .iter()
+        .any(|c| c.symbol() == "E" && c.bg == ratatui::style::Color::DarkGray);
+    assert!(
+        ligne_grise,
+        "la ligne sélectionnée est en fond gris discret"
+    );
+    assert!(
+        contenu
+            .iter()
+            .all(|c| !c.modifier.contains(ratatui::style::Modifier::REVERSED)),
+        "plus de vidéo inversée sur la ligne"
+    );
+
+    // 4. Le titre porte la position complète (lisible sans couleur).
+    let texte: String = contenu
+        .iter()
+        .map(|c| c.symbol().to_string())
+        .collect::<Vec<_>>()
+        .join("");
+    assert!(
+        texte.contains("ligne 1/1 · Fév"),
+        "titre avec position complète — buffer : {texte:?}"
+    );
+}
+
+#[test]
+fn budget_rendu_terminal_etroit_ne_panique_pas() {
+    // Régression : largeurs fixes ≈183 colonnes — vérifie que la grille
+    // proportionnelle tient (et se dégrade proprement) sur 80 colonnes,
+    // avec une vraie ligne budgétaire rendue.
+    let grille = grille_essai();
+    let mut etat = budget::UiState::nouveau(2026);
+    let etroit = Rect::new(0, 0, 80, 24);
+
+    render_safe(etroit, |frame| {
+        budget::afficher(
+            frame,
+            etroit,
+            Some(&grille),
+            &mut etat,
+            &commentaires_vide(),
+            &|_| false,
+            &mut Vec::new(),
+        );
+    });
+}
+
+#[test]
+fn budget_rendu_large_toutes_colonnes_visibles() {
+    // Régression : largeurs fixes ≈183 colonnes, Total/Écart hors écran —
+    // sur 80 colonnes, les en-têtes des DERNIÈRES colonnes doivent être
+    // rendus dans le buffer (grille proportionnelle).
+    let grille = grille_essai();
+    let mut etat = budget::UiState::nouveau(2026);
+    let etroit = Rect::new(0, 0, 80, 24);
+    let backend = TestBackend::new(etroit.width, etroit.height);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| {
+            budget::afficher(
+                frame,
+                etroit,
+                Some(&grille),
+                &mut etat,
+                &commentaires_vide(),
+                &|_| false,
+                &mut Vec::new(),
+            );
+        })
+        .unwrap();
+
+    let texte: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|cellule| cellule.symbol())
+        .collect();
+    assert!(
+        texte.contains("Écart"),
+        "la colonne Écart est rendue sur 80 colonnes — buffer : {texte:?}"
+    );
+    assert!(
+        texte.contains("Déc"),
+        "la colonne Décembre est rendue sur 80 colonnes"
+    );
+}
+
+#[test]
+fn dashboard_total_et_solde_previsionnel_affiches() {
+    // Ligne TOTAL du mois + bande « solde prévisionnel » : solde CC −
+    // reste à dépenser, avec la formule affichée pour être vérifiable.
+    let donnees = donnees_test();
+    let mut etat = dashboard::UiState::default();
+    let area = Rect::new(0, 0, 100, 40);
+    let backend = TestBackend::new(area.width, area.height);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| {
+            dashboard::afficher(
+                frame,
+                area,
+                &donnees.tableau_de_bord,
+                &mut etat,
+                &mut Vec::new(),
+            );
+        })
+        .unwrap();
+    let contenu = terminal.backend().buffer().content().to_vec();
+    let texte: String = contenu
+        .iter()
+        .map(|c| c.symbol().to_string())
+        .collect::<Vec<_>>()
+        .join("");
+
+    assert!(texte.contains("TOTAL"), "ligne de total rendue");
+    // Total budgeté 900,00 / réel 309,85 → reste à dépenser 590,15.
+    assert!(texte.contains("590,15"), "reste à dépenser affiché");
+    // Solde CC 6 877,39 − 590,15 = 6 287,24 (espace fine insécable pour
+    // les milliers, cf. fmt::nombre).
+    assert!(
+        texte.contains(
+            "Solde prévisionnel fin de mois : 6\u{202f}877,39 € − 590,15 € = 6\u{202f}287,24 €"
+        ),
+        "formule complète affichée — buffer : {texte:?}"
+    );
+}
+
+#[test]
+fn dashboard_solde_previsionnel_negatif_en_rouge() {
+    // Si le solde prévisionnel passe en négatif, la bande est en rouge
+    // (le reste à dépenser dépasserait le compte courant).
+    let mut donnees = (*donnees_test()).clone();
+    donnees.tableau_de_bord.solde_cc = Some(Decimal::new(10000, 2)); // 100,00
+    donnees.tableau_de_bord.reste_a_depenser = Decimal::new(50000, 2); // 500,00
+    let mut etat = dashboard::UiState::default();
+
+    let area = Rect::new(0, 0, 100, 40);
+    let backend = TestBackend::new(area.width, area.height);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| {
+            dashboard::afficher(
+                frame,
+                area,
+                &donnees.tableau_de_bord,
+                &mut etat,
+                &mut Vec::new(),
+            );
+        })
+        .unwrap();
+    let contenu = terminal.backend().buffer().content().to_vec();
+
+    // La bande est la dernière ligne de l'écran : elle doit contenir du
+    // rouge (texte, pas uniquement des cases vides).
+    let largeur = area.width as usize;
+    let bande = &contenu[contenu.len() - largeur..];
+    assert!(
+        bande
+            .iter()
+            .any(|c| c.symbol() != " " && c.fg == ratatui::style::Color::Red),
+        "la bande prévisionnelle négative est en rouge"
+    );
+}
+
+#[test]
+fn dashboard_defilement_borne_et_indicateur_de_titre() {
+    // Le tableau « Budget vs réel » défile : fenêtre de lignes, indicateur
+    // dans le titre, ligne TOTAL toujours visible, bornes respectées.
+    let mut donnees = (*donnees_test()).clone();
+    donnees.tableau_de_bord.budget_mois = (0..12)
+        .map(|i| BudgetVsReel {
+            compte: format!("Expenses:Poste{i:02}"),
+            budgete: Decimal::new(10000 + i as i64, 2),
+            reel: Decimal::new(1000, 2),
+        })
+        .collect();
+
+    // 28 lignes : chunks[3] = 7, bande 1 → table 6 → 3 lignes de données
+    // visibles (+ TOTAL).
+    let area = Rect::new(0, 0, 100, 28);
+    let mut etat = dashboard::UiState::default();
+
+    let rendu = |donnees: &UiData, etat: &mut dashboard::UiState| {
+        let backend = TestBackend::new(area.width, area.height);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                dashboard::afficher(frame, area, &donnees.tableau_de_bord, etat, &mut Vec::new());
+            })
+            .unwrap();
+        terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol().to_string())
+            .collect::<Vec<_>>()
+            .join("")
+    };
+
+    // Défaut : la première ligne est visible, l'indicateur de titre aussi.
+    let texte = rendu(&donnees, &mut etat);
+    let visibles = etat.visibles.max(1);
+    assert!(
+        texte.contains("Poste00"),
+        "première ligne visible au départ"
+    );
+    assert!(
+        texte.contains("lignes 1/12"),
+        "indicateur de défilement — {texte:?}"
+    );
+    assert!(
+        texte.contains("TOTAL"),
+        "le total reste visible en défilement"
+    );
+
+    // PageDown jusqu'à la borne basse (et au-delà : bornée).
+    let borne = 12 - visibles;
+    for _ in 0..15 {
+        assert!(dashboard::on_key(
+            key(KeyCode::PageDown, KeyModifiers::NONE),
+            &mut etat,
+            12
+        ));
+    }
+    assert_eq!(
+        etat.defilement, borne,
+        "borne basse : 12 − {visibles} visibles"
+    );
+    let texte = rendu(&donnees, &mut etat);
+    assert!(texte.contains("Poste11"), "dernière ligne visible en bas");
+    assert!(
+        !texte.contains("Poste00"),
+        "la première ligne est scrollée hors écran"
+    );
+
+    // Monter au-dessus de la borne haute est sans effet.
+    for _ in 0..15 {
+        assert!(dashboard::on_key(
+            key(KeyCode::Up, KeyModifiers::NONE),
+            &mut etat,
+            12
+        ));
+    }
+    assert_eq!(etat.defilement, 0, "borne haute : 0");
+
+    // Les commandes globales ne sont pas consommées par le défilement.
+    assert!(
+        !dashboard::on_key(key(KeyCode::Char('q'), KeyModifiers::NONE), &mut etat, 12),
+        "q reste une commande globale"
+    );
+}
+
+#[test]
+fn budget_action_edition_cellule_retourne_none_si_grille_vide() {
+    let donnees = donnees_test();
+    let mut etat = budget::UiState::nouveau(2026);
+
+    let grille = Some(&donnees.grilles[&2026]);
+    let action = budget::on_key(
+        key(KeyCode::Char('e'), KeyModifiers::NONE),
+        &mut etat,
+        grille,
+        &[],
+        &commentaires_vide(),
+        &|_| false,
+    );
+    // Avec une grille vide, on_key retourne None (pas de ligne).
+    assert!(action.is_none());
+}
+
+// ------------------------------------------------- Éditeur de cellule budgétaire ---
+
+/// Map de commentaires vide (paramètre des vues budget dans les tests).
+fn commentaires_vide() -> BTreeMap<String, String> {
+    BTreeMap::new()
+}
+
+/// Grille d'essai avec une seule ligne budgétaire, tous les mois à 900,00.
+fn grille_essai() -> BudgetGrid {
+    BudgetGrid::avec_lignes(
+        2026,
+        vec![GridRow {
+            account: "Expenses:Alimentation:Courses".to_string(),
+            currency: "EUR".to_string(),
+            cells: std::array::from_fn(|_| GridCell {
+                budgeted: Decimal::new(90000, 2),
+                actual: Decimal::ZERO,
+            }),
+        }],
+    )
+}
+
+#[test]
+fn budget_e_ouvre_l_edition_pre_remplie_sans_ecrire() {
+    let grille = grille_essai();
+    let mut etat = budget::UiState::nouveau(2026);
+    let action = budget::on_key(
+        key(KeyCode::Char('e'), KeyModifiers::NONE),
+        &mut etat,
+        Some(&grille),
+        &[],
+        &commentaires_vide(),
+        &|_| false,
+    );
+
+    // Régression : 'e' n'écrit rien tout seul (l'ancien comportement
+    // réécrivait la valeur existante de la cellule).
+    assert!(action.is_none(), "'e' doit seulement ouvrir l'éditeur");
+    let edition = etat.edition.as_ref().expect("édition ouverte");
+    assert_eq!(edition.ligne, 0);
+    assert_eq!(edition.mois, 0);
+    assert_eq!(edition.input.value, "900.00", "pré-remplie avec la valeur");
+    assert!(edition.input.focused, "le caret est rendu");
+}
+
+#[test]
+fn budget_edition_entree_valide_avec_montant_saisi() {
+    let grille = grille_essai();
+    let mut etat = budget::UiState::nouveau(2026);
+    let action = budget::on_key(
+        key(KeyCode::Char('e'), KeyModifiers::NONE),
+        &mut etat,
+        Some(&grille),
+        &[],
+        &commentaires_vide(),
+        &|_| false,
+    );
+    assert!(action.is_none());
+
+    // Saisie d'un nouveau montant (virgule décimale acceptée).
+    etat.edition.as_mut().unwrap().input.value = "12,5".to_string();
+    // Entrée présente d'abord le diff : aucune écriture n'est demandée.
+    let action = budget::on_key(
+        key(KeyCode::Enter, KeyModifiers::NONE),
+        &mut etat,
+        Some(&grille),
+        &[],
+        &commentaires_vide(),
+        &|_| false,
+    );
+    assert!(action.is_none(), "aucune commande avant confirmation");
+    assert!(
+        etat.confirmation.is_some(),
+        "le diff de confirmation est présenté"
+    );
+
+    // Entrée sur le diff : l'écriture part, une seule fois.
+    let action = budget::on_key(
+        key(KeyCode::Enter, KeyModifiers::NONE),
+        &mut etat,
+        Some(&grille),
+        &[],
+        &commentaires_vide(),
+        &|_| false,
+    );
+
+    let Some(budget::ActionBudget::Cellule {
+        annee,
+        date,
+        compte,
+        devise,
+        montant,
+    }) = action
+    else {
+        panic!("Entrée valide l'édition : {action:?}");
+    };
+    assert_eq!(annee, 2026);
+    assert_eq!(date.to_string(), "2026-01-01", "mois 0 → 1ᵉʳ janvier");
+    assert_eq!(compte, "Expenses:Alimentation:Courses");
+    assert_eq!(devise, "EUR", "la devise de la ligne est transmise");
+    assert_eq!(montant, Decimal::new(125, 1), "12,5 → 12.5");
+    assert!(etat.edition.is_none(), "l'édition est fermée");
+}
+
+#[test]
+fn budget_edition_esc_annule_sans_ecrire() {
+    let grille = grille_essai();
+    let mut etat = budget::UiState::nouveau(2026);
+    budget::on_key(
+        key(KeyCode::Char('e'), KeyModifiers::NONE),
+        &mut etat,
+        Some(&grille),
+        &[],
+        &commentaires_vide(),
+        &|_| false,
+    );
+    etat.edition.as_mut().unwrap().input.value = "42".to_string();
+
+    let action = budget::on_key(
+        key(KeyCode::Esc, KeyModifiers::NONE),
+        &mut etat,
+        Some(&grille),
+        &[],
+        &commentaires_vide(),
+        &|_| false,
+    );
+
+    assert!(action.is_none(), "Esc ne produit aucune écriture");
+    assert!(etat.edition.is_none(), "l'édition est fermée");
+}
+
+#[test]
+fn budget_edition_montant_invalide_garde_ouverte() {
+    let grille = grille_essai();
+    let mut etat = budget::UiState::nouveau(2026);
+    budget::on_key(
+        key(KeyCode::Char('e'), KeyModifiers::NONE),
+        &mut etat,
+        Some(&grille),
+        &[],
+        &commentaires_vide(),
+        &|_| false,
+    );
+    etat.edition.as_mut().unwrap().input.value = "abc".to_string();
+
+    let action = budget::on_key(
+        key(KeyCode::Enter, KeyModifiers::NONE),
+        &mut etat,
+        Some(&grille),
+        &[],
+        &commentaires_vide(),
+        &|_| false,
+    );
+
+    assert!(action.is_none(), "montant invalide : aucune écriture");
+    assert!(
+        etat.edition.is_some(),
+        "l'édition reste ouverte pour corriger"
+    );
+}
+
+#[test]
+fn budget_edition_consomme_les_lettres_comme_du_texte() {
+    let grille = grille_essai();
+    let mut etat = budget::UiState::nouveau(2026);
+    budget::on_key(
+        key(KeyCode::Char('e'), KeyModifiers::NONE),
+        &mut etat,
+        Some(&grille),
+        &[],
+        &commentaires_vide(),
+        &|_| false,
+    );
+
+    // Pendant l'édition, r/l/x… sont du texte de montant, pas des commandes.
+    let action = budget::on_key(
+        key(KeyCode::Char('r'), KeyModifiers::NONE),
+        &mut etat,
+        Some(&grille),
+        &[],
+        &commentaires_vide(),
+        &|_| false,
+    );
+    assert!(action.is_none());
+    assert_eq!(
+        etat.edition.as_ref().unwrap().input.value,
+        "900.00r",
+        "la lettre est insérée dans le champ"
+    );
+}
+
+#[test]
+fn budget_rendu_en_edition_ne_panique_pas() {
+    let grille = grille_essai();
+    let mut etat = budget::UiState::nouveau(2026);
+    budget::on_key(
+        key(KeyCode::Char('e'), KeyModifiers::NONE),
+        &mut etat,
+        Some(&grille),
+        &[],
+        &commentaires_vide(),
+        &|_| false,
+    );
+
+    render_safe(buffer_rect(), |frame| {
+        budget::afficher(
+            frame,
+            buffer_rect(),
+            Some(&grille),
+            &mut etat,
+            &commentaires_vide(),
+            &|_| false,
+            &mut Vec::new(),
+        );
+    });
+}
+
+// ------------------------------------------------- Commentaires budgétaires ---
+
+#[test]
+fn budget_c_ouvre_le_commentaire_pre_rempli_du_ledger() {
+    // Le commentaire vit dans le ledger (lignes `;`) : `c` ouvre l'éditeur
+    // pré-rempli avec la note lue, sans écrire.
+    let grille = grille_essai();
+    let mut etat = budget::UiState::nouveau(2026);
+    let commentaires = BTreeMap::from([(
+        "Expenses:Alimentation:Courses".to_string(),
+        "Courses hebdo du foyer".to_string(),
+    )]);
+
+    let action = budget::on_key(
+        key(KeyCode::Char('c'), KeyModifiers::NONE),
+        &mut etat,
+        Some(&grille),
+        &[],
+        &commentaires,
+        &|_| false,
+    );
+
+    assert!(action.is_none(), "'c' doit seulement ouvrir l'éditeur");
+    let edition = etat
+        .edition_commentaire
+        .as_ref()
+        .expect("édition de commentaire ouverte");
+    assert_eq!(edition.ligne, 0);
+    assert_eq!(
+        edition.input.value, "Courses hebdo du foyer",
+        "pré-rempli avec la note du ledger"
+    );
+    assert!(edition.input.focused, "le caret est rendu");
+}
+
+#[test]
+fn budget_commentaire_esc_annule_et_entree_produit_l_action() {
+    let grille = grille_essai();
+    let mut etat = budget::UiState::nouveau(2026);
+    let commentaires = commentaires_vide();
+
+    budget::on_key(
+        key(KeyCode::Char('c'), KeyModifiers::NONE),
+        &mut etat,
+        Some(&grille),
+        &[],
+        &commentaires,
+        &|_| false,
+    );
+    etat.edition_commentaire.as_mut().unwrap().input.value = "  ;  note du foyer ".to_string();
+
+    // Esc : aucune action, édition fermée, rien d'écrit.
+    let action = budget::on_key(
+        key(KeyCode::Esc, KeyModifiers::NONE),
+        &mut etat,
+        Some(&grille),
+        &[],
+        &commentaires,
+        &|_| false,
+    );
+    assert!(action.is_none(), "Esc annule sans écrire");
+    assert!(etat.edition_commentaire.is_none());
+
+    // Ré-ouverture, validation : l'action porte le texte nettoyé.
+    budget::on_key(
+        key(KeyCode::Char('c'), KeyModifiers::NONE),
+        &mut etat,
+        Some(&grille),
+        &[],
+        &commentaires,
+        &|_| false,
+    );
+    etat.edition_commentaire.as_mut().unwrap().input.value = "note du foyer".to_string();
+    let action = budget::on_key(
+        key(KeyCode::Enter, KeyModifiers::NONE),
+        &mut etat,
+        Some(&grille),
+        &[],
+        &commentaires,
+        &|_| false,
+    );
+    let Some(budget::ActionBudget::Commentaire {
+        annee,
+        compte,
+        texte,
+    }) = action
+    else {
+        panic!("Entrée valide le commentaire : {action:?}");
+    };
+    assert_eq!(annee, 2026);
+    assert_eq!(compte, "Expenses:Alimentation:Courses");
+    assert_eq!(
+        texte, "note du foyer",
+        "texte nettoyé (un « ; » de tête peut être conservé tel quel côté writer)"
+    );
+    assert!(etat.edition_commentaire.is_none(), "l'édition est fermée");
+
+    // Texte vide = suppression (l'action part quand même : le writer sait
+    // retirer le bloc `;`).
+    budget::on_key(
+        key(KeyCode::Char('c'), KeyModifiers::NONE),
+        &mut etat,
+        Some(&grille),
+        &[],
+        &commentaires,
+        &|_| false,
+    );
+    etat.edition_commentaire.as_mut().unwrap().input.value = "   ".to_string();
+    let action = budget::on_key(
+        key(KeyCode::Enter, KeyModifiers::NONE),
+        &mut etat,
+        Some(&grille),
+        &[],
+        &commentaires,
+        &|_| false,
+    );
+    assert_eq!(
+        action,
+        Some(budget::ActionBudget::Commentaire {
+            annee: 2026,
+            compte: "Expenses:Alimentation:Courses".to_string(),
+            texte: String::new(),
+        }),
+        "texte blanc → suppression (chaîne vide)"
+    );
+}
+
+#[test]
+fn budget_commentaire_consomme_les_lettres_comme_du_texte() {
+    // Une note peut contenir r, l, e, x… : pendant l'édition du
+    // commentaire, ces lettres sont du texte, pas des commandes globales.
+    let grille = grille_essai();
+    let mut etat = budget::UiState::nouveau(2026);
+    let commentaires = commentaires_vide();
+
+    budget::on_key(
+        key(KeyCode::Char('c'), KeyModifiers::NONE),
+        &mut etat,
+        Some(&grille),
+        &[],
+        &commentaires,
+        &|_| false,
+    );
+    let action = budget::on_key(
+        key(KeyCode::Char('r'), KeyModifiers::NONE),
+        &mut etat,
+        Some(&grille),
+        &[],
+        &commentaires,
+        &|_| false,
+    );
+    assert!(action.is_none());
+    assert_eq!(
+        etat.edition_commentaire.as_ref().unwrap().input.value,
+        "r",
+        "la lettre est du texte de note"
+    );
+}
+
+#[test]
+fn budget_bande_de_commentaire_rendue_sous_la_grille() {
+    // La note de la ligne sélectionnée s'affiche en bande sous la grille,
+    // hors édition ; en édition, le champ prend la bande avec caret.
+    let grille = grille_essai();
+    let mut etat = budget::UiState::nouveau(2026);
+    let commentaires = BTreeMap::from([(
+        "Expenses:Alimentation:Courses".to_string(),
+        "Courses hebdo du foyer".to_string(),
+    )]);
+
+    let rendu = |etat: &mut budget::UiState| {
+        let area = Rect::new(0, 0, 100, 28);
+        let backend = TestBackend::new(area.width, area.height);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                budget::afficher(
+                    frame,
+                    area,
+                    Some(&grille),
+                    etat,
+                    &commentaires,
+                    &|_| false,
+                    &mut Vec::new(),
+                );
+            })
+            .unwrap();
+        terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol().to_string())
+            .collect::<Vec<_>>()
+            .join("")
+    };
+
+    let texte = rendu(&mut etat);
+    assert!(
+        texte.contains("Courses hebdo du foyer"),
+        "la note est affichée en bande — {texte:?}"
+    );
+    assert!(texte.contains("c : éditer"), "l'affordance est affichée");
+
+    // En édition, le champ et son affordance prennent la bande.
+    budget::on_key(
+        key(KeyCode::Char('c'), KeyModifiers::NONE),
+        &mut etat,
+        Some(&grille),
+        &[],
+        &commentaires,
+        &|_| false,
+    );
+    let texte = rendu(&mut etat);
+    assert!(
+        texte.contains("Entrée : valider"),
+        "le prompt d'édition est affiché en bande — {texte:?}"
+    );
+}
+
+#[test]
+fn budget_commentaire_absent_bande_par_defaut() {
+    // Sans note pour le compte, la bande propose d'en ajouter.
+    let grille = grille_essai();
+    let mut etat = budget::UiState::nouveau(2026);
+    let commentaires = commentaires_vide();
+
+    let area = Rect::new(0, 0, 100, 28);
+    let backend = TestBackend::new(area.width, area.height);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| {
+            budget::afficher(
+                frame,
+                area,
+                Some(&grille),
+                &mut etat,
+                &commentaires,
+                &|_| false,
+                &mut Vec::new(),
+            );
+        })
+        .unwrap();
+    let texte = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|c| c.symbol().to_string())
+        .collect::<Vec<_>>()
+        .join("");
+    assert!(
+        texte.contains("aucun commentaire"),
+        "la bande invite à en ajouter — {texte:?}"
+    );
+}
+
+// ----------------------------------------------------------------- Graphiques ---
+
+#[test]
+fn graphiques_bascule_onglets() {
+    let _donnees = donnees_test();
+    let mut etat = graphiques::UiState::nouveau();
+    assert_eq!(etat.onglet, 0);
+
+    etat.onglet_suivant();
+    assert_eq!(etat.onglet, 1);
+
+    etat.onglet_suivant();
+    assert_eq!(etat.onglet, 2);
+
+    etat.onglet_precedent();
+    assert_eq!(etat.onglet, 1);
+}
+
+#[test]
+fn graphiques_bascule_repartition() {
+    let mut etat = graphiques::UiState::nouveau();
+    assert!(!etat.repartition_mois);
+
+    etat.bascule_repartition();
+    assert!(etat.repartition_mois);
+
+    etat.bascule_repartition();
+    assert!(!etat.repartition_mois);
+}
+
+#[test]
+fn graphiques_render_ne_panique_pas() {
+    let _donnees = donnees_test();
+    let mut etat = graphiques::UiState::nouveau();
+
+    render_safe(buffer_rect(), |frame| {
+        graphiques::afficher(frame, buffer_rect(), &_donnees, &mut etat, &mut Vec::new());
+    });
+}
+
+// ----------------------------------------------------------------- Git ---
+
+#[test]
+fn git_edite_message_et_commite() {
+    let mut etat = git::UiState::nouveau();
+
+    // Tape dans le message de commit (champ Message actif) : la frappe est
+    // consommée (Aucun), jamais relâchée vers les commandes globales.
+    let action = git::on_key(key(KeyCode::Char('M'), KeyModifiers::NONE), &mut etat);
+    assert!(
+        matches!(action, Some(git::ActionGit::Aucun)),
+        "frappe dans le message consommée : {action:?}"
+    );
+    assert_eq!(etat.message.value, "M");
+
+    // Entrée sur le champ Commit retourne Commit.
+    etat.champ_actif = git::ChampGit::Commit;
+    let action = git::on_key(key(KeyCode::Enter, KeyModifiers::NONE), &mut etat);
+    assert!(
+        matches!(action, Some(git::ActionGit::Commit(ref m)) if m == "M"),
+        "Entrée sur Commit retourne Commit : {action:?}"
+    );
+}
+
+#[test]
+fn git_pre_remplit_message_suggere() {
+    let mut etat = git::UiState::nouveau();
+    let _git = donnees_git_test();
+
+    // Simule le pré-remplissage fait dans app.rs.
+    etat.message = TextInput::with_value("ledger: 2026-03 — saisie/édition (2 fichiers)");
+    etat.message.cursor = etat.message.value.len();
+
+    assert_eq!(
+        etat.message.value,
+        "ledger: 2026-03 — saisie/édition (2 fichiers)"
+    );
+}
+
+#[test]
+fn git_render_ne_panique_pas() {
+    let git = donnees_git_test();
+    let mut etat = git::UiState::nouveau();
+
+    render_safe(buffer_rect(), |frame| {
+        git::afficher(frame, buffer_rect(), &git, &mut etat, &mut Vec::new());
+    });
+}
+
+// ------------------------------------------------- Cohérence clic / rendu ---
+
+#[test]
+fn onglets_zones_largeurs_reelles() {
+    // Régression : les zones de clic étaient découpées en parts égales
+    // alors que le rendu proportionne chaque onglet à son libellé — les
+    // clics sélectionnaient le mauvais onglet.
+    let titres = titres_onglets();
+    assert_eq!(titres.len(), 9);
+
+    let area = buffer_rect();
+    let zones = zones_onglets(&titres, area);
+    // Avec 120 colonnes, tous les onglets ne tiennent pas nécessairement
+    // (le dernier "Épargne / Allocations" est long). On vérifie qu'au moins
+    // les 8 premiers tiennent, et que les zones sont contiguës.
+    assert!(
+        zones.len() >= 8,
+        "au moins 8 onglets tiennent dans 120 colonnes, obtenu {}",
+        zones.len()
+    );
+
+    // Largeurs proportionnelles aux libellés, donc inégales…
+    let largeur_0 = zones[0].0.width;
+    let largeur_1 = zones[1].0.width;
+    assert_ne!(
+        largeur_0, largeur_1,
+        "« Tableau de bord » et « Journal » n'ont pas la même largeur"
+    );
+    assert!(largeur_0 > largeur_1);
+
+    // …contiguës, alignées sur la ligne d'onglets, dans l'aire.
+    let mut x = area.x;
+    for (i, (zone, index)) in zones.iter().enumerate() {
+        assert_eq!(zone.y, area.y, "onglets sur la première ligne");
+        assert_eq!(zone.x, x, "zones contiguës sans chevauchement");
+        assert!(zone.right() <= area.right());
+        assert_eq!(*index, i, "zone i ↔ onglet i");
+        x = zone.right() + 1; // + barre verticale de séparation
+    }
+}
+
+#[test]
+fn onglets_clic_renomme_le_bon_onglet() {
+    // Le point médian de chaque zone doit résoudre vers l'onglet rendu à
+    // cette position (particulièrement les onglets fins comme « 7 Git »,
+    // écrasés par la découpe en parts égales).
+    let titres = titres_onglets();
+    let area = buffer_rect();
+    let zones = zones_onglets(&titres, area);
+
+    for (zone, index) in &zones {
+        let point = ratatui::layout::Position {
+            x: zone.x + zone.width / 2,
+            y: zone.y,
+        };
+        assert!(
+            zone.contains(point),
+            "le centre de la zone {index} est dedans"
+        );
+        // L'onglet attendu à ce x est bien celui de la zone : aucun autre
+        // onglet ne doit contenir le point (pas de recouvrement).
+        for (autre, autre_index) in &zones {
+            if autre_index != index {
+                assert!(
+                    !autre.contains(point),
+                    "point de l'onglet {index}capturé par l'onglet {autre_index}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn import_render_ne_panique_pas() {
+    // L'écran Import doit rendre sans paniquer, même sans profils chargés.
+    let mut etat = import::UiState::default();
+    let main = std::path::Path::new("examples/ledger/main.beancount");
+    render_safe(buffer_rect(), |f| {
+        import::render(f, &mut etat, main, buffer_rect());
+    });
+}
+
+#[test]
+fn import_a_profils_predefinis_dans_exemple() {
+    use common::{cleanup, ledger_copy};
+    // Le ledger d'exemple contient un importers.toml avec 9 profils.
+    // On utilise ledger_copy() pour avoir un chemin absolu valide (le test
+    // copie le ledger d'exemple dans un scratch, y compris importers.toml).
+    let main = ledger_copy();
+    let mut etat = import::UiState::default();
+    // Forcer le chargement des profils
+    etat.charger_profils(&main);
+    assert!(
+        !etat.profils.is_empty(),
+        "doit charger les profils depuis l'exemple"
+    );
+    assert_eq!(
+        etat.profils.len(),
+        9,
+        "9 profils dans l'exemple (5 CSV + 2 OFX + 2 BNP)"
+    );
+    // Vérifier quelques profils connus
+    let noms: Vec<_> = etat.profils.iter().map(|p| p.name.clone()).collect();
+    assert!(noms.contains(&"bnp-csv".to_string()));
+    assert!(noms.contains(&"credit-mutuel-csv".to_string()));
+    assert!(noms.contains(&"boursorama-csv".to_string()));
+    // Nettoyer le scratch
+    cleanup(main.parent().unwrap().parent().unwrap());
+}
+
+#[test]
+fn import_profil_defaut_bnp() {
+    use common::{cleanup, ledger_copy};
+    let main = ledger_copy();
+    let mut etat = import::UiState {
+        profil_defaut: Some("bnp-csv".to_string()),
+        ..Default::default()
+    };
+    // Charger les profils
+    etat.charger_profils(&main);
+    // Vérifier que bnp-csv est sélectionné (index 3 dans l'exemple)
+    let profil_selectionne = etat.profil_actuel().expect("profil sélectionné");
+    assert_eq!(profil_selectionne.name, "bnp-csv");
+    // Nettoyer le scratch
+    cleanup(main.parent().unwrap().parent().unwrap());
+}
+
+#[test]
+fn import_profil_defaut_absent_fallback() {
+    use common::{cleanup, ledger_copy};
+    let main = ledger_copy();
+    let mut etat = import::UiState {
+        profil_defaut: Some("profil-inexistant".to_string()),
+        ..Default::default()
+    };
+    // Charger les profils
+    etat.charger_profils(&main);
+    // Vérifier le fallback vers le premier profil (credit-mutuel-csv)
+    let profil_selectionne = etat.profil_actuel().expect("profil sélectionné");
+    assert_eq!(profil_selectionne.name, "credit-mutuel-csv");
+    // Nettoyer le scratch
+    cleanup(main.parent().unwrap().parent().unwrap());
+}
+
+/// Brouillon d'import minimal (postings équilibrés, compte cible = banque).
+fn brouillon_importe(
+    date: &str,
+    libelle: &str,
+    montant: Decimal,
+) -> rpa_gui::worker::TransactionImportee {
+    rpa_gui::worker::TransactionImportee {
+        date: date.parse().expect("date ISO"),
+        flag: '*',
+        tiers: Some("Boulangerie".to_string()),
+        libelle: libelle.to_string(),
+        tags: Vec::new(),
+        liens: Vec::new(),
+        postings: vec![
+            (
+                "Expenses:Alimentation:Courses".to_string(),
+                montant,
+                "EUR".to_string(),
+            ),
+            (
+                "Assets:Banque:CompteCourant".to_string(),
+                -montant,
+                "EUR".to_string(),
+            ),
+        ],
+        compte_cible: "Assets:Banque:CompteCourant".to_string(),
+        devise: "EUR".to_string(),
+        avertissements: Vec::new(),
+    }
+}
+
+/// État d'import avec deux brouillons, tous inclus, prêt à confirmer.
+fn etat_import_deux_lignes() -> import::UiState {
+    let mut etat = import::UiState {
+        fichier_source: Some(std::path::PathBuf::from("/tmp/releve.csv")),
+        ..Default::default()
+    };
+    etat.preview = vec![
+        brouillon_importe("2026-04-10", "CB BOULANGERIE", dec!(4.20)),
+        brouillon_importe("2026-04-11", "CB PHARMACIE", dec!(12.00)),
+    ];
+    etat.incluses = vec![true; 2];
+    etat.table_state.select(Some(0));
+    etat
+}
+
+/// État d'import avec l'explorateur ouvert sur un dossier scratch contenant
+/// `archives/` puis `releve.csv` (« ../ » occupe l'index 0, `archives/` l'index 1).
+fn explorateur_sur_dossier_scratch() -> (import::UiState, std::path::PathBuf) {
+    let dossier = common::dossier_scratch();
+    std::fs::create_dir(dossier.join("archives")).expect("sous-dossier");
+    std::fs::write(dossier.join("releve.csv"), "date,libelle,montant\n").expect("relevé");
+    let mut etat = import::UiState::default();
+    etat.ouvrir_explorateur();
+    {
+        let explorateur = etat.explorateur.as_mut().expect("explorateur ouvert");
+        explorateur.set_cwd(&dossier).expect("dossier courant");
+        explorateur.set_selected_idx(1);
+    }
+    (etat, dossier)
+}
+
+#[test]
+fn import_esc_demande_le_retour_au_tableau_de_bord() {
+    // Esc sur l'écran Import = retour au Tableau de bord (comme les autres
+    // onglets), sans perdre la preview.
+    let mut etat = etat_import_deux_lignes();
+    assert_eq!(
+        etat.on_key(key(KeyCode::Esc, KeyModifiers::NONE)),
+        import::Action::RetourDashboard
+    );
+    assert_eq!(etat.preview.len(), 2, "preview conservée");
+    assert!(etat.fichier_source.is_some(), "fichier source conservé");
+}
+
+#[test]
+fn import_explorateur_choisit_le_releve() {
+    // spec: importer-releve/Choix du fichier à importer/Sélection d'un relevé
+    let (mut etat, dossier) = explorateur_sur_dossier_scratch();
+    let main = std::path::Path::new("examples/ledger/main.beancount");
+
+    // L'explorateur est rendu en superposition et liste le dossier courant.
+    let texte = texte_rendu(buffer_rect(), |f| {
+        import::render(f, &mut etat, main, buffer_rect());
+    });
+    assert!(
+        texte.contains("archives") && texte.contains("releve.csv"),
+        "liste des fichiers rendue : {texte:?}"
+    );
+
+    // ↓ passe de « archives/ » à « releve.csv » ; Entrée le retient.
+    etat.on_key(key(KeyCode::Down, KeyModifiers::NONE));
+    assert_eq!(
+        etat.on_key(key(KeyCode::Enter, KeyModifiers::NONE)),
+        import::Action::ImporterFichier
+    );
+    let attends = dossier.join("releve.csv");
+    assert_eq!(etat.fichier_source.as_deref(), Some(attends.as_path()));
+    assert!(etat.explorateur.is_none(), "l'explorateur se referme");
+    assert!(etat.en_chargement, "l'extraction est demandée");
+
+    common::cleanup(&dossier);
+}
+
+#[test]
+fn import_explorateur_entre_dans_un_dossier() {
+    // spec: importer-releve/Choix du fichier à importer/Entrée sur un dossier
+    let (mut etat, dossier) = explorateur_sur_dossier_scratch();
+
+    // Index 1 = « archives/ » : Entrée y descend au lieu de le retenir.
+    assert_eq!(
+        etat.on_key(key(KeyCode::Enter, KeyModifiers::NONE)),
+        import::Action::Aucun
+    );
+    {
+        let explorateur = etat
+            .explorateur
+            .as_ref()
+            .expect("explorateur toujours ouvert");
+        assert_eq!(explorateur.cwd(), &dossier.join("archives"));
+    }
+    assert!(
+        etat.fichier_source.is_none(),
+        "un dossier n'est pas un relevé"
+    );
+
+    common::cleanup(&dossier);
+}
+
+#[test]
+fn import_explorateur_annule_avec_echap() {
+    // spec: importer-releve/Choix du fichier à importer/Annulation de l'explorateur
+    let (mut etat, dossier) = explorateur_sur_dossier_scratch();
+    let message = etat.message_import.clone();
+
+    assert_eq!(
+        etat.on_key(key(KeyCode::Esc, KeyModifiers::NONE)),
+        import::Action::Aucun
+    );
+    assert!(etat.explorateur.is_none(), "Échap referme l'explorateur");
+    assert!(etat.fichier_source.is_none(), "aucun fichier choisi");
+    assert_eq!(etat.message_import, message, "import en cours inchangé");
+
+    common::cleanup(&dossier);
+}
+
+#[test]
+fn import_inclusion_et_correction_des_brouillons() {
+    // spec: importer-releve/Import de relevé/Relevé valide
+    let mut etat = etat_import_deux_lignes();
+
+    // Espace ignore la ligne sélectionnée : elle reste affichée mais n'est
+    // plus écrite.
+    assert_eq!(
+        etat.on_key(key(KeyCode::Char(' '), KeyModifiers::NONE)),
+        import::Action::Aucun
+    );
+    assert!(!etat.est_incluse(0));
+    assert_eq!(etat.nb_incluses(), 1);
+    assert_eq!(etat.brouillons_inclus().len(), 1);
+
+    // `e` corrige le libellé de la ligne retenue ; Entrée valide la saisie.
+    etat.table_state.select(Some(1));
+    etat.on_key(key(KeyCode::Char('e'), KeyModifiers::NONE));
+    {
+        let saisie = &mut etat.correction.as_mut().expect("correction ouverte").saisie;
+        assert_eq!(saisie.value, "CB PHARMACIE", "champ prérempli");
+        saisie.value.clear();
+        saisie.cursor = 0;
+    }
+    for touche in "Pharmacie".chars() {
+        etat.on_key(key(KeyCode::Char(touche), KeyModifiers::NONE));
+    }
+    etat.on_key(key(KeyCode::Enter, KeyModifiers::NONE));
+    assert!(etat.correction.is_none(), "Entrée referme la correction");
+    assert_eq!(etat.preview[1].libelle, "Pharmacie");
+
+    // L'écriture ne reçoit que la ligne incluse, corrigée.
+    let brouillons = etat.brouillons_inclus();
+    assert_eq!(brouillons.len(), 1);
+    assert_eq!(brouillons[0].libelle, "Pharmacie");
+}
+
+#[test]
+fn import_correction_du_compte_de_contrepartie() {
+    // spec: importer-releve/Import de relevé/Correction du compte de contrepartie
+    let mut etat = etat_import_deux_lignes();
+    etat.table_state.select(Some(0));
+
+    // `c` ouvre le compte de contrepartie, prérempli avec le compte proposé.
+    etat.on_key(key(KeyCode::Char('c'), KeyModifiers::NONE));
+    {
+        let correction = etat.correction.as_ref().expect("correction ouverte");
+        assert_eq!(correction.champ, import::ChampCorrige::CompteContrepartie);
+        assert_eq!(correction.saisie.value, "Expenses:Alimentation:Courses");
+    }
+
+    // Échap annule : le compte proposé reste.
+    for touche in "Expenses:Autres".chars() {
+        etat.on_key(key(KeyCode::Char(touche), KeyModifiers::NONE));
+    }
+    etat.on_key(key(KeyCode::Esc, KeyModifiers::NONE));
+    assert!(etat.correction.is_none(), "Échap referme la correction");
+    assert_eq!(
+        etat.preview[0].compte_contrepartie(),
+        Some("Expenses:Alimentation:Courses"),
+        "annulation : compte inchangé"
+    );
+
+    // Entrée valide : seul le compte de contrepartie de la ligne change.
+    etat.on_key(key(KeyCode::Char('c'), KeyModifiers::NONE));
+    {
+        let saisie = &mut etat.correction.as_mut().expect("correction ouverte").saisie;
+        saisie.value.clear();
+        saisie.cursor = 0;
+    }
+    for touche in "Expenses:Alimentation:Restaurants".chars() {
+        etat.on_key(key(KeyCode::Char(touche), KeyModifiers::NONE));
+    }
+    etat.on_key(key(KeyCode::Enter, KeyModifiers::NONE));
+    assert_eq!(
+        etat.preview[0].compte_contrepartie(),
+        Some("Expenses:Alimentation:Restaurants"),
+        "compte corrigé"
+    );
+    assert_eq!(
+        etat.preview[1].compte_contrepartie(),
+        Some("Expenses:Alimentation:Courses"),
+        "ligne non corrigée intacte"
+    );
+
+    // Le brouillon écrit porte le compte corrigé et le compte du profil.
+    let brouillons = etat.brouillons_inclus();
+    assert_eq!(brouillons.len(), 2);
+    assert_eq!(
+        brouillons[0].lignes[0].compte,
+        "Expenses:Alimentation:Restaurants"
+    );
+    assert_eq!(
+        brouillons[0].lignes[1].compte,
+        "Assets:Banque:CompteCourant"
+    );
+}
+
+#[test]
+fn import_aucune_ligne_incluse_refuse_l_ecriture() {
+    let mut etat = etat_import_deux_lignes();
+
+    // `a` exclut tout quand tout est inclus : Entrée ne confirme rien.
+    etat.on_key(key(KeyCode::Char('a'), KeyModifiers::NONE));
+    assert_eq!(etat.nb_incluses(), 0);
+    assert_eq!(
+        etat.on_key(key(KeyCode::Enter, KeyModifiers::NONE)),
+        import::Action::Aucun
+    );
+    assert!(
+        etat.derniere_erreur
+            .as_deref()
+            .is_some_and(|message| message.contains("aucune ligne incluse")),
+        "message : {:?}",
+        etat.derniere_erreur
+    );
+
+    // `a` ré-inclut tout : l'écriture redevient possible.
+    etat.on_key(key(KeyCode::Char('a'), KeyModifiers::NONE));
+    assert_eq!(
+        etat.on_key(key(KeyCode::Enter, KeyModifiers::NONE)),
+        import::Action::ConfirmerEcriture
+    );
+}
+
+#[test]
+fn import_render_inclusion_et_correction() {
+    let mut etat = etat_import_deux_lignes();
+    etat.incluses = vec![false, true];
+    etat.table_state.select(Some(1));
+    // La fenêtre visible de la table est mesurée au rendu ; on la fixe pour
+    // que les lignes soient effectivement dessinées (comme au 2e rafraîchissement).
+    etat.table_visibles = 20;
+
+    let main = std::path::Path::new("examples/ledger/main.beancount");
+    let texte = texte_rendu(buffer_rect(), |f| {
+        import::render(f, &mut etat, main, buffer_rect());
+    });
+    assert!(texte.contains("[ ]"), "ligne ignorée : {texte:?}");
+    assert!(texte.contains("[x]"), "ligne incluse : {texte:?}");
+    assert!(texte.contains("1/2"), "compteur rendu : {texte:?}");
+    assert!(
+        texte.contains("Contrepartie") && texte.contains("Expenses:Alimentation:Courses"),
+        "colonne du compte de contrepartie : {texte:?}"
+    );
+
+    // La correction ouverte remplace la barre d'aide par le champ de saisie.
+    etat.on_key(key(KeyCode::Char('e'), KeyModifiers::NONE));
+    let texte = texte_rendu(buffer_rect(), |f| {
+        import::render(f, &mut etat, main, buffer_rect());
+    });
+    assert!(
+        texte.contains("Libellé"),
+        "invite de correction : {texte:?}"
+    );
+    assert!(
+        texte.contains("CB PHARMACIE"),
+        "valeur préremplie : {texte:?}"
+    );
+}
+
+// ------------------------------------------------- Épargne / Allocations ---
+
+/// Vue de référence : valeurs du ledger d'exemple (dispo 30 069,48 ; bloquée 57 000).
+fn vue_allocations_exemple() -> rpa_core::AllocationsView {
+    let mut enveloppes = BTreeMap::new();
+    enveloppes.insert("Auto".to_string(), dec!(1200));
+    enveloppes.insert("EtudesEnfants".to_string(), dec!(0));
+    enveloppes.insert("Travaux".to_string(), dec!(6250));
+    enveloppes.insert("Vacances".to_string(), dec!(2400));
+    rpa_core::AllocationsView {
+        enveloppes,
+        disponible: dec!(30069.48),
+        bloquee: dec!(57000),
+    }
+}
+
+/// Texte d'un rendu ratatui de test (cellules concaténées).
+fn texte_rendu(area: Rect, f: impl FnOnce(&mut Frame)) -> String {
+    let backend = TestBackend::new(area.width, area.height);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal.draw(f).unwrap();
+    terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|cellule| cellule.symbol())
+        .collect()
+}
+
+#[test]
+fn epargne_allocations_render() {
+    // spec: consulter-tableau-de-bord/Onglet Épargne / Allocations/Contenu de l'onglet
+    let vue = vue_allocations_exemple();
+    let mut etat = epargne_allocations::UiState::new();
+    let texte = texte_rendu(buffer_rect(), |f| {
+        epargne_allocations::render(f, buffer_rect(), &mut etat, Some(&vue), &mut Vec::new());
+    });
+
+    assert!(texte.contains("Épargne disponible"), "{texte:?}");
+    assert!(texte.contains("30069.48"), "disponible rendue : {texte:?}");
+    assert!(texte.contains("Épargne bloquée"), "{texte:?}");
+    assert!(texte.contains("57000.00"), "bloquée rendue : {texte:?}");
+    assert!(texte.contains("Total alloué"), "{texte:?}");
+    assert!(texte.contains("9850.00"), "total alloué rendu : {texte:?}");
+    assert!(texte.contains("Non alloué"), "{texte:?}");
+    assert!(texte.contains("20219.48"), "non alloué rendu : {texte:?}");
+    for nom in ["Auto", "EtudesEnfants", "Travaux", "Vacances"] {
+        assert!(texte.contains(nom), "enveloppe {nom} absente : {texte:?}");
+    }
+}
+
+#[test]
+fn epargne_allocations_edit() {
+    // spec: consulter-tableau-de-bord/Onglet Épargne / Allocations/Édition inline d'une enveloppe
+    let vue = vue_allocations_exemple();
+    let mut etat = epargne_allocations::UiState::new();
+
+    // Entrée sur la sélection : passe en édition préremplie avec le montant courant.
+    let action = epargne_allocations::on_key(
+        key(KeyCode::Enter, KeyModifiers::NONE),
+        &mut etat,
+        Some(&vue),
+    );
+    assert!(action.is_none(), "Entrée consomme la touche");
+    let (nom, _) = etat.edition.clone().expect("édition ouverte");
+    assert_eq!(nom, "Auto", "1re enveloppe dans l'ordre alphabétique");
+    assert_eq!(etat.edition_input.value, "1200");
+
+    // La première frappe remplace la valeur préremplie (pas de concaténation).
+    epargne_allocations::on_key(
+        key(KeyCode::Char('1'), KeyModifiers::NONE),
+        &mut etat,
+        Some(&vue),
+    );
+    assert_eq!(etat.edition_input.value, "1", "valeur remplacée");
+
+    // Complète en 1500 puis valide.
+    for c in ['5', '0', '0'] {
+        epargne_allocations::on_key(
+            key(KeyCode::Char(c), KeyModifiers::NONE),
+            &mut etat,
+            Some(&vue),
+        );
+    }
+    let action = epargne_allocations::on_key(
+        key(KeyCode::Enter, KeyModifiers::NONE),
+        &mut etat,
+        Some(&vue),
+    );
+    assert_eq!(
+        action,
+        Some(epargne_allocations::Action::EcrireAllocation(
+            "Auto".to_string(),
+            dec!(1500)
+        ))
+    );
+    assert!(
+        etat.edition.is_none(),
+        "l'édition se referme après validation"
+    );
+}
+
+#[test]
+fn epargne_allocations_new() {
+    // spec: consulter-tableau-de-bord/Onglet Épargne / Allocations/Création d'une nouvelle enveloppe
+    let vue = vue_allocations_exemple();
+    let mut etat = epargne_allocations::UiState::new();
+
+    epargne_allocations::on_key(
+        key(KeyCode::Char('n'), KeyModifiers::NONE),
+        &mut etat,
+        Some(&vue),
+    );
+    assert!(etat.edition_nom_phase, "phase 1 : saisie du nom");
+    for c in "Voiture".chars() {
+        epargne_allocations::on_key(
+            key(KeyCode::Char(c), KeyModifiers::NONE),
+            &mut etat,
+            Some(&vue),
+        );
+    }
+    epargne_allocations::on_key(
+        key(KeyCode::Enter, KeyModifiers::NONE),
+        &mut etat,
+        Some(&vue),
+    );
+    assert!(!etat.edition_nom_phase, "phase 2 : saisie du montant");
+    for c in "15000".chars() {
+        epargne_allocations::on_key(
+            key(KeyCode::Char(c), KeyModifiers::NONE),
+            &mut etat,
+            Some(&vue),
+        );
+    }
+    let action = epargne_allocations::on_key(
+        key(KeyCode::Enter, KeyModifiers::NONE),
+        &mut etat,
+        Some(&vue),
+    );
+    assert_eq!(
+        action,
+        Some(epargne_allocations::Action::EcrireAllocation(
+            "Voiture".to_string(),
+            dec!(15000)
+        ))
+    );
+}
+
+#[test]
+fn epargne_allocations_new_montant_affiche() {
+    // spec: consulter-tableau-de-bord/Onglet Épargne / Allocations/Création d'une nouvelle enveloppe
+    let vue = vue_allocations_exemple();
+    let mut etat = epargne_allocations::UiState::new();
+
+    // Phase 1 : nom.
+    for c in "nVoiture".chars() {
+        epargne_allocations::on_key(
+            key(KeyCode::Char(c), KeyModifiers::NONE),
+            &mut etat,
+            Some(&vue),
+        );
+    }
+    epargne_allocations::on_key(
+        key(KeyCode::Enter, KeyModifiers::NONE),
+        &mut etat,
+        Some(&vue),
+    );
+
+    // Phase 2 : le montant saisi doit être visible AVANT validation.
+    let mut texte = String::new();
+    for c in "15000".chars() {
+        epargne_allocations::on_key(
+            key(KeyCode::Char(c), KeyModifiers::NONE),
+            &mut etat,
+            Some(&vue),
+        );
+        texte = texte_rendu(buffer_rect(), |f| {
+            epargne_allocations::render(f, buffer_rect(), &mut etat, Some(&vue), &mut Vec::new());
+        });
+    }
+    assert_eq!(etat.edition_input.value, "15000");
+    assert!(
+        texte.contains("Montant en €"),
+        "invite de montant : {texte:?}"
+    );
+    assert!(texte.contains("15000"), "montant saisi affiché : {texte:?}");
+    assert!(
+        texte.contains("Voiture"),
+        "nom de l'enveloppe affiché : {texte:?}"
+    );
+}
+
+#[test]
+fn epargne_allocations_delete() {
+    // spec: consulter-tableau-de-bord/Onglet Épargne / Allocations/Suppression d'une enveloppe
+    let vue = vue_allocations_exemple();
+    let mut etat = epargne_allocations::UiState::new();
+
+    // Suppr sur la 1re ligne : la vue demande la suppression, l'App affiche la modale.
+    let action = epargne_allocations::on_key(
+        key(KeyCode::Delete, KeyModifiers::NONE),
+        &mut etat,
+        Some(&vue),
+    );
+    assert_eq!(
+        action,
+        Some(epargne_allocations::Action::SupprimerAllocation(
+            "Auto".to_string()
+        ))
+    );
+}
+
+#[test]
+fn epargne_allocations_click() {
+    // spec: consulter-tableau-de-bord/Onglet Épargne / Allocations/Contenu de l'onglet
+    let vue = vue_allocations_exemple();
+    let mut etat = epargne_allocations::UiState::new();
+    let mut zones = Vec::new();
+    let _ = texte_rendu(buffer_rect(), |f| {
+        epargne_allocations::render(f, buffer_rect(), &mut etat, Some(&vue), &mut zones);
+    });
+
+    // Une zone par ligne visible : 4 enveloppes + la ligne « Nouvelle enveloppe ».
+    assert_eq!(zones.len(), 5, "{zones:?}");
+    for (rang, (zone, action)) in zones.iter().enumerate() {
+        assert_eq!(*action, ActionClique::EpargneLigne(rang), "{zones:?}");
+        assert_eq!(zone.height, 1, "une ligne = une zone");
+    }
+    // Les zones se suivent verticalement.
+    for paire in zones.windows(2) {
+        assert_eq!(paire[1].0.y, paire[0].0.y + 1, "{zones:?}");
+    }
+}
+
+#[test]
+fn epargne_integration() {
+    // spec: epargne-allocations/Calcul des totaux alloué et non alloué/Total alloué inférieur à l'épargne disponible
+    let main = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/ledger/main.beancount");
+    if !main.exists() {
+        eprintln!("ledger absent → suite ignorée");
+        return;
+    }
+    let snapshot = rpa_core::Snapshot::load(&main).expect("chargement");
+    let aujourdhui: NaiveDate = "2026-04-01".parse().expect("date");
+    let donnees = rpa_gui::viewmodel::build(&snapshot, aujourdhui).expect("view-model");
+    // spec: ouvrir-ledger/Comptes Assets:Epargne:Bloque:* dans le plan de comptes/Comptes bloqués ouverts
+    for compte in [
+        "Assets:Epargne:Bloque:PEE",
+        "Assets:Epargne:Bloque:AssuranceVie",
+    ] {
+        assert!(
+            donnees.comptes.iter().any(|c| c.nom == compte),
+            "{compte} absent du plan : {:?}",
+            donnees.comptes.iter().map(|c| &c.nom).collect::<Vec<_>>()
+        );
+    }
+
+    let vue = donnees.allocations.as_ref().expect("allocations chargées");
+
+    assert_eq!(vue.disponible, dec!(30069.48), "Livret A + LDD");
+    assert_eq!(vue.bloquee, dec!(57000), "PEE 12 000 + AssuranceVie 45 000");
+    // Les 4 enveloppes de la fixture ; d'autres enveloppes ajoutées avec
+    // l'application sur l'exemple ne doivent pas faire échouer le test.
+    assert_eq!(vue.enveloppes.get("Vacances"), Some(&dec!(2400)));
+    assert_eq!(vue.enveloppes.get("Auto"), Some(&dec!(1200)));
+    assert_eq!(vue.enveloppes.get("Travaux"), Some(&dec!(6250)));
+    assert_eq!(vue.enveloppes.get("EtudesEnfants"), Some(&dec!(0)));
+    let total_fixture: Decimal = ["Vacances", "Auto", "Travaux", "EtudesEnfants"]
+        .iter()
+        .filter_map(|nom| vue.enveloppes.get(*nom))
+        .sum();
+    assert_eq!(total_fixture, dec!(9850), "total de la fixture");
+
+    // L'onglet rendu avec ces données montre bien les trois blocs.
+    let mut etat = epargne_allocations::UiState::new();
+    let texte = texte_rendu(buffer_rect(), |f| {
+        epargne_allocations::render(f, buffer_rect(), &mut etat, Some(vue), &mut Vec::new());
+    });
+    assert!(texte.contains("30069.48"), "{texte:?}");
+    assert!(texte.contains("57000.00"), "{texte:?}");
+    assert!(texte.contains("Travaux"), "{texte:?}");
+}
+
+#[test]
+fn epargne_persist() {
+    // spec: epargne-allocations/Écriture d'une allocation (création ou mise à jour)/Mise à jour enveloppe existante
+    let main = common::ledger_copy();
+    let scratch = main.parent().and_then(|p| p.parent()).expect("scratch");
+    let snapshot = rpa_core::Snapshot::load(&main).expect("chargement");
+    let date: NaiveDate = "2026-12-04".parse().expect("date");
+
+    let apres = rpa_core::write_allocation(&snapshot, date, "Vacances", dec!(3000))
+        .expect("écriture allocation");
+    // « Recharger » : nouveau view-model depuis le snapshot relu.
+    let donnees = rpa_gui::viewmodel::build(&apres, date).expect("view-model");
+    let vue = donnees.allocations.as_ref().expect("allocations");
+    assert_eq!(
+        vue.enveloppes.get("Vacances"),
+        Some(&dec!(3000)),
+        "{:?}",
+        vue.enveloppes
+    );
+
+    // L'ancienne ligne datée reste dans le fichier (historique).
+    let fichier = main
+        .parent()
+        .expect("parent")
+        .join("allocations_epargnes.beancount");
+    let texte = std::fs::read_to_string(&fichier).expect("fichier allocations");
+    assert!(texte.contains("2400.00"), "historique conservé : {texte}");
+    assert!(texte.contains("3000"), "nouvelle valeur écrite : {texte}");
+
+    common::cleanup(scratch);
+}
+
+#[test]
+fn epargne_crud() {
+    // spec: epargne-allocations/Suppression physique d'une enveloppe/Suppression d'une enveloppe
+    fn donnees_initiales(snapshot: &rpa_core::Snapshot, date: NaiveDate) -> usize {
+        rpa_gui::viewmodel::build(snapshot, date)
+            .expect("view-model")
+            .allocations
+            .map_or(0, |a| a.enveloppes.len())
+    }
+    let main = common::ledger_copy();
+    let scratch = main.parent().and_then(|p| p.parent()).expect("scratch");
+    let snapshot = rpa_core::Snapshot::load(&main).expect("chargement");
+    let date: NaiveDate = "2026-12-04".parse().expect("date");
+
+    let avant = donnees_initiales(&snapshot, date);
+
+    // Création.
+    let cree =
+        rpa_core::write_allocation(&snapshot, date, "Voiture", dec!(15000)).expect("création");
+    let donnees = rpa_gui::viewmodel::build(&cree, date).expect("view-model");
+    let vue = donnees.allocations.as_ref().expect("allocations");
+    assert_eq!(vue.enveloppes.get("Voiture"), Some(&dec!(15000)));
+    assert_eq!(vue.enveloppes.len(), avant + 1, "une enveloppe de plus");
+
+    // Suppression physique.
+    let supprime = rpa_core::remove_allocation(&cree, "Voiture").expect("suppression");
+    let donnees = rpa_gui::viewmodel::build(&supprime, date).expect("view-model");
+    let vue = donnees.allocations.as_ref().expect("allocations");
+    assert!(
+        !vue.enveloppes.contains_key("Voiture"),
+        "{:?}",
+        vue.enveloppes
+    );
+    assert_eq!(vue.enveloppes.len(), avant, "retour au compte initial");
+    assert_eq!(vue.enveloppes.get("Vacances"), Some(&dec!(2400)));
+
+    let fichier = main
+        .parent()
+        .expect("parent")
+        .join("allocations_epargnes.beancount");
+    let texte = std::fs::read_to_string(&fichier).expect("fichier allocations");
+    assert!(!texte.contains("Voiture"), "{texte}");
+
+    common::cleanup(scratch);
+}

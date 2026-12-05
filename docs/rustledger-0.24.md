@@ -16,7 +16,7 @@ du CHANGELOG, avec les tests golden en garde-fou.
   `compare(directives, types, from, to, children, filter) -> Comparison`) ; accrual par jour au
   dénominateur calendaire exact, supersession par `(account, currency)`, ancrage calendaire, agrégation
   hiérarchique (`covers`), non-rétroactivité. **Le rollover n'est pas fourni** : il est calculé dans
-  `household-budget`.
+  `rpa-budget`.
 - Loader : `load(path, &LoadOptions) -> Ledger` = includes + plugins (33 natifs) + booking (7 méthodes)
   + validation ; `Ledger { directives: Vec<Spanned<Directive>>, options, errors, source_map,
   display_context, … }`, `balance_view()` pour la vue comptable des pads, `canonical_sort_key`.
@@ -50,7 +50,7 @@ du CHANGELOG, avec les tests golden en garde-fou.
   passe pour deux fichiers distincts.
 - **Span d'une directive** : elle s'étend du début de la directive au début de la **suivante** (parité
   beancount) et avale lignes vides et commentaires de queue. Toute édition chirurgicale recale le bloc
-  logique avec `household_core::writer::split_directive_block` (première ligne + lignes indentées non
+  logique avec `rpa_core::writer::split_directive_block` (première ligne + lignes indentées non
   commentaires).
 - **Équilibre** : beancount équilibre **par groupe de devise** ; une transaction −100 EUR / +90 USD sans
   annotation de prix n'est pas équilibrée. La validation de forme du brouillon suit cette sémantique.
@@ -59,7 +59,7 @@ du CHANGELOG, avec les tests golden en garde-fou.
   format d'affichage. `fr_FR` lit `-45.67` comme **-4567** (le point est un séparateur de milliers) et
   attend la virgule décimale ; un export à point décimal veut `en_US`. Vérifié sur 0.24.0 :
   `rledger extract --config … --importer <nom>` applique la locale du profil. `--profile` ne sélectionne
-  que par `filename_pattern`, d'où `--importer` dans `household-core::importer`.
+  que par `filename_pattern`, d'où `--importer` dans `rpa-core::importer`.
 - **Clés de profil** : une seule clé inconnue fait refuser tout le fichier (`unknown field
   description_column, expected one of …`). La colonne libellé est `narration_column` ; les options
   valides sont celles listées dans le message d'erreur de `rledger`.

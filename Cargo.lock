@@ -454,69 +454,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
-name = "household-budget"
-version = "0.1.0"
-dependencies = [
- "household-core",
- "jiff",
- "rust_decimal",
- "rust_decimal_macros",
- "rustledger-budget",
- "rustledger-core",
- "thiserror",
-]
-
-[[package]]
-name = "household-core"
-version = "0.1.0"
-dependencies = [
- "jiff",
- "rust_decimal",
- "rust_decimal_macros",
- "rustledger-booking",
- "rustledger-core",
- "rustledger-loader",
- "rustledger-parser",
- "rustledger-validate",
- "serde",
- "thiserror",
- "toml",
-]
-
-[[package]]
-name = "household-git"
-version = "0.1.0"
-dependencies = [
- "git2",
- "jiff",
- "rust_decimal_macros",
- "thiserror",
-]
-
-[[package]]
-name = "household-gui"
-version = "0.1.0"
-dependencies = [
- "crossterm",
- "household-budget",
- "household-core",
- "household-git",
- "jiff",
- "notify",
- "ratatui",
- "ratatui-explorer",
- "rfd",
- "rust_decimal",
- "rust_decimal_macros",
- "rustledger-budget",
- "rustledger-core",
- "serde",
- "tokio",
- "toml",
- "unicode-width",
-]
-
-[[package]]
 name = "imbl"
 version = "7.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1410,6 +1347,69 @@ dependencies = [
  "memoffset",
  "rustc-hash 1.1.0",
  "text-size",
+]
+
+[[package]]
+name = "rpa-budget"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "rpa-core",
+ "rust_decimal",
+ "rust_decimal_macros",
+ "rustledger-budget",
+ "rustledger-core",
+ "thiserror",
+]
+
+[[package]]
+name = "rpa-core"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "rust_decimal",
+ "rust_decimal_macros",
+ "rustledger-booking",
+ "rustledger-core",
+ "rustledger-loader",
+ "rustledger-parser",
+ "rustledger-validate",
+ "serde",
+ "thiserror",
+ "toml",
+]
+
+[[package]]
+name = "rpa-git"
+version = "0.1.0"
+dependencies = [
+ "git2",
+ "jiff",
+ "rust_decimal_macros",
+ "thiserror",
+]
+
+[[package]]
+name = "rpa-gui"
+version = "0.1.0"
+dependencies = [
+ "crossterm",
+ "jiff",
+ "notify",
+ "ratatui",
+ "ratatui-explorer",
+ "rfd",
+ "rpa-budget",
+ "rpa-core",
+ "rpa-git",
+ "rust_decimal",
+ "rust_decimal_macros",
+ "rustledger-budget",
+ "rustledger-core",
+ "serde",
+ "tokio",
+ "toml",
+ "unicode-width",
 ]
 
 [[package]]
