@@ -4,15 +4,17 @@ Ce fichier est rédigé selon le **Keep a Changelog** en français. Chaque versi
 est claire et concrète : grands changements d'architecture, pas de
 mises à jour des dépendances.
 
-> **Versionnement** : version **0.2.0** au `Cargo.toml` (`[workspace.package]`),
+> **Versionnement** : version **0.2.1** au `Cargo.toml` (`[workspace.package]`),
 > **non publiée** sur crates.io (pas de metadata de publication dans ce dépôt).
 > La licence est GPL‑3.0‑only (ADR‑001).
 
 ## [Unreleased]
 
+## [0.2.1] — 2026-12-05
+
 ### Added
 
-- **CLI `rpa`** : `--version` affiche la version du workspace (`rpa 0.2.0`) et
+- **CLI `rpa`** : `--version` affiche la version du workspace (`rpa 0.2.1`) et
   sort en 0 sans charger de ledger ; tout argument supplémentaire est un usage
   invalide.
 - **Releases** : le workflow `release.yml` compile et joint les binaires `rpa`
@@ -102,6 +104,7 @@ mises à jour des dépendances.
 - **Documentation publique** : README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY,
   THIRD_PARTY_LICENSES.
 
-[Unreleased]: https://github.com/k6man/RustPersonnalAccounting/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/k6man/RustPersonnalAccounting/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/k6man/RustPersonnalAccounting/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/k6man/RustPersonnalAccounting/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/k6man/RustPersonnalAccounting/releases/tag/v0.1.0
