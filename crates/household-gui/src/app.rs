@@ -605,6 +605,9 @@ impl App {
                 crate::views::import::Action::Annuler => {
                     self.import.reset_apres_ecriture();
                 }
+                crate::views::import::Action::RetourDashboard => {
+                    self.changer_ecran(Onglet::TableauDeBord.index());
+                }
                 crate::views::import::Action::Aucun => {}
             }
             return false;
@@ -1509,6 +1512,20 @@ mod tests {
             app.ecran_actif,
             Onglet::TableauDeBord.index(),
             "Esc ramène au tableau de bord"
+        );
+    }
+
+    #[test]
+    fn esc_depuis_import_revient_au_tableau_de_bord() {
+        let mut app = app_test();
+        app.ecran_actif = Onglet::Import.index();
+
+        let quitte = app.on_key(touche(KeyCode::Esc));
+        assert!(!quitte, "Esc ne quitte jamais l'application");
+        assert_eq!(
+            app.ecran_actif,
+            Onglet::TableauDeBord.index(),
+            "Esc depuis l'onglet Import ramène au tableau de bord"
         );
     }
 

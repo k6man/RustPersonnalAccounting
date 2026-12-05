@@ -2089,6 +2089,19 @@ fn explorateur_sur_dossier_scratch() -> (import::UiState, std::path::PathBuf) {
 }
 
 #[test]
+fn import_esc_demande_le_retour_au_tableau_de_bord() {
+    // Esc sur l'écran Import = retour au Tableau de bord (comme les autres
+    // onglets), sans perdre la preview.
+    let mut etat = etat_import_deux_lignes();
+    assert_eq!(
+        etat.on_key(key(KeyCode::Esc, KeyModifiers::NONE)),
+        import::Action::RetourDashboard
+    );
+    assert_eq!(etat.preview.len(), 2, "preview conservée");
+    assert!(etat.fichier_source.is_some(), "fichier source conservé");
+}
+
+#[test]
 fn import_explorateur_choisit_le_releve() {
     // spec: importer-releve/Choix du fichier à importer/Sélection d'un relevé
     let (mut etat, dossier) = explorateur_sur_dossier_scratch();

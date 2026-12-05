@@ -33,6 +33,8 @@ pub enum Action {
     RechargerProfils,
     /// Annuler / reset.
     Annuler,
+    /// Quitter l'écran : retour au Tableau de bord (Esc, comme les autres onglets).
+    RetourDashboard,
 }
 
 /// Champ d'un brouillon corrigeable dans la preview.
@@ -477,12 +479,9 @@ impl UiState {
                 Action::Aucun
             }
             KeyCode::Esc => {
-                // Annule preview / reset
-                if self.fichier_source.is_some() || !self.preview.is_empty() {
-                    Action::Annuler
-                } else {
-                    Action::Aucun
-                }
+                // Esc = retour au Tableau de bord, comme sur les autres
+                // onglets ; la preview est conservée pour un retour.
+                Action::RetourDashboard
             }
             KeyCode::Char('f') if key.modifiers == KeyModifiers::NONE => {
                 // f = choisir le relevé dans l'explorateur intégré.
@@ -1093,7 +1092,7 @@ fn render_aide(f: &mut Frame, etat: &UiState, area: Rect) {
         Style::default().bg(Color::DarkGray).fg(Color::White),
     ));
     spans.push(Span::styled(
-        "Annuler/Reset",
+        "Tableau de bord",
         Style::default().fg(Color::White),
     ));
     spans.push(Span::raw("  "));
