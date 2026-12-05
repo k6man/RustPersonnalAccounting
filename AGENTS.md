@@ -183,6 +183,12 @@ de dépendance sans effet de comportement. **En cas de doute, ouvrez un change.*
 - ratatui n'est pas seul épinglé : **ratatui « 0.26 »** (0.26.3 résolu),
   crossterm 0.27 — lisez les sources dans
   `~/.cargo/registry/src/…/ratatui-0.26.3/` plutôt que la doc du dépôt.
+- **Explorateur de fichiers** (écran Import) : `ratatui-explorer` **`=0.1.1`** —
+  0.1.1 est la dernière version qui dépend de ratatui 0.26 (0.1.2+ exigent
+  0.28+). Le `widget()` est rendu en superposition (`Clear` + zone centrée),
+  la navigation est déléguée à `handle(&Event)`, Entrée (choisir/descendre) et
+  Échap (refermer) sont gérées par la vue. `rfd` ne sert plus qu'au choix du
+  `main.beancount`.
 
 ## Git
 

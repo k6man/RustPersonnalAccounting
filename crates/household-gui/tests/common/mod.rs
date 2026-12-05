@@ -24,6 +24,13 @@ pub fn ledger_copy() -> PathBuf {
     ledger.join("main.beancount")
 }
 
+/// Dossier scratch vide (explorateur de fichiers, chemins réels).
+pub fn dossier_scratch() -> PathBuf {
+    let dossier = temp_root();
+    fs::create_dir_all(&dossier).expect("création du dossier de test");
+    dossier
+}
+
 /// Nettoyage du scratch de test.
 pub fn cleanup(scratch: &Path) {
     let _ = fs::remove_dir_all(scratch);

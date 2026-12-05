@@ -15,7 +15,7 @@ use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Clear, List, ListItem, Paragraph, TableState},
+    widgets::{Block, Borders, Clear, List, ListItem, Paragraph},
 };
 
 use household_core::ResolutionLedger;
@@ -567,35 +567,25 @@ impl App {
         if self.ecran_actif == Onglet::Import.index() {
             let action = self.import.on_key(key);
             match action {
-                crate::views::import::Action::ChoisirFichierEtImporter => {
-                    // Ouvrir sélecteur de fichier (rfd) et lancer import
-                    // Il faut cloner le nom du profil AVANT de modifier self.import
+                crate::views::import::Action::OuvrirExplorateur => {
+                    self.import.ouvrir_explorateur();
+                }
+                crate::views::import::Action::ImporterFichier => {
+                    // La vue a déjà retenu le fichier et remis la preview à
+                    // zéro ; il ne reste qu'à demander l'extraction au worker.
                     let profil_name = self.import.profil_actuel().map(|p| p.name.clone());
-                    if let Some(profil_name) = profil_name {
-                        let fichier = rfd::FileDialog::new()
-                            .set_title(format!("Fichier à importer — profil : {}", profil_name))
-                            .add_filter("CSV", &["csv"])
-                            .add_filter("OFX/QFX", &["ofx", "qfx"])
-                            .add_filter("Tous", &["*"])
-                            .pick_file();
-                        if let Some(fichier) = fichier {
-                            self.import.fichier_source = Some(fichier.clone());
-                            self.import.en_chargement = true;
-                            self.import.derniere_erreur = None;
-                            self.import.preview.clear();
-                            self.import.message_import = None;
-                            self.import.avertissements_import.clear();
-                            self.import.table_state = TableState::default();
-                            self.import.defilement = 0;
-                            let _ = self.cmd_tx.send(Command::Importer {
-                                fichier_source: fichier,
-                                profil_name,
-                                compte_cible_override: None,
-                                currency_override: None,
-                                detecter_doublons: self.import.detecter_doublons,
-                                suggérer_catégories: self.import.suggérer_catégories,
-                            });
-                        }
+                    if let (Some(profil_name), Some(fichier)) =
+                        (profil_name, self.import.fichier_source.clone())
+                    {
+                        self.import.en_chargement = true;
+                        let _ = self.cmd_tx.send(Command::Importer {
+                            fichier_source: fichier,
+                            profil_name,
+                            compte_cible_override: None,
+                            currency_override: None,
+                            detecter_doublons: self.import.detecter_doublons,
+                            suggérer_catégories: self.import.suggérer_catégories,
+                        });
                     }
                 }
                 crate::views::import::Action::ConfirmerEcriture => {

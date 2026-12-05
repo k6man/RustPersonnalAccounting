@@ -2072,6 +2072,93 @@ fn etat_import_deux_lignes() -> import::UiState {
     etat
 }
 
+/// État d'import avec l'explorateur ouvert sur un dossier scratch contenant
+/// `archives/` puis `releve.csv` (« ../ » occupe l'index 0, `archives/` l'index 1).
+fn explorateur_sur_dossier_scratch() -> (import::UiState, std::path::PathBuf) {
+    let dossier = common::dossier_scratch();
+    std::fs::create_dir(dossier.join("archives")).expect("sous-dossier");
+    std::fs::write(dossier.join("releve.csv"), "date,libelle,montant\n").expect("relevé");
+    let mut etat = import::UiState::default();
+    etat.ouvrir_explorateur();
+    {
+        let explorateur = etat.explorateur.as_mut().expect("explorateur ouvert");
+        explorateur.set_cwd(&dossier).expect("dossier courant");
+        explorateur.set_selected_idx(1);
+    }
+    (etat, dossier)
+}
+
+#[test]
+fn import_explorateur_choisit_le_releve() {
+    // spec: importer-releve/Choix du fichier à importer/Sélection d'un relevé
+    let (mut etat, dossier) = explorateur_sur_dossier_scratch();
+    let main = std::path::Path::new("examples/ledger/main.beancount");
+
+    // L'explorateur est rendu en superposition et liste le dossier courant.
+    let texte = texte_rendu(buffer_rect(), |f| {
+        import::render(f, &mut etat, main, buffer_rect());
+    });
+    assert!(
+        texte.contains("archives") && texte.contains("releve.csv"),
+        "liste des fichiers rendue : {texte:?}"
+    );
+
+    // ↓ passe de « archives/ » à « releve.csv » ; Entrée le retient.
+    etat.on_key(key(KeyCode::Down, KeyModifiers::NONE));
+    assert_eq!(
+        etat.on_key(key(KeyCode::Enter, KeyModifiers::NONE)),
+        import::Action::ImporterFichier
+    );
+    let attends = dossier.join("releve.csv");
+    assert_eq!(etat.fichier_source.as_deref(), Some(attends.as_path()));
+    assert!(etat.explorateur.is_none(), "l'explorateur se referme");
+    assert!(etat.en_chargement, "l'extraction est demandée");
+
+    common::cleanup(&dossier);
+}
+
+#[test]
+fn import_explorateur_entre_dans_un_dossier() {
+    // spec: importer-releve/Choix du fichier à importer/Entrée sur un dossier
+    let (mut etat, dossier) = explorateur_sur_dossier_scratch();
+
+    // Index 1 = « archives/ » : Entrée y descend au lieu de le retenir.
+    assert_eq!(
+        etat.on_key(key(KeyCode::Enter, KeyModifiers::NONE)),
+        import::Action::Aucun
+    );
+    {
+        let explorateur = etat
+            .explorateur
+            .as_ref()
+            .expect("explorateur toujours ouvert");
+        assert_eq!(explorateur.cwd(), &dossier.join("archives"));
+    }
+    assert!(
+        etat.fichier_source.is_none(),
+        "un dossier n'est pas un relevé"
+    );
+
+    common::cleanup(&dossier);
+}
+
+#[test]
+fn import_explorateur_annule_avec_echap() {
+    // spec: importer-releve/Choix du fichier à importer/Annulation de l'explorateur
+    let (mut etat, dossier) = explorateur_sur_dossier_scratch();
+    let message = etat.message_import.clone();
+
+    assert_eq!(
+        etat.on_key(key(KeyCode::Esc, KeyModifiers::NONE)),
+        import::Action::Aucun
+    );
+    assert!(etat.explorateur.is_none(), "Échap referme l'explorateur");
+    assert!(etat.fichier_source.is_none(), "aucun fichier choisi");
+    assert_eq!(etat.message_import, message, "import en cours inchangé");
+
+    common::cleanup(&dossier);
+}
+
 #[test]
 fn import_inclusion_et_correction_des_brouillons() {
     // spec: importer-releve/Import de relevé/Relevé valide

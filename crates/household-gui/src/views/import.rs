@@ -7,8 +7,9 @@ use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span, Text},
-    widgets::{Block, Borders, Cell, Paragraph, Row, Table, TableState},
+    widgets::{Block, Borders, Cell, Clear, Paragraph, Row, Table, TableState},
 };
+use ratatui_explorer::{FileExplorer, Theme};
 
 use crate::saisie::Brouillon;
 use crate::widgets::text_input::TextInput;
@@ -22,8 +23,10 @@ use household_core::importer::{
 pub enum Action {
     /// Aucune action.
     Aucun,
-    /// Choisir un fichier et lancer l'import.
-    ChoisirFichierEtImporter,
+    /// Ouvrir l'explorateur de fichiers intégré.
+    OuvrirExplorateur,
+    /// Lancer l'import du relevé retenu dans `UiState::fichier_source`.
+    ImporterFichier,
     /// Confirmer l'écriture des transactions en preview.
     ConfirmerEcriture,
     /// Recharger les profils (importers.toml modifié).
@@ -97,6 +100,9 @@ pub struct UiState {
     pub derniere_erreur: Option<String>,
     /// Champ de saisie pour le chemin de fichier (si on veut le taper manuellement).
     pub champ_fichier: TextInput,
+    /// Explorateur de fichiers intégré (choix du relevé, touche `f`).
+    /// `FileExplorer` n'est pas `Clone` : il vit dans la vue, jamais dans le worker.
+    pub explorateur: Option<FileExplorer>,
     /// Activer la détection de doublons (--existing).
     pub detecter_doublons: bool,
     /// Activer la suggestion de catégories ML (--suggest-categories).
@@ -136,6 +142,84 @@ impl UiState {
         self.avertissements_import.clear();
         self.fichier_source = None;
         self.derniere_erreur = None;
+        self.table_state = TableState::default();
+        self.defilement = 0;
+        self.champ_fichier = TextInput::new();
+    }
+
+    /// Ouvre l'explorateur intégré, positionné sur le dossier du dernier
+    /// fichier choisi (à défaut, le dossier personnel).
+    pub fn ouvrir_explorateur(&mut self) {
+        let theme = Theme::default()
+            .with_block(
+                Block::default()
+                    .borders(Borders::ALL)
+                    .border_style(Style::default().fg(Color::Cyan)),
+            )
+            .with_title_bottom(|_| {
+                Line::from(" ↑/↓ naviguer · Entrée ouvrir/choisir · Échap annuler ")
+            })
+            .add_default_title();
+        match FileExplorer::with_theme(theme) {
+            Ok(mut explorateur) => {
+                let depart = self
+                    .fichier_source
+                    .as_ref()
+                    .and_then(|fichier| fichier.parent().map(std::path::Path::to_path_buf))
+                    .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+                    .filter(|dossier| dossier.is_dir());
+                if let Some(depart) = depart {
+                    // Un dossier illisible laisse l'explorateur sur le cwd du processus.
+                    let _ = explorateur.set_cwd(depart);
+                }
+                self.explorateur = Some(explorateur);
+                self.derniere_erreur = None;
+            }
+            Err(e) => {
+                self.derniere_erreur = Some(format!("explorateur de fichiers indisponible : {e}"));
+            }
+        }
+    }
+
+    /// Touches de l'explorateur ouvert : la navigation est déléguée au crate,
+    /// Entrée retient un fichier ou descend dans un dossier, Échap referme.
+    fn on_key_explorateur(&mut self, key: KeyEvent) -> Action {
+        if key.code == KeyCode::Esc {
+            self.explorateur = None;
+            return Action::Aucun;
+        }
+
+        // Entrée sur un fichier le retient ; sur un dossier, le crate y descend.
+        let fichier = self.explorateur.as_ref().and_then(|explorateur| {
+            let courant = explorateur.current();
+            (key.code == KeyCode::Enter && !courant.is_dir()).then(|| courant.path().to_path_buf())
+        });
+        if let Some(fichier) = fichier {
+            self.explorateur = None;
+            self.preparer_import(fichier);
+            return Action::ImporterFichier;
+        }
+
+        let resultat = self
+            .explorateur
+            .as_mut()
+            .map(|explorateur| explorateur.handle(&crossterm::event::Event::Key(key)));
+        if let Some(Err(e)) = resultat {
+            self.explorateur = None;
+            self.derniere_erreur = Some(format!("explorateur de fichiers : {e}"));
+        }
+        Action::Aucun
+    }
+
+    /// Retient le relevé à importer et remet la preview à zéro.
+    fn preparer_import(&mut self, fichier: PathBuf) {
+        self.fichier_source = Some(fichier);
+        self.en_chargement = true;
+        self.derniere_erreur = None;
+        self.preview.clear();
+        self.incluses.clear();
+        self.message_import = None;
+        self.avertissements_import.clear();
         self.table_state = TableState::default();
         self.defilement = 0;
         self.champ_fichier = TextInput::new();
@@ -248,6 +332,11 @@ impl UiState {
             return Action::Aucun;
         }
 
+        // Explorateur ouvert : il possède le clavier (Échap le referme).
+        if self.explorateur.is_some() {
+            return self.on_key_explorateur(key);
+        }
+
         // Correction du libellé ouverte : elle consomme toutes les touches
         // (r, l, e, a y sont du texte) ; Entrée valide, Échap annule.
         if self.correction.is_some() {
@@ -267,11 +356,10 @@ impl UiState {
         if self.champ_fichier.focused {
             self.champ_fichier.on_key(key);
             if key.code == KeyCode::Enter {
-                let chemin = self.champ_fichier.value.trim();
+                let chemin = self.champ_fichier.value.trim().to_string();
                 if !chemin.is_empty() {
-                    self.fichier_source = Some(PathBuf::from(chemin));
-                    self.champ_fichier = TextInput::new();
-                    return Action::ChoisirFichierEtImporter;
+                    self.preparer_import(PathBuf::from(chemin));
+                    return Action::ImporterFichier;
                 }
             }
             return Action::Aucun;
@@ -397,12 +485,9 @@ impl UiState {
                 }
             }
             KeyCode::Char('f') if key.modifiers == KeyModifiers::NONE => {
-                // f = ouvrir sélecteur de fichier (rfd) directement
-                if self.fichier_source.is_none() {
-                    Action::ChoisirFichierEtImporter
-                } else {
-                    Action::Aucun
-                }
+                // f = choisir le relevé dans l'explorateur intégré.
+                self.ouvrir_explorateur();
+                Action::Aucun
             }
             _ => Action::Aucun,
         }
@@ -527,6 +612,34 @@ pub fn render(f: &mut Frame, etat: &mut UiState, main: &std::path::Path, area: R
 
     // === 4. Barre d'aide / boutons ===
     render_aide(f, etat, chunks[3]);
+
+    // === 5. Explorateur de fichiers, en superposition ===
+    render_explorateur(f, etat, area);
+}
+
+/// Superpose l'explorateur de fichiers intégré au centre de l'écran.
+fn render_explorateur(f: &mut Frame, etat: &UiState, area: Rect) {
+    let Some(explorateur) = etat.explorateur.as_ref() else {
+        return;
+    };
+    let bande = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Percentage(10),
+            Constraint::Percentage(80),
+            Constraint::Percentage(10),
+        ])
+        .split(area)[1];
+    let zone = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([
+            Constraint::Percentage(10),
+            Constraint::Percentage(80),
+            Constraint::Percentage(10),
+        ])
+        .split(bande)[1];
+    f.render_widget(Clear, zone);
+    f.render_widget(&explorateur.widget(), zone);
 }
 
 fn render_entete(f: &mut Frame, etat: &mut UiState, area: Rect) {
@@ -559,7 +672,7 @@ fn render_entete(f: &mut Frame, etat: &mut UiState, area: Rect) {
     } else if let Some(ref f) = etat.fichier_source {
         format!("Fichier : {}", f.display())
     } else {
-        "Fichier : aucun (Entrée pour taper, 'f' pour sélecteur)".to_string()
+        "Fichier : aucun (Entrée pour taper le chemin, 'f' pour l'explorateur)".to_string()
     };
     let style_fichier = if etat.fichier_source.is_some() || etat.champ_fichier.focused {
         Style::default().fg(Color::Green)
@@ -874,7 +987,10 @@ fn render_aide(f: &mut Frame, etat: &UiState, area: Rect) {
                 .fg(Color::White)
                 .add_modifier(Modifier::BOLD),
         ));
-        spans.push(Span::styled("Sélecteur", Style::default().fg(Color::White)));
+        spans.push(Span::styled(
+            "Explorateur",
+            Style::default().fg(Color::White),
+        ));
         spans.push(Span::raw("  "));
     } else if !etat.preview.is_empty() && !etat.en_chargement {
         spans.push(Span::styled(
