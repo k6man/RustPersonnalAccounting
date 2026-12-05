@@ -5,8 +5,12 @@ use rustledger_core::NaiveDate;
 
 use crate::viewmodel::LigneJournal;
 
-/// Filtres du journal. Les chaînes viennent de la saisie utilisateur ;
-/// les comparaisons sont insensibles à la casse.
+/// Filtres du journal. Les chaînes viennent de la saisie utilisateur ; les
+/// comparaisons sont insensibles à la casse.
+///
+/// Les bornes de date et de montant conservent le **texte saisi** : le filtre
+/// ne s'applique qu'une fois la valeur complète et valide, sans effacer une
+/// frappe en cours (`2026-0`, `1 234,56`).
 #[derive(Debug, Clone, Default)]
 pub struct JournalFilter {
     /// Recherche plein texte (tiers + libellé).
@@ -15,25 +19,56 @@ pub struct JournalFilter {
     pub compte: String,
     /// Tag exact (sans `#`).
     pub tag: String,
-    /// Bornes de dates incluses.
-    pub date_min: Option<NaiveDate>,
-    pub date_max: Option<NaiveDate>,
-    /// Bornes de montant (valeur absolue principale) incluses.
-    pub montant_min: Option<Decimal>,
-    pub montant_max: Option<Decimal>,
+    /// Borne basse de date, texte ISO (`AAAA-MM-JJ`).
+    pub date_min: String,
+    /// Borne haute de date, texte ISO (`AAAA-MM-JJ`).
+    pub date_max: String,
+    /// Borne basse de montant (valeur absolue principale) ; virgule décimale
+    /// et séparateurs de milliers acceptés.
+    pub montant_min: String,
+    /// Borne haute de montant, mêmes tolérances.
+    pub montant_max: String,
 }
 
 impl JournalFilter {
     /// `true` si au moins un filtre est actif (affichage de l'état).
+    ///
+    /// Une borne incomplète ou invalide ne rend pas le filtre actif : elle est
+    /// ignorée tant qu'elle n'est pas une valeur exploitable.
     #[must_use]
     pub fn actif(&self) -> bool {
         !self.texte.trim().is_empty()
             || !self.compte.trim().is_empty()
             || !self.tag.trim().is_empty()
-            || self.date_min.is_some()
-            || self.date_max.is_some()
-            || self.montant_min.is_some()
-            || self.montant_max.is_some()
+            || self.date_min_option().is_some()
+            || self.date_max_option().is_some()
+            || self.montant_min_option().is_some()
+            || self.montant_max_option().is_some()
+    }
+
+    /// Borne de date basse effective (`None` tant que la saisie est
+    /// incomplète ou invalide).
+    #[must_use]
+    pub fn date_min_option(&self) -> Option<NaiveDate> {
+        date_optionnelle(&self.date_min)
+    }
+
+    /// Borne de date haute effective.
+    #[must_use]
+    pub fn date_max_option(&self) -> Option<NaiveDate> {
+        date_optionnelle(&self.date_max)
+    }
+
+    /// Borne de montant basse effective.
+    #[must_use]
+    pub fn montant_min_option(&self) -> Option<Decimal> {
+        montant_optionnel(&self.montant_min)
+    }
+
+    /// Borne de montant haute effective.
+    #[must_use]
+    pub fn montant_max_option(&self) -> Option<Decimal> {
+        montant_optionnel(&self.montant_max)
     }
 
     /// L'écriture passe-t-elle tous les filtres actifs ?
@@ -66,27 +101,29 @@ impl JournalFilter {
             return false;
         }
 
-        if let Some(min) = self.date_min
+        if let Some(min) = self.date_min_option()
             && ligne.date < min
         {
             return false;
         }
-        if let Some(max) = self.date_max
+        if let Some(max) = self.date_max_option()
             && ligne.date > max
         {
             return false;
         }
 
-        if self.montant_min.is_some() || self.montant_max.is_some() {
+        let montant_min = self.montant_min_option();
+        let montant_max = self.montant_max_option();
+        if montant_min.is_some() || montant_max.is_some() {
             let Some(montant) = ligne.montant else {
                 return false;
             };
-            if let Some(min) = self.montant_min
+            if let Some(min) = montant_min
                 && montant < min
             {
                 return false;
             }
-            if let Some(max) = self.montant_max
+            if let Some(max) = montant_max
                 && montant > max
             {
                 return false;
@@ -147,14 +184,22 @@ pub fn date_optionnelle(texte: &str) -> Option<NaiveDate> {
     texte.parse().ok()
 }
 
-/// Parse un montant décimal ; chaîne vide → `None` (filtre off).
+/// Parse un montant décimal saisi à la française : virgule décimale et
+/// séparateurs de milliers (espaces, y compris insécables) acceptés ;
+/// chaîne vide ou invalide → `None` (filtre off).
 #[must_use]
 pub fn montant_optionnel(texte: &str) -> Option<Decimal> {
-    let texte = texte.trim().replace(',', ".");
-    if texte.is_empty() {
+    let compact: String = texte.chars().filter(|c| !c.is_whitespace()).collect();
+    if compact.is_empty() {
         return None;
     }
-    texte.parse().ok()
+    // Une seule virgule = séparateur décimal ; plusieurs = saisie invalide.
+    let normalise = if compact.matches(',').count() == 1 {
+        compact.replace(',', ".")
+    } else {
+        compact
+    };
+    normalise.parse().ok()
 }
 
 #[cfg(test)]
@@ -219,10 +264,10 @@ mod tests {
     #[test]
     fn filtre_dates_et_montants() {
         let filtre = |min: &str, max: &str, m_min: &str, m_max: &str| JournalFilter {
-            date_min: date_optionnelle(min),
-            date_max: date_optionnelle(max),
-            montant_min: montant_optionnel(m_min),
-            montant_max: montant_optionnel(m_max),
+            date_min: min.to_string(),
+            date_max: max.to_string(),
+            montant_min: m_min.to_string(),
+            montant_max: m_max.to_string(),
             ..JournalFilter::default()
         };
         assert!(filtre("2026-03-01", "2026-03-31", "30", "50,00").correspond(&ligne_exemple()));
@@ -257,5 +302,80 @@ mod tests {
         assert_eq!(montant_optionnel(""), None);
         assert_eq!(montant_optionnel("38,42"), Some("38.42".parse().unwrap()));
         assert_eq!(montant_optionnel("abc"), None);
+    }
+
+    // spec: parcourir-journal/Filtres du journal/Date en cours de frappe
+    #[test]
+    fn borne_date_incomplete_reste_en_saisie_et_inactive() {
+        let filtre = JournalFilter {
+            date_min: "2026-0".to_string(),
+            ..JournalFilter::default()
+        };
+        assert_eq!(filtre.date_min, "2026-0", "le texte saisi est conservé");
+        assert_eq!(filtre.date_min_option(), None, "borne inactive");
+        assert!(!filtre.actif(), "une borne incomplète n'est pas active");
+        assert!(
+            filtre.correspond(&ligne_exemple()),
+            "aucune transaction masquée tant que la date est incomplète"
+        );
+
+        let filtre = JournalFilter {
+            date_min: "2026-03-01".to_string(),
+            ..JournalFilter::default()
+        };
+        assert!(filtre.actif(), "date complète : borne active");
+    }
+
+    // spec: parcourir-journal/Filtres du journal/Montant avec virgule et milliers
+    #[test]
+    fn montant_virgule_et_separateurs_de_milliers() {
+        assert_eq!(
+            montant_optionnel("1 234,56"),
+            Some("1234.56".parse().unwrap())
+        );
+        assert_eq!(
+            montant_optionnel("1\u{a0}234,56"),
+            Some("1234.56".parse().unwrap()),
+            "espace insécable de milliers"
+        );
+        assert_eq!(
+            montant_optionnel("1\u{202f}234,56"),
+            Some("1234.56".parse().unwrap())
+        );
+
+        let filtre = JournalFilter {
+            montant_min: "1 234,56".to_string(),
+            ..JournalFilter::default()
+        };
+        assert!(!filtre.correspond(&ligne_exemple()), "38,42 < 1234,56");
+    }
+
+    // spec: parcourir-journal/Filtres du journal/Borne invalide
+    #[test]
+    fn borne_invalide_inactive_sans_masquer() {
+        let filtre = JournalFilter {
+            date_min: "hier".to_string(),
+            montant_max: "1,2,3".to_string(),
+            ..JournalFilter::default()
+        };
+        assert!(!filtre.actif());
+        assert!(filtre.correspond(&ligne_exemple()));
+    }
+
+    // spec: parcourir-journal/Filtres du journal/Filtre combiné
+    #[test]
+    fn filtre_combine_texte_et_date() {
+        let filtre = JournalFilter {
+            texte: "courses".to_string(),
+            date_min: "2026-03-01".to_string(),
+            date_max: "2026-03-31".to_string(),
+            ..JournalFilter::default()
+        };
+        assert!(filtre.correspond(&ligne_exemple()));
+        let filtre = JournalFilter {
+            date_min: "2026-04-01".to_string(),
+            ..filtre
+        };
+        assert!(!filtre.correspond(&ligne_exemple()));
     }
 }

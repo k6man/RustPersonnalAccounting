@@ -124,8 +124,14 @@ impl Brouillon {
                 Err(e) => erreurs.push(format!("ligne {} : {e}", numero + 1)),
             }
         }
-        if reelles == 0 && elidees == 0 {
-            erreurs.push("au moins une ligne de posting".to_string());
+        if reelles == 0 {
+            if elidees == 0 {
+                erreurs.push("au moins une ligne de posting".to_string());
+            } else {
+                // Des comptes sans aucun montant ne produisent aucun posting :
+                // le moteur accepterait la transaction vide, on la refuse ici.
+                erreurs.push("au moins un montant".to_string());
+            }
         }
         if elidees > 1 {
             erreurs.push("une seule ligne peut être laissée vide (équilibrage)".to_string());

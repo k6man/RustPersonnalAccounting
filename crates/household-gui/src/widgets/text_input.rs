@@ -16,6 +16,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Block, Borders, Paragraph, Widget},
 };
+use unicode_width::UnicodeWidthChar;
 
 /// Un champ de saisie de texte avec curseur.
 #[derive(Debug, Clone, Default)]
@@ -68,7 +69,7 @@ impl TextInput {
         self
     }
 
-    /// Retourne le texte affiché (truncaté si nécessaire).
+    /// Retourne le texte affiché (tronqué si nécessaire, en colonnes).
     fn display_text(&self) -> String {
         if self.value.is_empty() && !self.focused {
             if let Some(p) = &self.placeholder {
@@ -76,10 +77,10 @@ impl TextInput {
             }
             return String::new();
         }
-        let mut s = self.value.clone();
-        let max = self.max_width.map_or(s.len(), |m| m as usize).min(s.len());
-        s.truncate(max);
-        s
+        match self.max_width {
+            Some(max) => tronquer_colonnes(&self.value, usize::from(max)),
+            None => self.value.clone(),
+        }
     }
 
     /// Ligne affichable avec le curseur : le caractère sous le curseur est
@@ -163,13 +164,10 @@ impl TextInput {
         }
     }
 
-    /// Déplace le curseur d'un caractère vers l'avant.
+    /// Déplace le curseur d'un caractère Unicode vers l'avant.
     pub fn move_forward(&mut self) {
-        if self.cursor < self.value.len() {
-            self.cursor = self.value[self.cursor..]
-                .char_indices()
-                .next()
-                .map_or(self.value.len(), |(i, _)| self.cursor + i);
+        if let Some(c) = self.value[self.cursor..].chars().next() {
+            self.cursor += c.len_utf8();
         }
     }
 
@@ -234,6 +232,22 @@ impl TextInput {
     pub fn set_focused(&mut self, focused: bool) {
         self.focused = focused;
     }
+}
+
+/// Tronque `valeur` sur une frontière de caractère et en colonnes d'affichage
+/// (un caractère accentué ou large ne coupe jamais au milieu de son UTF-8).
+fn tronquer_colonnes(valeur: &str, colonnes: usize) -> String {
+    let mut sortie = String::new();
+    let mut largeur = 0;
+    for c in valeur.chars() {
+        let w = c.width().unwrap_or(0);
+        if largeur + w > colonnes {
+            break;
+        }
+        largeur += w;
+        sortie.push(c);
+    }
+    sortie
 }
 
 impl Widget for &TextInput {

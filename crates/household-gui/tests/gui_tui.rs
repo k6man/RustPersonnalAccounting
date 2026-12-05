@@ -242,6 +242,31 @@ fn text_input_ligne_curseur_en_fin_bloc_plein() {
     assert_eq!(dernier.style.bg, Some(ratatui::style::Color::White));
 }
 
+// spec: saisir-transaction/Saisie au clavier dans les champs texte/Flèche droite
+#[test]
+fn text_input_fleche_droite_avance_d_un_caractere() {
+    let mut input = TextInput::with_value("Café");
+    input.move_home();
+    input.on_key(key(KeyCode::Right, KeyModifiers::NONE));
+    assert_eq!(input.cursor, 1, "un caractère ASCII avance de un octet");
+    input.on_key(key(KeyCode::Right, KeyModifiers::NONE));
+    input.on_key(key(KeyCode::Right, KeyModifiers::NONE));
+    assert_eq!(input.cursor, 3, "curseur devant le é");
+    input.on_key(key(KeyCode::Right, KeyModifiers::NONE));
+    assert_eq!(input.cursor, 5, "le é fait deux octets mais un caractère");
+    assert_eq!(input.value, "Café");
+}
+
+// spec: saisir-transaction/Saisie au clavier dans les champs texte/Caractère accentué à la limite de largeur
+#[test]
+fn text_input_troncature_sur_frontiere_de_caractere() {
+    // « aé » fait 3 octets mais 2 colonnes : tronquer en octets paniquerait
+    // au milieu du é.
+    let input = TextInput::with_value("aébc").max_width(2);
+    let ligne = input.ligne_avec_curseur();
+    assert_eq!(ligne.spans[0].content, "aé");
+}
+
 // ----------------------------------------------------------------- Journal ---
 
 #[test]
@@ -400,7 +425,151 @@ fn journal_zones_lignes_apres_en_tete() {
     );
 }
 
+/// Journal synthétique de `nb` transactions (pagination, défilement).
+fn journal_data(nb: usize) -> household_gui::viewmodel::JournalData {
+    let base = donnees_test().journal.lignes[0].clone();
+    let lignes = (0..nb)
+        .map(|i| {
+            let mut ligne = base.clone();
+            ligne.index = i;
+            ligne
+        })
+        .collect();
+    household_gui::viewmodel::JournalData { lignes }
+}
+
+#[test]
+fn journal_filtre_date_conserve_la_frappe() {
+    // spec: parcourir-journal/Filtres du journal/Date en cours de frappe
+    let mut etat = journal::UiState::new();
+    // '/' active « Texte », trois Tab mènent à « Date min ».
+    journal::on_key(key(KeyCode::Char('/'), KeyModifiers::NONE), &mut etat, &[]);
+    for _ in 0..3 {
+        journal::on_key(key(KeyCode::Tab, KeyModifiers::NONE), &mut etat, &[]);
+    }
+    assert_eq!(etat.champ_filtre_actif, Some(journal::ChampFiltre::DateMin));
+
+    for c in "2026-0".chars() {
+        journal::on_key(key(KeyCode::Char(c), KeyModifiers::NONE), &mut etat, &[]);
+    }
+    assert_eq!(etat.filtre.date_min, "2026-0", "la frappe reste affichée");
+    assert!(etat.filtre.date_min_option().is_none(), "borne inactive");
+    assert!(
+        !etat.filtre.actif(),
+        "une borne incomplète n'est pas présentée comme active"
+    );
+
+    for c in "3-15".chars() {
+        journal::on_key(key(KeyCode::Char(c), KeyModifiers::NONE), &mut etat, &[]);
+    }
+    assert_eq!(etat.filtre.date_min, "2026-03-15");
+    assert_eq!(
+        etat.filtre.date_min_option(),
+        Some("2026-03-15".parse().unwrap())
+    );
+
+    // Backspace édite le texte de la borne, pas une valeur reparsée.
+    journal::on_key(key(KeyCode::Backspace, KeyModifiers::NONE), &mut etat, &[]);
+    assert_eq!(etat.filtre.date_min, "2026-03-1");
+    assert!(etat.filtre.date_min_option().is_none());
+}
+
+#[test]
+fn journal_page_down_et_up_selectionnent_la_tete() {
+    // spec: parcourir-journal/Pagination du journal/Page suivante
+    let journal = journal_data(250);
+    let lignes: Vec<&LigneJournal> = journal.lignes.iter().collect();
+    let mut etat = journal::UiState::new();
+    etat.set_selection(42);
+
+    journal::on_key(
+        key(KeyCode::PageDown, KeyModifiers::NONE),
+        &mut etat,
+        &lignes,
+    );
+    assert_eq!(etat.pagination.page, 1);
+    assert_eq!(etat.selection, Some(0), "première ligne de la page");
+
+    // spec: parcourir-journal/Pagination du journal/Page précédente
+    journal::on_key(
+        key(KeyCode::PageDown, KeyModifiers::NONE),
+        &mut etat,
+        &lignes,
+    );
+    assert_eq!(etat.pagination.page, 2);
+    journal::on_key(key(KeyCode::PageUp, KeyModifiers::NONE), &mut etat, &lignes);
+    assert_eq!(etat.pagination.page, 1);
+    assert_eq!(etat.selection, Some(0), "première ligne de la page");
+}
+
+#[test]
+fn journal_zones_cliquables_suivent_le_defilement() {
+    // spec: parcourir-journal/Navigation clavier et molette/Clic après défilement
+    let journal = journal_data(60);
+    let mut etat = journal::UiState::new();
+    etat.set_selection(50);
+
+    let area = Rect::new(0, 0, 120, 20);
+    let mut zones = Vec::new();
+    render_safe(area, |frame| {
+        journal::afficher(frame, area, &journal, &mut etat, &mut zones);
+    });
+
+    let indices: Vec<usize> = zones
+        .iter()
+        .skip(7)
+        .map(|(_, action)| match action {
+            ActionClique::JournalLigne(index) => *index,
+            autre => panic!("ligne attendue, obtenu {autre:?}"),
+        })
+        .collect();
+    assert!(indices[0] > 0, "le tableau a défilé : {indices:?}");
+    assert!(
+        indices.contains(&50),
+        "la ligne sélectionnée reste cliquable : {indices:?}"
+    );
+    assert_eq!(zones[7].0.y, area.y + 11, "première ligne affichée");
+}
+
 // ----------------------------------------------------------------- Saisie ---
+
+// spec: saisir-transaction/Saisie au clavier dans les champs texte/Plus dans le libellé
+#[test]
+fn saisie_plus_est_du_texte_dans_le_libelle() {
+    let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
+    etat.champ_actif = saisie::Champ::Libelle;
+    let avant = etat.nb_postings();
+
+    let action = etat.on_key(key(KeyCode::Char('+'), KeyModifiers::NONE), &[], &[]);
+    assert!(action.is_none());
+    assert_eq!(etat.brouillon.libelle, "+", "« + » inséré dans le libellé");
+    assert_eq!(etat.nb_postings(), avant, "aucun posting ajouté");
+
+    // Hors champ texte, « + » reste le raccourci d'ajout de posting.
+    etat.champ_actif = saisie::Champ::Postings;
+    etat.on_key(key(KeyCode::Char('+'), KeyModifiers::NONE), &[], &[]);
+    assert_eq!(etat.nb_postings(), avant + 1);
+}
+
+// spec: saisir-transaction/Validation de forme/Aucun montant saisi
+#[test]
+fn saisie_refuse_un_brouillon_sans_aucun_montant() {
+    let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
+    etat.brouillon.libelle = "Sans montant".to_string();
+    etat.brouillon.lignes = vec![household_gui::saisie::LigneBrouillon {
+        compte: "Expenses:Divers".to_string(),
+        montant: String::new(),
+    }];
+    assert!(
+        etat.brouillon
+            .erreurs()
+            .iter()
+            .any(|e| e.contains("au moins un montant")),
+        "{:?}",
+        etat.brouillon.erreurs()
+    );
+    assert!(etat.brouillon.vers_transaction().is_err());
+}
 
 #[test]
 fn saisie_navigue_champs_avec_tab() {
@@ -568,7 +737,8 @@ fn saisie_fleches_haut_bas_naviguent_postings_dans_champ_postings() {
     // de postings, pas les champs du formulaire.
     let donnees = donnees_test();
     let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
-    // Ajoute 3 lignes de postings via le raccourci '+'.
+    // Ajoute 3 lignes de postings via le raccourci '+' (hors champ texte).
+    etat.champ_actif = saisie::Champ::Postings;
     for _ in 0..3 {
         etat.on_key(
             key(KeyCode::Char('+'), KeyModifiers::NONE),
@@ -643,7 +813,7 @@ fn saisie_edite_champ_libelle() {
 fn saisie_saisit_les_lettres_commandes_dans_un_champ_texte() {
     // Régression : e, x, q, r étaient interceptés comme commandes même
     // dans les champs texte — impossible de taper « Boulangerie ».
-    // ('+' reste un raccourci global d'ajout de posting, testé à part.)
+    // (« + » est du texte dans un champ, testé à part.)
     let donnees = donnees_test();
     let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
     for _ in 0..3 {
@@ -678,7 +848,9 @@ fn saisie_ajoute_et_supprime_posting() {
     let donnees = donnees_test();
     let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
 
-    // '+' ajoute une ligne de posting (le brouillon vierge en a déjà 2).
+    // '+' ajoute une ligne de posting hors champ texte (le brouillon
+    // vierge en a déjà 2).
+    etat.champ_actif = saisie::Champ::Postings;
     let action = etat.on_key(
         key(KeyCode::Char('+'), KeyModifiers::NONE),
         &donnees.comptes,
@@ -744,7 +916,9 @@ fn saisie_edite_posting_compte_puis_montant() {
     let donnees = donnees_test();
     let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
 
-    // Ajoute une ligne, puis 'e' ouvre l'éditeur sur le compte.
+    // Ajoute une ligne (hors champ texte), puis 'e' ouvre l'éditeur sur le
+    // compte.
+    etat.champ_actif = saisie::Champ::Postings;
     etat.on_key(
         key(KeyCode::Char('+'), KeyModifiers::NONE),
         &donnees.comptes,
@@ -809,6 +983,7 @@ fn saisie_edite_posting_compte_puis_montant() {
 fn saisie_edition_posting_esc_annule_sans_ecrire() {
     let donnees = donnees_test();
     let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
+    etat.champ_actif = saisie::Champ::Postings;
 
     etat.on_key(
         key(KeyCode::Char('+'), KeyModifiers::NONE),
@@ -836,6 +1011,7 @@ fn saisie_edition_posting_esc_annule_sans_ecrire() {
 fn saisie_edition_posting_montant_invalide_garde_ouverte() {
     let donnees = donnees_test();
     let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
+    etat.champ_actif = saisie::Champ::Postings;
 
     etat.on_key(
         key(KeyCode::Char('+'), KeyModifiers::NONE),

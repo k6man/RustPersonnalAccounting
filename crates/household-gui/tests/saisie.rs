@@ -119,6 +119,35 @@ fn brouillon_erreurs_forme() {
     );
 }
 
+// spec: saisir-transaction/Validation de forme/Aucun montant saisi
+#[test]
+fn brouillon_refuse_comptes_sans_aucun_montant() {
+    // Tous les comptes renseignés mais aucun montant : aucun posting n'est
+    // produit, le moteur accepterait une transaction vide — on la refuse.
+    let mut brouillon = brouillon_complet();
+    brouillon.lignes = vec![LigneBrouillon {
+        compte: "Expenses:Divers".to_string(),
+        montant: String::new(),
+    }];
+    assert_eq!(brouillon.erreurs(), vec!["au moins un montant".to_string()]);
+    assert!(brouillon.vers_transaction().is_err());
+
+    // Deux lignes d'équilibrage restent aussi refusées (une seule permise).
+    brouillon.lignes.push(LigneBrouillon {
+        compte: "Assets:Banque:CompteCourant".to_string(),
+        montant: String::new(),
+    });
+    let erreurs = brouillon.erreurs();
+    assert!(
+        erreurs.iter().any(|e| e.contains("au moins un montant")),
+        "{erreurs:?}"
+    );
+    assert!(
+        erreurs.iter().any(|e| e.contains("une seule ligne")),
+        "{erreurs:?}"
+    );
+}
+
 #[test]
 fn brouillon_refuse_deux_lignes_elidees_et_desequilibre() {
     let mut brouillon = brouillon_complet();

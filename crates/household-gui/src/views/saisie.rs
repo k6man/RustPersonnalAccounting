@@ -292,16 +292,9 @@ impl UiState {
             return None;
         }
 
-        // '+' ajoute une ligne de posting depuis n'importe quel champ
-        // (raccourci global de l'écran) ; dans un champ texte, les autres
-        // lettres — y compris e, x, q, r — sont du texte.
-        if key.code == KeyCode::Char('+') {
-            self.brouillon.lignes.push(LigneBrouillon::default());
-            self.posting_selectionne = self.brouillon.lignes.len() - 1;
-            self.champ_actif = Champ::Postings;
-            return None;
-        }
-
+        // Dans un champ texte, tous les caractères imprimables — y compris
+        // '+' — vont au champ actif ; les raccourcis de l'écran ne prennent
+        // effet qu'hors champ texte (voir le match ci-dessous).
         let input_consomme = if matches!(
             self.champ_actif,
             Champ::Date | Champ::Tiers | Champ::Libelle | Champ::Tags | Champ::Liens
@@ -368,6 +361,13 @@ impl UiState {
                     return Some(Action::Enregistrer);
                 }
                 self.champ_actif = self.champ_actif.suivant();
+                None
+            }
+            KeyCode::Char('+') => {
+                // Ajoute une ligne de posting (raccourci hors champ texte).
+                self.brouillon.lignes.push(LigneBrouillon::default());
+                self.posting_selectionne = self.brouillon.lignes.len() - 1;
+                self.champ_actif = Champ::Postings;
                 None
             }
             KeyCode::Char('f') => {

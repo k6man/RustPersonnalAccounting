@@ -52,6 +52,20 @@ pub enum ChampFiltre {
     MontantMax,
 }
 
+/// Tampon texte édité pour un champ de filtre (les quatre bornes sont du
+/// texte brut, réanalysé au filtrage).
+fn texte_champ(filtre: &mut JournalFilter, champ: ChampFiltre) -> &mut String {
+    match champ {
+        ChampFiltre::Texte => &mut filtre.texte,
+        ChampFiltre::Compte => &mut filtre.compte,
+        ChampFiltre::Tag => &mut filtre.tag,
+        ChampFiltre::DateMin => &mut filtre.date_min,
+        ChampFiltre::DateMax => &mut filtre.date_max,
+        ChampFiltre::MontantMin => &mut filtre.montant_min,
+        ChampFiltre::MontantMax => &mut filtre.montant_max,
+    }
+}
+
 impl UiState {
     pub fn new() -> Self {
         Self {
@@ -137,44 +151,22 @@ pub fn afficher(
         ])
         .split(chunks[0]);
 
+    // Les bornes affichent le texte saisi tel quel (une date en cours de frappe
+    // reste visible, le filtre restant inactif tant qu'elle est incomplète).
     let filtres = [
         ("Texte", &etat.filtre.texte, ChampFiltre::Texte),
         ("Compte", &etat.filtre.compte, ChampFiltre::Compte),
         ("Tag", &etat.filtre.tag, ChampFiltre::Tag),
-        (
-            "Date min",
-            &etat
-                .filtre
-                .date_min
-                .map(|d| d.to_string())
-                .unwrap_or_default(),
-            ChampFiltre::DateMin,
-        ),
-        (
-            "Date max",
-            &etat
-                .filtre
-                .date_max
-                .map(|d| d.to_string())
-                .unwrap_or_default(),
-            ChampFiltre::DateMax,
-        ),
+        ("Date min", &etat.filtre.date_min, ChampFiltre::DateMin),
+        ("Date max", &etat.filtre.date_max, ChampFiltre::DateMax),
         (
             "Montant min",
-            &etat
-                .filtre
-                .montant_min
-                .map(|m| m.to_string())
-                .unwrap_or_default(),
+            &etat.filtre.montant_min,
             ChampFiltre::MontantMin,
         ),
         (
             "Montant max",
-            &etat
-                .filtre
-                .montant_max
-                .map(|m| m.to_string())
-                .unwrap_or_default(),
+            &etat.filtre.montant_max,
             ChampFiltre::MontantMax,
         ),
     ];
@@ -289,12 +281,19 @@ pub fn afficher(
 
     f.render_stateful_widget(tableau, chunks[2], &mut etat.table_state);
 
-    // Enregistrer les zones cliquables des lignes du tableau.
-    for (i, ligne) in lignes_page.iter().enumerate() {
-        let ligne_y = chunks[2].top() + 3 + i as u16;
-        if ligne_y >= chunks[2].bottom() {
-            break;
-        }
+    // Enregistrer les zones cliquables des lignes du tableau. Le tableau peut
+    // avoir défilé (sélection hors de la zone visible) : la première ligne
+    // affichée est `offset`, et non la première de la page.
+    let offset = etat.table_state.offset();
+    // Hauteur utile : bordures (2) + en-tête (1) + marge sous l'en-tête (1).
+    let hauteur_lignes = usize::from(chunks[2].height.saturating_sub(4));
+    for (i, ligne) in lignes_page
+        .iter()
+        .enumerate()
+        .skip(offset)
+        .take(hauteur_lignes)
+    {
+        let ligne_y = chunks[2].top() + 3 + (i - offset) as u16;
         zones_cliquables.push((
             Rect::new(chunks[2].left(), ligne_y, chunks[2].width, 1),
             ActionClique::JournalLigne(ligne.index),
@@ -366,95 +365,14 @@ pub fn on_key(
                 None
             }
             crossterm::event::KeyCode::Char(c) => {
-                // Ajouter le caractère au champ actif.
-                match champ {
-                    ChampFiltre::Texte => etat.filtre.texte.push(c),
-                    ChampFiltre::Compte => etat.filtre.compte.push(c),
-                    ChampFiltre::Tag => etat.filtre.tag.push(c),
-                    ChampFiltre::DateMin => {
-                        etat.filtre.date_min = crate::filters::date_optionnelle(
-                            &(etat
-                                .filtre
-                                .date_min
-                                .map_or(String::new(), |d| d.to_string())
-                                + &c.to_string()),
-                        )
-                    }
-                    ChampFiltre::DateMax => {
-                        etat.filtre.date_max = crate::filters::date_optionnelle(
-                            &(etat
-                                .filtre
-                                .date_max
-                                .map_or(String::new(), |d| d.to_string())
-                                + &c.to_string()),
-                        )
-                    }
-                    ChampFiltre::MontantMin => {
-                        etat.filtre.montant_min = crate::filters::montant_optionnel(
-                            &(etat
-                                .filtre
-                                .montant_min
-                                .map_or(String::new(), |m| m.to_string())
-                                + &c.to_string()),
-                        )
-                    }
-                    ChampFiltre::MontantMax => {
-                        etat.filtre.montant_max = crate::filters::montant_optionnel(
-                            &(etat
-                                .filtre
-                                .montant_max
-                                .map_or(String::new(), |m| m.to_string())
-                                + &c.to_string()),
-                        )
-                    }
-                }
+                // Le champ conserve le texte saisi ; les bornes ne sont
+                // réanalysées qu'au filtrage, donc une valeur incomplète
+                // n'efface plus la frappe.
+                texte_champ(&mut etat.filtre, champ).push(c);
                 None
             }
             crossterm::event::KeyCode::Backspace => {
-                // Supprimer le dernier caractère du champ actif.
-                match champ {
-                    ChampFiltre::Texte => {
-                        etat.filtre.texte.pop();
-                    }
-                    ChampFiltre::Compte => {
-                        etat.filtre.compte.pop();
-                    }
-                    ChampFiltre::Tag => {
-                        etat.filtre.tag.pop();
-                    }
-                    ChampFiltre::DateMin => {
-                        let mut s = etat
-                            .filtre
-                            .date_min
-                            .map_or(String::new(), |d| d.to_string());
-                        s.pop();
-                        etat.filtre.date_min = crate::filters::date_optionnelle(&s);
-                    }
-                    ChampFiltre::DateMax => {
-                        let mut s = etat
-                            .filtre
-                            .date_max
-                            .map_or(String::new(), |d| d.to_string());
-                        s.pop();
-                        etat.filtre.date_max = crate::filters::date_optionnelle(&s);
-                    }
-                    ChampFiltre::MontantMin => {
-                        let mut s = etat
-                            .filtre
-                            .montant_min
-                            .map_or(String::new(), |m| m.to_string());
-                        s.pop();
-                        etat.filtre.montant_min = crate::filters::montant_optionnel(&s);
-                    }
-                    ChampFiltre::MontantMax => {
-                        let mut s = etat
-                            .filtre
-                            .montant_max
-                            .map_or(String::new(), |m| m.to_string());
-                        s.pop();
-                        etat.filtre.montant_max = crate::filters::montant_optionnel(&s);
-                    }
-                }
+                texte_champ(&mut etat.filtre, champ).pop();
                 None
             }
             _ => None,
@@ -490,7 +408,9 @@ pub fn on_key(
         crossterm::event::KeyCode::PageUp => {
             if etat.pagination.page > 0 {
                 etat.pagination.page -= 1;
-                etat.selection = Some(debut.saturating_sub(1).min(nb_lignes.saturating_sub(1)));
+                // Sélection locale à la page : la première ligne de la
+                // nouvelle page, et non un index global d'avant déplacement.
+                etat.set_selection(0);
             }
             None
         }
@@ -498,8 +418,7 @@ pub fn on_key(
             let total_pages = etat.pagination.pages(nb_lignes);
             if etat.pagination.page + 1 < total_pages {
                 etat.pagination.page += 1;
-                let (new_debut, _) = etat.pagination.tranche(nb_lignes);
-                etat.selection = Some(new_debut.min(nb_lignes.saturating_sub(1)));
+                etat.set_selection(0);
             }
             None
         }

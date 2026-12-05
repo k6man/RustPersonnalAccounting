@@ -29,6 +29,9 @@ toml.workspace = true
 ratatui-explorer = "=0.1.1"
 rfd = "0.17.2"
 tokio.workspace = true
+# Largeur d'affichage des champs texte (troncature en colonnes, pas en octets) —
+# déjà tiré par ratatui, épinglé sur la même version majeure.
+unicode-width = "0.1"
 
 [dev-dependencies]
 rust_decimal_macros.workspace = true
