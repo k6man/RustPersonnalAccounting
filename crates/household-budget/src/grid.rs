@@ -95,6 +95,16 @@ pub struct BudgetGrid {
     /// Diagnostics du modèle (directives illisibles, comptes non ouverts…),
     /// dédupliqués sur l'année et triés.
     pub warnings: Vec<String>,
+    /// Montant **brut** (non proratisé) de la directive de budget propre à la
+    /// ligne, en vigueur au 1er de chaque mois. Pour un parent, c'est sa
+    /// **part propre** — l'agrégat affiché (`GridCell::budgeted`) inclut ses
+    /// sous-postes. Sert au préremplissage de l'éditeur, jamais à l'affichage
+    /// des cellules.
+    propres: Propres,
+    /// Mois où une directive du compte prend effet **après** le 1er : la
+    /// valeur affichée est proratisée et l'édition au 1er ne couvre qu'une
+    /// partie du mois (« mois mixte »).
+    mixtes: Mixtes,
 }
 
 impl BudgetGrid {
@@ -144,6 +154,8 @@ impl BudgetGrid {
             }
         }
 
+        let (propres, mixtes) = montants_propres(&budgets, year);
+
         Self {
             year,
             rows: cells
@@ -156,6 +168,8 @@ impl BudgetGrid {
                 .collect(),
             totals,
             warnings: warnings.into_iter().collect(),
+            propres,
+            mixtes,
         }
     }
 
@@ -164,6 +178,90 @@ impl BudgetGrid {
     pub fn row(&self, account: &str) -> Option<&GridRow> {
         self.rows.iter().find(|r| r.account == account)
     }
+
+    /// Grille construite à partir de lignes déjà calculées (aucune directive
+    /// sous la main) : totaux et avertissements vides, part propre = cellule
+    /// affichée. Sert aux aperçus et aux tests, jamais au ledger réel.
+    #[must_use]
+    pub fn avec_lignes(year: i16, rows: Vec<GridRow>) -> Self {
+        let mut propres = BTreeMap::new();
+        for row in &rows {
+            propres.insert(
+                (row.account.clone(), row.currency.clone()),
+                row.cells.map(|cellule| cellule.budgeted),
+            );
+        }
+        Self {
+            year,
+            rows,
+            totals: Vec::new(),
+            warnings: Vec::new(),
+            propres,
+            mixtes: BTreeSet::new(),
+        }
+    }
+
+    /// Part **propre** d'un poste au mois `mois_zero` : montant brut de sa
+    /// directive en vigueur au 1er, hors agrégation des sous-postes et hors
+    /// proratisation (`0` s'il n'a aucune directive propre). C'est la valeur
+    /// que l'éditeur doit préremplir pour un parent, jamais l'agrégat.
+    #[must_use]
+    pub fn montant_propre(&self, account: &str, currency: &str, mois_zero: usize) -> Decimal {
+        self.propres
+            .get(&(account.to_string(), currency.to_string()))
+            .and_then(|mois| mois.get(mois_zero.min(11)).copied())
+            .unwrap_or_default()
+    }
+
+    /// Le mois (`mois_zero`) voit-il une directive du compte prendre effet
+    /// **après** le 1er ? La cellule affichée est alors proratisée et une
+    /// édition au 1er ne couvre que le début du mois.
+    #[must_use]
+    pub fn mois_mixte(&self, account: &str, currency: &str, mois_zero: usize) -> bool {
+        self.mixtes
+            .contains(&(account.to_string(), currency.to_string(), mois_zero.min(11)))
+    }
+}
+
+/// Montants bruts par (compte, devise) × 12.
+type Propres = BTreeMap<(String, String), [Decimal; 12]>;
+/// Mois mixtes : (compte, devise, index de mois 0-based).
+type Mixtes = BTreeSet<(String, String, usize)>;
+
+/// Montants bruts par (compte, devise) × 12 et mois mixtes, d'après les
+/// directives de budget (une directive `monthly` reste en vigueur jusqu'à la
+/// suivante).
+fn montants_propres(budgets: &Budgets, year: i16) -> (Propres, Mixtes) {
+    let mut par_cle: BTreeMap<(String, String), Vec<(NaiveDate, Decimal)>> = BTreeMap::new();
+    for entry in budgets.entries() {
+        par_cle
+            .entry((
+                entry.account.as_str().to_string(),
+                entry.currency.as_str().to_string(),
+            ))
+            .or_default()
+            .push((entry.from, entry.amount));
+    }
+
+    let mut propres: Propres = BTreeMap::new();
+    let mut mixtes: Mixtes = BTreeSet::new();
+    for (cle, mut entrees) in par_cle {
+        entrees.sort_by_key(|(date, _)| *date);
+        let mut mois_valeurs = [Decimal::ZERO; 12];
+        for month in 1..=12u8 {
+            let debut = month_start(year, month).expect("mois valide");
+            let fin = month_start_exclusive(year, month).expect("mois suivant valide");
+            let index = usize::from(month) - 1;
+            if let Some((_, montant)) = entrees.iter().rev().find(|(date, _)| *date <= debut) {
+                mois_valeurs[index] = *montant;
+            }
+            if entrees.iter().any(|(date, _)| *date > debut && *date < fin) {
+                mixtes.insert((cle.0.clone(), cle.1.clone(), index));
+            }
+        }
+        propres.insert(cle, mois_valeurs);
+    }
+    (propres, mixtes)
 }
 
 /// Nom canonique de la catégorie (vocabulaire filaire de rustledger :

@@ -38,12 +38,7 @@ fn buffer_rect() -> Rect {
 /// Construit un `UiData` minimal pour les tests.
 fn donnees_test() -> Arc<UiData> {
     let mut grilles = BTreeMap::new();
-    let grille = BudgetGrid {
-        year: 2026,
-        rows: vec![],
-        totals: vec![],
-        warnings: vec![],
-    };
+    let grille = BudgetGrid::avec_lignes(2026, Vec::new());
     grilles.insert(2026, grille);
 
     let rapport = RapportsData {
@@ -1565,9 +1560,9 @@ fn commentaires_vide() -> BTreeMap<String, String> {
 
 /// Grille d'essai avec une seule ligne budgétaire, tous les mois à 900,00.
 fn grille_essai() -> BudgetGrid {
-    BudgetGrid {
-        year: 2026,
-        rows: vec![GridRow {
+    BudgetGrid::avec_lignes(
+        2026,
+        vec![GridRow {
             account: "Expenses:Alimentation:Courses".to_string(),
             currency: "EUR".to_string(),
             cells: std::array::from_fn(|_| GridCell {
@@ -1575,9 +1570,7 @@ fn grille_essai() -> BudgetGrid {
                 actual: Decimal::ZERO,
             }),
         }],
-        totals: vec![],
-        warnings: vec![],
-    }
+    )
 }
 
 #[test]
@@ -1629,6 +1622,7 @@ fn budget_edition_entree_valide_avec_montant_saisi() {
         annee,
         date,
         compte,
+        devise,
         montant,
     }) = action
     else {
@@ -1637,6 +1631,7 @@ fn budget_edition_entree_valide_avec_montant_saisi() {
     assert_eq!(annee, 2026);
     assert_eq!(date.to_string(), "2026-01-01", "mois 0 → 1ᵉʳ janvier");
     assert_eq!(compte, "Expenses:Alimentation:Courses");
+    assert_eq!(devise, "EUR", "la devise de la ligne est transmise");
     assert_eq!(montant, Decimal::new(125, 1), "12,5 → 12.5");
     assert!(etat.edition.is_none(), "l'édition est fermée");
 }

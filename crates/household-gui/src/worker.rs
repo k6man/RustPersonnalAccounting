@@ -126,6 +126,9 @@ pub enum Command {
         annee: i16,
         date: NaiveDate,
         compte: String,
+        /// Devise de la ligne éditée (deux lignes de même compte en devises
+        /// différentes restent distinctes).
+        devise: String,
         montant: rust_decimal::Decimal,
     },
     /// Éditeur de budget : écrire le commentaire d'une ligne (compte) dans
@@ -329,11 +332,12 @@ pub fn demarrer(main: PathBuf) -> (Sender<Command>, Receiver<LoadOutcome>) {
                     annee,
                     date,
                     compte,
+                    devise,
                     montant,
                 } => {
                     send_sans_panique(
                         &out_tx,
-                        cellule_budget(&main, annee, date, &compte, montant),
+                        cellule_budget(&main, annee, date, &compte, &devise, montant),
                         "cellule budget",
                     );
                 }
@@ -568,17 +572,18 @@ fn cellule_budget(
     annee: i16,
     date: NaiveDate,
     compte: &str,
+    devise: &str,
     montant: rust_decimal::Decimal,
 ) -> LoadOutcome {
     let snapshot = match household_core::Snapshot::load(main) {
         Ok(snapshot) => snapshot,
         Err(e) => return LoadOutcome::Echec(e.to_string()),
     };
-    match household_budget::writer::set_cell(&snapshot, annee, date, compte, montant) {
+    match household_budget::writer::set_cell(&snapshot, annee, date, compte, devise, montant) {
         Ok(nouveau) => match donnees_fraiches(&nouveau) {
             Ok(donnees) => LoadOutcome::EcritBudget {
                 donnees,
-                message: format!("budget {compte} — {date} : {}", montant),
+                message: format!("budget {compte} ({devise}) — {date} : {montant}"),
             },
             Err(e) => LoadOutcome::Echec(e),
         },

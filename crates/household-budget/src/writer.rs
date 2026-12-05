@@ -37,19 +37,24 @@ pub fn budget_file(main: &Path, year: i16) -> std::path::PathBuf {
         .join(format!("{year}.beancount"))
 }
 
-/// Met à jour la cellule (date, compte) d'une année : la directive
-/// `custom "budget"` existante est réécrite sur place (même intervalle,
-/// nouveau montant) ; si elle n'existe pas, elle est insérée (`monthly`).
+/// Met à jour la cellule (date, compte, **devise**) d'une année : la directive
+/// `custom "budget"` du 1er est réécrite sur place (même intervalle, nouveau
+/// montant) ; si elle n'existe pas, une directive `monthly` est insérée au 1er,
+/// dans la devise de la ligne. Une directive datée **après** le 1er (supersession
+/// en cours de mois) n'est jamais réécrite : l'édition ne couvre que le début du
+/// mois. Quand aucune directive ne porte le 1er et que le montant vaut déjà
+/// celui de la directive en vigueur, le fichier reste identique à l'octet.
 pub fn set_cell(
     snapshot: &Snapshot,
     year: i16,
     date: NaiveDate,
     account: &str,
+    currency: &str,
     amount: Decimal,
 ) -> Result<Snapshot, CoreError> {
     let main = snapshot.main.clone();
 
-    // Localise la directive existante (date + compte).
+    // Localise la directive existante (date + compte + devise).
     let found: Option<usize> = snapshot
         .entries()
         .iter()
@@ -57,7 +62,8 @@ pub fn set_cell(
             matches!(&entry.value, Directive::Custom(custom)
                 if custom.custom_type == "budget"
                     && custom.date == date
-                    && matches!(custom.values.first(), Some(MetaValue::Account(name)) if name.as_str() == account))
+                    && matches!(custom.values.first(), Some(MetaValue::Account(name)) if name.as_str() == account)
+                    && devise(custom) == Some(currency))
         });
 
     if let Some(index) = found {
@@ -76,10 +82,51 @@ pub fn set_cell(
             Ok(Some(format!("{}{new_line}{after}", &old[..start])))
         })
     } else {
+        // Aucune directive au 1er : la valeur vient d'une directive antérieure
+        // (héritage). L'éditeur préremplit le montant brut de cette directive,
+        // donc valider sans changement ne doit rien écrire — un test de non-
+        // régression vérifie l'identité à l'octet.
+        let heritage = snapshot
+            .entries()
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| {
+                matches!(&entry.value, Directive::Custom(custom)
+                    if custom.custom_type == "budget"
+                        && custom.date < date
+                        && matches!(custom.values.first(), Some(MetaValue::Account(name)) if name.as_str() == account)
+                        && devise(custom) == Some(currency))
+            })
+            .max_by_key(|(_, entry)| match &entry.value {
+                Directive::Custom(custom) => custom.date,
+                _ => date,
+            });
+        if let Some((index, entry)) = heritage {
+            let identique = match &entry.value {
+                Directive::Custom(custom) => custom
+                    .values
+                    .iter()
+                    .any(|value| matches!(value, MetaValue::Amount(a) if a.number == amount)),
+                _ => false,
+            };
+            if identique {
+                let source = snapshot.source_of(index)?;
+                return edit_ledger_file(&main, source.file, |old| Ok(Some(old.to_string())));
+            }
+        }
+
         // Insertion (nouvelle directive `monthly`) dans le fichier de l'année.
-        let custom = budget_directive(date, account, "monthly", amount);
+        let custom = budget_directive(date, account, "monthly", amount, currency);
         insert_budget_directive(&main, year, custom)
     }
+}
+
+/// Devise du montant d'une directive budget.
+fn devise(custom: &rustledger_core::Custom) -> Option<&str> {
+    custom.values.iter().find_map(|value| match value {
+        MetaValue::Amount(amount) => Some(amount.currency.as_str()),
+        _ => None,
+    })
 }
 
 /// Remplace le montant (avant-dernier token, validé numérique) d'une ligne
@@ -123,7 +170,13 @@ fn replace_amount_in_line(line: &str, new_amount: Decimal) -> Option<String> {
 
     let mut out = String::with_capacity(trimmed.len() + 8);
     out.push_str(&trimmed[..number_token.0]);
-    out.push_str(&new_amount.to_string());
+    // Échelle monétaire canonique : `0` s'écrit `0.00`, comme le formateur.
+    let rendu = if new_amount.scale() <= 2 {
+        format!("{new_amount:.2}")
+    } else {
+        new_amount.to_string()
+    };
+    out.push_str(&rendu);
     out.push_str(&trimmed[number_token.1..]);
     out.push('\n');
     Some(out)
@@ -282,6 +335,7 @@ pub fn budget_directive(
     account: &str,
     interval: &str,
     amount: Decimal,
+    currency: &str,
 ) -> Directive {
     Directive::Custom(
         rustledger_core::Custom::new(date, "budget")
@@ -289,7 +343,7 @@ pub fn budget_directive(
             .with_value(MetaValue::String(interval.to_string()))
             .with_value(MetaValue::Amount(Amount::new(
                 amount,
-                rustledger_core::Currency::from("EUR"),
+                rustledger_core::Currency::from(currency),
             ))),
     )
 }
@@ -344,25 +398,19 @@ fn directive_date_iso(directive: &Directive) -> Option<String> {
 /// d'année inférieure, avant le premier d'année supérieure), sinon après
 /// `include "accounts.beancount"`, sinon après le dernier include.
 fn ensure_include(old: &str, year: i16, include_line: &str) -> String {
-    let needle = format!("include \"budgets/{year}.beancount\"");
-    if old.lines().any(|line| line.trim() == needle) {
+    // Reconnu à l'identique, avec un commentaire de fin de ligne, ou couvert
+    // par le glob `budgets/*.beancount` : un include en double ferait échouer
+    // le chargement (`Duplicate filename parsed`).
+    if old.lines().any(|line| couvre_annee(line, year)) {
         return old.to_string();
     }
 
     let lines: Vec<&str> = old.lines().collect();
 
-    /// Extrait l'année d'une ligne `include "budgets/YYYY.beancount"`.
-    fn budget_year(line: &str) -> Option<i16> {
-        let trimmed = line.trim_start();
-        trimmed
-            .strip_prefix("include \"budgets/")
-            .and_then(|s| s.strip_suffix(".beancount\""))
-            .and_then(|s| s.trim_end_matches('"').parse().ok())
-    }
-
-    let is_budget_include = |line: &str| line.trim_start().starts_with("include \"budgets/");
-    let is_accounts = |line: &str| line.trim() == "include \"accounts.beancount\"";
-    let is_include = |line: &str| line.trim_start().starts_with("include ");
+    let is_budget_include =
+        |line: &str| include_path(line).is_some_and(|path| path.starts_with("budgets/"));
+    let is_accounts = |line: &str| include_path(line) == Some("accounts.beancount");
+    let is_include = |line: &str| include_path(line).is_some();
 
     // Position d'insertion pour maintenir les includes de budget triés
     // par année croissante.
@@ -410,6 +458,36 @@ fn ensure_include(old: &str, year: i16, include_line: &str) -> String {
         out.push('\n');
     }
     out
+}
+
+/// Chemin cité d'une ligne `include "…"` : espaces multiples et commentaire
+/// de fin de ligne (`; …`, `# …`) tolérés.
+fn include_path(line: &str) -> Option<&str> {
+    let rest = line.trim_start().strip_prefix("include")?;
+    if !rest.starts_with([' ', '\t']) {
+        return None;
+    }
+    let rest = rest.trim_start().strip_prefix('"')?;
+    let fin = rest.find('"')?;
+    Some(&rest[..fin])
+}
+
+/// Cette ligne d'include couvre-t-elle l'année : fichier de l'année ou glob
+/// `budgets/*.beancount` ?
+fn couvre_annee(line: &str, year: i16) -> bool {
+    let Some(path) = include_path(line) else {
+        return false;
+    };
+    path == format!("budgets/{year}.beancount") || path == "budgets/*.beancount"
+}
+
+/// Année d'une ligne `include "budgets/YYYY.beancount"`.
+fn budget_year(line: &str) -> Option<i16> {
+    include_path(line)?
+        .strip_prefix("budgets/")?
+        .strip_suffix(".beancount")?
+        .parse()
+        .ok()
 }
 
 /// Mot-clé d'intervalle (ré-export pratique depuis [`crate::duplicate`]).

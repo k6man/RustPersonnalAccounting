@@ -134,6 +134,7 @@ fn reel_mensuel_et_fraction_consommee() {
 }
 
 #[test]
+// spec: piloter-budget/Agrégation hiérarchique/Parent avec sous-postes
 fn groupement_parent_enfants_addition_pas_absorption() {
     let mut directives = base();
     // Budget sur le parent ET sur l'enfant.
@@ -243,6 +244,7 @@ fn rollover_cumule_avec_report_negatif() {
 // ------------------------------------------------------------ duplication ----
 
 #[test]
+// spec: piloter-budget/Duplication d'année/Copie exacte
 fn duplication_0_pour_cent_idempotente() {
     let directives = vec![
         open("2026-01-01", "Expenses:Test"),
@@ -330,6 +332,7 @@ fn duplication_plus_pour_cent_arrondi_multiple_superieur() {
 }
 
 #[test]
+// spec: piloter-budget/Duplication d'année/Année cible déjà budgétée
 fn duplication_refusee_si_annee_cible_deja_budgatee() {
     let directives = vec![
         open("2026-01-01", "Expenses:Test"),
@@ -345,12 +348,255 @@ fn duplication_refusee_si_annee_cible_deja_budgatee() {
 }
 
 #[test]
+// spec: piloter-budget/Duplication d'année/Pas invalide
 fn duplication_refuse_pas_darrondi_nul() {
     let directives = vec![budget("2026-01-01", "Expenses:Test", "monthly", dec!(1.00))];
     assert!(duplicate_year(&directives, 2026, 2027, dec!(0), dec!(0)).is_err());
 }
 
 // ------------------------------------------------------------------ divers ---
+
+#[test]
+// spec: piloter-budget/Agrégation hiérarchique/Édition de la part propre d'un parent
+fn part_propre_d_un_parent_exclut_ses_enfants() {
+    let mut directives = base();
+    directives.push(budget(
+        "2026-01-01",
+        "Expenses:Loisirs",
+        "monthly",
+        dec!(30.00),
+    ));
+    directives.push(budget(
+        "2026-01-01",
+        "Expenses:Loisirs:Sport",
+        "monthly",
+        dec!(20.00),
+    ));
+    let types = AccountTypes::default();
+    let grid = BudgetGrid::build(&directives, &types, 2026);
+
+    let parent = grid.row("Expenses:Loisirs").expect("ligne parent");
+    assert_eq!(parent.cells[0].budgeted, dec!(50.00), "agrégat 30 + 20");
+    assert_eq!(
+        grid.montant_propre("Expenses:Loisirs", "EUR", 0),
+        dec!(30.00),
+        "part propre = 30, pas l'agrégat"
+    );
+    assert_eq!(
+        grid.montant_propre("Expenses:Loisirs:Sport", "EUR", 0),
+        dec!(20.00)
+    );
+}
+
+#[test]
+// spec: piloter-budget/Agrégation hiérarchique/Préremplissage de la part propre
+fn preremplissage_d_un_parent_porte_sur_sa_part_propre() {
+    let mut directives = base();
+    directives.push(budget(
+        "2026-01-01",
+        "Expenses:Loisirs",
+        "monthly",
+        dec!(30.00),
+    ));
+    directives.push(budget(
+        "2026-01-01",
+        "Expenses:Loisirs:Sport",
+        "monthly",
+        dec!(20.00),
+    ));
+    let types = AccountTypes::default();
+    let grid = BudgetGrid::build(&directives, &types, 2026);
+
+    let affiche = grid.row("Expenses:Loisirs").expect("ligne parent").cells[0].budgeted;
+    let prerempli = grid.montant_propre("Expenses:Loisirs", "EUR", 0);
+    assert_ne!(prerempli, affiche, "jamais la valeur agrégée affichée");
+    assert_eq!(prerempli, dec!(30.00));
+}
+
+#[test]
+// spec: piloter-budget/Modification d'une cellule/Supersession en cours de mois
+fn mois_mixte_signale_et_montant_brut_conserve() {
+    let mut directives = base();
+    directives.push(budget(
+        "2026-04-01",
+        "Expenses:Test",
+        "monthly",
+        dec!(90.00),
+    ));
+    directives.push(budget(
+        "2026-04-11",
+        "Expenses:Test",
+        "monthly",
+        dec!(300.00),
+    ));
+    let types = AccountTypes::default();
+    let grid = BudgetGrid::build(&directives, &types, 2026);
+
+    let row = grid.row("Expenses:Test").expect("ligne budget");
+    assert_eq!(row.cells[3].budgeted, dec!(230.00), "avril proratisé");
+    assert!(
+        grid.mois_mixte("Expenses:Test", "EUR", 3),
+        "une directive prend effet le 11 : mois mixte"
+    );
+    assert_eq!(
+        grid.montant_propre("Expenses:Test", "EUR", 0),
+        Decimal::ZERO,
+        "aucune directive avant avril : part propre nulle"
+    );
+    assert_eq!(
+        grid.row("Expenses:Test").expect("ligne").cells[0].budgeted,
+        Decimal::ZERO,
+        "janvier non budgété"
+    );
+    // Rien n'est dupliqué après une écriture de part propre : agrégat 60 =
+    // 40 propres (directive du parent) + 20 d'un enfant.
+    let mut apres = directives.clone();
+    apres.push(budget(
+        "2026-01-01",
+        "Expenses:Test",
+        "monthly",
+        dec!(40.00),
+    ));
+    apres.push(budget(
+        "2026-01-01",
+        "Expenses:Test:Enfant",
+        "monthly",
+        dec!(20.00),
+    ));
+    let grille = BudgetGrid::build(&apres, &types, 2026);
+    assert_eq!(
+        grille.row("Expenses:Test").expect("ligne").cells[0].budgeted,
+        dec!(60.00),
+        "40 propres + 20 enfant, comptés une fois"
+    );
+    assert_eq!(
+        grille.montant_propre("Expenses:Test", "EUR", 0),
+        dec!(40.00)
+    );
+    assert_eq!(
+        grid.montant_propre("Expenses:Test", "EUR", 3),
+        dec!(90.00),
+        "préremplissage = montant brut de la directive en vigueur au 1er"
+    );
+    assert!(
+        !grid.mois_mixte("Expenses:Test", "EUR", 4),
+        "mai n'est pas mixte"
+    );
+    assert_eq!(grid.montant_propre("Expenses:Test", "EUR", 4), dec!(300.00));
+}
+
+#[test]
+// spec: piloter-budget/Modification d'une cellule/Directive héritée d'un mois antérieur
+fn montant_brut_d_une_directive_heritee() {
+    let mut directives = base();
+    directives.push(budget(
+        "2025-09-15",
+        "Expenses:Test",
+        "monthly",
+        dec!(230.00),
+    ));
+    let types = AccountTypes::default();
+    let grid = BudgetGrid::build(&directives, &types, 2026);
+
+    let row = grid.row("Expenses:Test").expect("ligne budget");
+    assert_eq!(
+        row.cells[2].budgeted,
+        dec!(230.00),
+        "mars couvert par la directive de septembre 2025"
+    );
+    assert_eq!(
+        grid.montant_propre("Expenses:Test", "EUR", 2),
+        dec!(230.00),
+        "préremplissage brut, pas la valeur proratisée"
+    );
+    assert!(!grid.mois_mixte("Expenses:Test", "EUR", 2));
+}
+
+// ---------------------------------------------------------- duplication ------
+
+/// (date ISO, montant) des directives budgétaires, dans l'ordre de la liste.
+fn dates_et_montants(directives: &[Directive]) -> Vec<(String, Decimal)> {
+    directives
+        .iter()
+        .filter_map(|d| match d {
+            Directive::Custom(c) => {
+                let montant = c.values.iter().find_map(|v| match v {
+                    rustledger_core::MetaValue::Amount(a) => Some(a.number),
+                    _ => None,
+                })?;
+                Some((c.date.to_string(), montant))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+// spec: piloter-budget/Duplication d'année/Budget hérité de l'année précédente
+fn duplication_materialise_le_budget_herite_en_janvier() {
+    let directives = vec![
+        open("2025-01-01", "Expenses:Test"),
+        budget("2025-09-15", "Expenses:Test", "monthly", dec!(230.00)),
+        budget("2026-07-01", "Expenses:Test", "monthly", dec!(300.00)),
+    ];
+    let duplicated =
+        duplicate_year(&directives, 2026, 2027, dec!(0), dec!(0.01)).expect("duplication 2026");
+    assert_eq!(
+        dates_et_montants(&duplicated),
+        vec![
+            ("2027-01-01".to_string(), dec!(230.00)),
+            ("2027-07-01".to_string(), dec!(300.00)),
+        ],
+        "janvier–juin 2027 budgétés par la directive héritée"
+    );
+}
+
+#[test]
+// spec: piloter-budget/Duplication d'année/Directives datées de l'année source
+fn duplication_recopie_les_directives_datees_de_l_annee_source() {
+    let directives = vec![
+        open("2026-01-01", "Expenses:Test"),
+        budget("2026-03-15", "Expenses:Test", "monthly", dec!(120.00)),
+    ];
+    let duplicated =
+        duplicate_year(&directives, 2026, 2027, dec!(0), dec!(0.01)).expect("duplication");
+    assert_eq!(
+        dates_et_montants(&duplicated),
+        vec![("2027-03-15".to_string(), dec!(120.00))]
+    );
+}
+
+#[test]
+fn duplication_refusee_si_annee_cible_budgetee_ailleurs() {
+    // La garde porte sur **toute** directive datée de l'année cible, pas
+    // seulement sur le compte dupliqué.
+    let directives = vec![
+        open("2026-01-01", "Expenses:Test"),
+        budget("2026-01-01", "Expenses:Test", "monthly", dec!(100.00)),
+        budget("2027-05-05", "Expenses:Autre", "monthly", dec!(40.00)),
+    ];
+    let error = duplicate_year(&directives, 2026, 2027, dec!(0), dec!(0.01))
+        .expect_err("année cible déjà budgétée");
+    assert!(
+        error.to_string().contains("déjà présent"),
+        "message clair : {error}"
+    );
+}
+
+#[test]
+// spec: piloter-budget/Duplication d'année/Année source vide
+fn duplication_refusee_si_aucun_budget_en_vigueur() {
+    let directives = vec![open("2026-01-01", "Expenses:Test")];
+    let error = duplicate_year(&directives, 2026, 2027, dec!(0), dec!(0.01))
+        .expect_err("année source vide");
+    assert!(
+        matches!(
+            error,
+            household_budget::DuplicationError::EmptySourceYear(2026)
+        ),
+        "EmptySourceYear attendu : {error}"
+    );
+}
 
 #[test]
 fn bornes_de_fenetres_mensuelles_sont_exactes() {

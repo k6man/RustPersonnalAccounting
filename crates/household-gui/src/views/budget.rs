@@ -11,7 +11,7 @@ use ratatui::{
     style::{Color, Modifier, Style},
     widgets::{Block, Borders, Cell, Paragraph, Row, Table},
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::app::ActionClique;
 use crate::fmt::{eur, nombre};
@@ -30,6 +30,9 @@ pub enum ActionBudget {
         annee: i16,
         date: NaiveDate,
         compte: String,
+        /// Devise de la ligne éditée (deux lignes de même compte en devises
+        /// différentes restent distinctes).
+        devise: String,
         montant: Decimal,
     },
     /// Commentaire d'une ligne (compte) : texte vide = suppression.
@@ -81,8 +84,12 @@ pub struct EditionCellule {
     pub ligne: usize,
     /// Mois (0..=11) de la cellule en cours d'édition.
     pub mois: usize,
-    /// Champ de saisie du montant, pré-rempli avec la valeur courante.
+    /// Champ de saisie du montant, pré-rempli avec la **part propre** brute
+    /// de la ligne (jamais l'agrégat affiché ni une valeur proratisée).
     pub input: TextInput,
+    /// Une directive prend effet après le 1er du mois : la saisie ne couvre
+    /// que le début du mois, un second Entrée confirme.
+    pub avertissement_mixte: bool,
 }
 
 /// Édition du commentaire d'une ligne budgétaire.
@@ -241,13 +248,29 @@ pub fn afficher(
         .defilement
         .min(nb_total.saturating_sub(visibles.max(1)));
 
-    // Ajuste la sélection si elle sort de la fenêtre visible.
+    // Ajuste la sélection si elle sort de la fenêtre visible. Fenêtre plus
+    // courte que les en-têtes (`visibles == 0`) : aucune soustraction non
+    // bornée, la sélection reste simplement bornée aux lignes existantes.
     let ligne_idx = etat.ligne_index(Some(grille));
-    if ligne_idx < etat.defilement {
-        etat.ligne_selectionne = etat.defilement;
-    } else if ligne_idx >= etat.defilement + visibles {
-        etat.ligne_selectionne = etat.defilement + visibles - 1;
+    if visibles > 0 {
+        if ligne_idx < etat.defilement {
+            etat.ligne_selectionne = etat.defilement;
+        } else if ligne_idx >= etat.defilement + visibles {
+            etat.ligne_selectionne = etat.defilement + visibles - 1;
+        }
     }
+
+    // Deux lignes de même compte mais de devises différentes : la devise est
+    // affichée pour les distinguer.
+    let mut occurrences: BTreeMap<&str, usize> = BTreeMap::new();
+    for ligne in lignes {
+        *occurrences.entry(ligne.account.as_str()).or_default() += 1;
+    }
+    let comptes_multiples: BTreeSet<&str> = occurrences
+        .iter()
+        .filter(|(_, nombre)| **nombre > 1)
+        .map(|(compte, _)| *compte)
+        .collect();
     let ligne_idx = etat.ligne_index(Some(grille));
     let mois_idx = etat.mois_selectionne;
     let edition = etat.edition.as_ref();
@@ -288,7 +311,12 @@ pub fn afficher(
             } else {
                 Style::default()
             };
-            let mut cells: Vec<Cell> = vec![Cell::from(ligne.account.clone())];
+            let libelle = if comptes_multiples.contains(ligne.account.as_str()) {
+                format!("{} ({})", ligne.account, ligne.currency)
+            } else {
+                ligne.account.clone()
+            };
+            let mut cells: Vec<Cell> = vec![Cell::from(libelle)];
             let mut total_budget = Decimal::ZERO;
             let mut total_reel = Decimal::ZERO;
             for m in 0..12 {
@@ -350,10 +378,17 @@ pub fn afficher(
             .rows
             .get(e.ligne)
             .map_or_else(|| "?".to_string(), |l| l.account.clone());
-        format!(
-            " Édition — {} {} (Entrée : valider, Esc : annuler) ",
-            mois_noms[e.mois], compte
-        )
+        if e.avertissement_mixte {
+            format!(
+                " Édition — {} {} · ⚠ une directive prend effet en cours de mois : la saisie ne couvre que le début du mois — Entrée à nouveau pour confirmer, Esc pour annuler ",
+                mois_noms[e.mois], compte
+            )
+        } else {
+            format!(
+                " Édition — {} {} (Entrée : valider, Esc : annuler) ",
+                mois_noms[e.mois], compte
+            )
+        }
     } else {
         // Position complète dans le titre : lisible même si les couleurs
         // passent mal sur le terminal de l'utilisateur.
@@ -527,10 +562,20 @@ pub fn on_key(
                     etat.edition = None;
                     return None;
                 };
+                // Mois mixte : une directive prend effet après le 1er. La
+                // saisie ne couvre que le début du mois — avertir et
+                // demander une confirmation explicite avant d'écrire.
+                if grille.mois_mixte(&ligne.account, &ligne.currency, edition.mois)
+                    && !edition.avertissement_mixte
+                {
+                    edition.avertissement_mixte = true;
+                    return None;
+                }
                 let action = ActionBudget::Cellule {
                     annee: etat.annee,
                     date,
                     compte: ligne.account.clone(),
+                    devise: ligne.currency.clone(),
                     montant,
                 };
                 etat.edition = None;
@@ -612,13 +657,17 @@ pub fn on_key(
             }
             let ligne_idx = etat.ligne_index(Some(grille));
             let mois = etat.mois_selectionne;
-            let valeur = grille.rows[ligne_idx].cells[mois].budgeted;
+            let ligne = &grille.rows[ligne_idx];
+            // Part propre brute : pour un parent, l'agrégat affiché inclut ses
+            // sous-postes et ne doit jamais être réécrit sur sa directive.
+            let valeur = grille.montant_propre(&ligne.account, &ligne.currency, mois);
             let mut input = TextInput::with_value(valeur.to_string());
             input.set_focused(true);
             etat.edition = Some(EditionCellule {
                 ligne: ligne_idx,
                 mois,
                 input,
+                avertissement_mixte: false,
             });
             None
         }

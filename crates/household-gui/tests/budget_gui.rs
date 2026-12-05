@@ -4,12 +4,21 @@
 
 mod common;
 
-use household_core::Snapshot;
-use rust_decimal_macros::dec;
-use rustledger_core::NaiveDate;
+use std::collections::BTreeMap;
 
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use household_core::Snapshot;
+use ratatui::Terminal;
+use ratatui::backend::TestBackend;
+use rust_decimal::Decimal;
+use rust_decimal_macros::dec;
+use rustledger_core::{AccountTypes, Amount, Custom, Directive, MetaValue, NaiveDate};
+
+use household_budget::BudgetGrid;
+use household_gui::app::ActionClique;
 use household_gui::budget as logique;
 use household_gui::viewmodel;
+use household_gui::views::budget;
 
 use common::ledger_copy;
 
@@ -107,6 +116,7 @@ fn edition_cellule_supersession_refletee_dans_la_grille() {
         2026,
         "2026-06-01".parse().unwrap(),
         "Expenses:Alimentation:Courses",
+        "EUR",
         dec!(100.00),
     )
     .expect("écriture acceptée");
@@ -186,4 +196,176 @@ fn rollover_et_totaux_purs() {
     // (les parents doublent les enfants) — il ne peut pas la dépasser.
     let somme_lignes: rust_decimal::Decimal = grille.rows.iter().map(|l| l.cells[2].budgeted).sum();
     assert!(mars <= somme_lignes);
+}
+
+// ----------------------------------------- éditeur : part propre et mixte ---
+
+fn touche(code: KeyCode) -> KeyEvent {
+    KeyEvent::new(code, KeyModifiers::NONE)
+}
+
+/// Directive `custom "budget"` EUR, pour les grilles miniatures.
+fn directive_budget(date: &str, compte: &str, montant: Decimal) -> Directive {
+    Directive::Custom(
+        Custom::new(date.parse().expect("date ISO"), "budget")
+            .with_value(MetaValue::Account(compte.into()))
+            .with_value(MetaValue::String("monthly".to_string()))
+            .with_value(MetaValue::Amount(Amount::new(montant, "EUR"))),
+    )
+}
+
+fn commentaires_vide() -> BTreeMap<String, String> {
+    BTreeMap::new()
+}
+
+#[test]
+// spec: piloter-budget/Agrégation hiérarchique/Édition de la part propre d'un parent
+fn edition_d_un_parent_pre_remplit_et_ecrit_sa_part_propre() {
+    let directives = vec![
+        directive_budget("2026-01-01", "Expenses:Loisirs", dec!(30.00)),
+        directive_budget("2026-01-01", "Expenses:Loisirs:Sport", dec!(20.00)),
+    ];
+    let grille = BudgetGrid::build(&directives, &AccountTypes::default(), 2026);
+    let index = grille
+        .rows
+        .iter()
+        .position(|l| l.account == "Expenses:Loisirs")
+        .expect("ligne parent");
+    assert_eq!(
+        grille.rows[index].cells[0].budgeted,
+        dec!(50.00),
+        "la grille affiche l'agrégat"
+    );
+
+    let mut etat = budget::UiState::nouveau(2026);
+    etat.ligne_selectionne = index;
+    let action = budget::on_key(
+        touche(KeyCode::Char('e')),
+        &mut etat,
+        Some(&grille),
+        &commentaires_vide(),
+        &|_| false,
+    );
+    assert!(action.is_none(), "'e' ouvre seulement l'éditeur");
+    let edition = etat.edition.as_ref().expect("édition ouverte");
+    assert_eq!(
+        edition.input.value, "30.00",
+        "préremplissage = part propre, jamais l'agrégat 50"
+    );
+
+    etat.edition.as_mut().unwrap().input.value = "40".to_string();
+    let action = budget::on_key(
+        touche(KeyCode::Enter),
+        &mut etat,
+        Some(&grille),
+        &commentaires_vide(),
+        &|_| false,
+    );
+    let Some(budget::ActionBudget::Cellule {
+        compte,
+        devise,
+        montant,
+        ..
+    }) = action
+    else {
+        panic!("Entrée envoie l'édition : {action:?}");
+    };
+    assert_eq!(
+        compte, "Expenses:Loisirs",
+        "la directive du parent est visée"
+    );
+    assert_eq!(devise, "EUR");
+    assert_eq!(montant, dec!(40.00), "seule la part propre change");
+}
+
+#[test]
+// spec: piloter-budget/Modification d'une cellule/Supersession en cours de mois
+fn mois_mixte_demande_une_confirmation_avant_ecriture() {
+    let directives = vec![
+        directive_budget("2026-04-01", "Expenses:Loisirs", dec!(90.00)),
+        directive_budget("2026-04-11", "Expenses:Loisirs", dec!(300.00)),
+    ];
+    let grille = BudgetGrid::build(&directives, &AccountTypes::default(), 2026);
+    let mut etat = budget::UiState::nouveau(2026);
+    etat.mois_selectionne = 3; // avril
+
+    let action = budget::on_key(
+        touche(KeyCode::Char('e')),
+        &mut etat,
+        Some(&grille),
+        &commentaires_vide(),
+        &|_| false,
+    );
+    assert!(action.is_none());
+    assert_eq!(
+        etat.edition.as_ref().expect("édition").input.value,
+        "90.00",
+        "montant brut de la directive en vigueur au 1er, pas les 230 affichés"
+    );
+    etat.edition.as_mut().unwrap().input.value = "100".to_string();
+
+    // Premier Entrée : avertissement « mois mixte », aucune commande.
+    let action = budget::on_key(
+        touche(KeyCode::Enter),
+        &mut etat,
+        Some(&grille),
+        &commentaires_vide(),
+        &|_| false,
+    );
+    assert!(action.is_none(), "rien n'est envoyé avant confirmation");
+    let edition = etat.edition.as_ref().expect("édition toujours ouverte");
+    assert!(edition.avertissement_mixte, "l'avertissement est visible");
+    assert_eq!(edition.input.value, "100", "la saisie est conservée");
+
+    // Second Entrée : confirmation, la commande part.
+    let action = budget::on_key(
+        touche(KeyCode::Enter),
+        &mut etat,
+        Some(&grille),
+        &commentaires_vide(),
+        &|_| false,
+    );
+    let Some(budget::ActionBudget::Cellule { montant, date, .. }) = action else {
+        panic!("la confirmation envoie l'écriture : {action:?}");
+    };
+    assert_eq!(montant, dec!(100.00));
+    assert_eq!(date.to_string(), "2026-04-01", "édition au 1er du mois");
+}
+
+#[test]
+// spec: piloter-budget/Affichage à fenêtre réduite/Fenêtre trop courte
+fn rendu_sur_une_fenetre_trop_courte_ne_panique_pas() {
+    let grille = BudgetGrid::avec_lignes(
+        2026,
+        vec![household_budget::GridRow {
+            account: "Expenses:Test".to_string(),
+            currency: "EUR".to_string(),
+            cells: [household_budget::GridCell {
+                budgeted: dec!(10.00),
+                actual: Decimal::ZERO,
+            }; 12],
+        }],
+    );
+    let mut etat = budget::UiState::nouveau(2026);
+    let backend = TestBackend::new(80, 6);
+    let mut terminal = Terminal::new(backend).expect("terminal de test");
+    let mut zones: Vec<(ratatui::layout::Rect, ActionClique)> = Vec::new();
+    terminal
+        .draw(|f| {
+            budget::afficher(
+                f,
+                f.size(),
+                Some(&grille),
+                &mut etat,
+                &commentaires_vide(),
+                &|_| false,
+                &mut zones,
+            );
+        })
+        .expect("rendu sans panic");
+    assert_eq!(etat.visibles, 0, "aucune ligne visible dans 6 lignes");
+    assert!(
+        etat.ligne_selectionne < grille.rows.len(),
+        "la sélection reste bornée"
+    );
 }

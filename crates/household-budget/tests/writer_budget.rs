@@ -35,6 +35,7 @@ fn set_cell_meme_valeur_fichier_octet_par_octet_identique() {
         2026,
         "2026-01-01".parse().unwrap(),
         "Expenses:Alimentation:Courses",
+        "EUR",
         dec!(850.00),
     )
     .expect("set_cell no-op");
@@ -45,6 +46,265 @@ fn set_cell_meme_valeur_fichier_octet_par_octet_identique() {
 }
 
 #[test]
+// spec: piloter-budget/Modification d'une cellule/Remise à zéro
+fn set_cell_remise_a_zero_porte_la_devise_de_la_ligne() {
+    let main = ledger_copy();
+    let scratch = main.parent().unwrap().parent().unwrap().to_path_buf();
+    let snapshot = Snapshot::load(&main).expect("copie valide");
+
+    let after = set_cell(
+        &snapshot,
+        2026,
+        "2026-01-01".parse().unwrap(),
+        "Expenses:Alimentation:Courses",
+        "EUR",
+        dec!(0),
+    )
+    .expect("remise à zéro");
+    assert!(after.is_valid(), "{:?}", after.errors());
+    assert!(
+        budget_text(&main, 2026)
+            .lines()
+            .any(|l| l.contains("2026-01-01") && l.contains("Courses") && l.contains("0.00 EUR")),
+        "directive à zéro avec la devise de la ligne"
+    );
+
+    cleanup(&scratch);
+}
+
+#[test]
+// spec: piloter-budget/Écriture d'une nouvelle année/Fichier cible existant
+fn write_year_refuse_un_fichier_existant() {
+    let main = ledger_copy();
+    let scratch = main.parent().unwrap().parent().unwrap().to_path_buf();
+    let snapshot = Snapshot::load(&main).expect("copie valide");
+    let avant = budget_text(&main, 2026);
+
+    let error = write_year(
+        &snapshot,
+        2026,
+        &[household_budget::budget_directive(
+            "2026-01-01".parse().unwrap(),
+            "Expenses:Test",
+            "monthly",
+            dec!(1.00),
+            "EUR",
+        )],
+    )
+    .expect_err("fichier 2026 déjà présent");
+    assert!(
+        error.to_string().contains("supprimez-le"),
+        "message invitant à supprimer ou éditer : {error}"
+    );
+    assert_eq!(budget_text(&main, 2026), avant, "fichier intact");
+
+    cleanup(&scratch);
+}
+
+// ------------------------------------------------- éditions par devise ---
+
+/// Ajoute une directive brute au fichier budgétaire de la copie (cas que le
+/// ledger d'exemple ne contient pas : autre devise, include commenté, glob).
+fn ajouter_directive(main: &std::path::Path, annee: i16, ligne: &str) {
+    let path = budget_file_of(main, annee);
+    let mut texte = std::fs::read_to_string(&path).expect("budget");
+    if !texte.ends_with('\n') {
+        texte.push('\n');
+    }
+    texte.push_str(ligne);
+    texte.push('\n');
+    std::fs::write(&path, texte).expect("écriture directive");
+}
+
+#[test]
+// spec: piloter-budget/Modification d'une cellule/Deux devises, même date et même compte
+fn set_cell_deux_devises_meme_date_edite_la_bonne_ligne() {
+    let main = ledger_copy();
+    let scratch = main.parent().unwrap().parent().unwrap().to_path_buf();
+    ajouter_directive(
+        &main,
+        2026,
+        "2026-01-01 custom \"budget\" Expenses:Alimentation:Courses 100.00 USD",
+    );
+    let snapshot = Snapshot::load(&main).expect("copie valide");
+    let avant = budget_text(&main, 2026);
+
+    let after = set_cell(
+        &snapshot,
+        2026,
+        "2026-01-01".parse().unwrap(),
+        "Expenses:Alimentation:Courses",
+        "USD",
+        dec!(120.00),
+    )
+    .expect("édition de la ligne USD");
+    assert!(after.is_valid(), "{:?}", after.errors());
+
+    let apres = budget_text(&main, 2026);
+    let avant_lignes: Vec<&str> = avant.lines().collect();
+    let apres_lignes: Vec<&str> = apres.lines().collect();
+    assert_eq!(
+        avant_lignes.len(),
+        apres_lignes.len(),
+        "aucune ligne ajoutée"
+    );
+    let changees: Vec<usize> = avant_lignes
+        .iter()
+        .zip(apres_lignes.iter())
+        .enumerate()
+        .filter_map(|(i, (a, b))| (a != b).then_some(i))
+        .collect();
+    assert_eq!(changees.len(), 1, "une seule ligne change");
+    assert!(
+        apres_lignes[changees[0]].contains("120.00") && apres_lignes[changees[0]].contains("USD"),
+        "ligne USD réécrite : {:?}",
+        apres_lignes[changees[0]]
+    );
+    let eur = avant_lignes
+        .iter()
+        .zip(apres_lignes.iter())
+        .find(|(a, _)| a.contains("2026-01-01") && a.contains("Courses") && a.contains("EUR"))
+        .expect("ligne EUR du même jour et compte");
+    assert_eq!(eur.0, eur.1, "la ligne EUR reste identique");
+
+    cleanup(&scratch);
+}
+
+#[test]
+// spec: piloter-budget/Modification d'une cellule/Insertion dans la devise de la ligne
+fn set_cell_insertion_reprend_la_devise_de_la_ligne() {
+    let main = ledger_copy();
+    let scratch = main.parent().unwrap().parent().unwrap().to_path_buf();
+    let snapshot = Snapshot::load(&main).expect("copie valide");
+
+    let after = set_cell(
+        &snapshot,
+        2026,
+        "2026-06-01".parse().unwrap(),
+        "Expenses:Alimentation:Courses",
+        "USD",
+        dec!(100.00),
+    )
+    .expect("insertion USD");
+    assert!(after.is_valid(), "{:?}", after.errors());
+
+    let text = budget_text(&main, 2026);
+    assert!(
+        text.lines().any(|l| l.starts_with("2026-06-01")
+            && l.contains("Courses")
+            && l.contains("100.00 USD")),
+        "directive insérée en USD : {text}"
+    );
+    assert!(
+        !text
+            .lines()
+            .any(|l| l.starts_with("2026-06-01") && l.contains("Courses") && l.contains("EUR")),
+        "aucune directive EUR parasite"
+    );
+
+    cleanup(&scratch);
+}
+
+// ------------------------------------------------------------- includes ---
+
+#[test]
+// spec: piloter-budget/Écriture d'une nouvelle année/Include déjà couvert par un glob
+fn include_glob_couvre_annee_sans_doublon() {
+    let main = ledger_copy();
+    let scratch = main.parent().unwrap().parent().unwrap().to_path_buf();
+    let main_text = std::fs::read_to_string(&main).expect("main");
+    let remplace = main_text.replace(
+        "include \"budgets/2026.beancount\"",
+        "include \"budgets/*.beancount\"",
+    );
+    assert_ne!(main_text, remplace, "l'include 2026 existe dans l'exemple");
+    std::fs::write(&main, &remplace).expect("main avec glob");
+    let snapshot = Snapshot::load(&main).expect("ledger avec glob valide");
+
+    let after = set_cell(
+        &snapshot,
+        2027,
+        "2027-03-01".parse().unwrap(),
+        "Expenses:Vacances",
+        "EUR",
+        dec!(640.00),
+    )
+    .expect("création 2027 avec glob");
+    assert!(after.is_valid(), "{:?}", after.errors());
+    assert_eq!(
+        std::fs::read_to_string(&main).expect("main"),
+        remplace,
+        "main.beancount reste inchangé (glob déjà présent)"
+    );
+    assert!(budget_text(&main, 2027).contains("Expenses:Vacances"));
+
+    cleanup(&scratch);
+}
+
+#[test]
+// spec: piloter-budget/Écriture d'une nouvelle année/Include avec commentaire de fin de ligne
+fn include_avec_commentaire_reconnu_sans_doublon() {
+    let main = ledger_copy();
+    let scratch = main.parent().unwrap().parent().unwrap().to_path_buf();
+    let main_text = std::fs::read_to_string(&main).expect("main");
+    let remplace = main_text.replace(
+        "include \"budgets/2026.beancount\"",
+        "include \"budgets/2026.beancount\"  ; budgets",
+    );
+    assert_ne!(main_text, remplace, "l'include 2026 existe dans l'exemple");
+    std::fs::write(&main, &remplace).expect("main avec commentaire");
+    let snapshot = Snapshot::load(&main).expect("ledger valide");
+
+    let after = set_cell(
+        &snapshot,
+        2026,
+        "2026-06-01".parse().unwrap(),
+        "Expenses:Alimentation:Courses",
+        "EUR",
+        dec!(100.00),
+    )
+    .expect("édition dans un fichier déjà inclus");
+    assert!(after.is_valid(), "{:?}", after.errors());
+    assert_eq!(
+        std::fs::read_to_string(&main).expect("main"),
+        remplace,
+        "l'include commenté est reconnu, aucun doublon"
+    );
+
+    cleanup(&scratch);
+}
+
+#[test]
+// spec: piloter-budget/Modification d'une cellule/Préremplissage sans changement
+fn set_cell_montant_herite_identique_laisse_le_fichier_intact() {
+    let main = ledger_copy();
+    let scratch = main.parent().unwrap().parent().unwrap().to_path_buf();
+    let snapshot = Snapshot::load(&main).expect("copie valide");
+    let avant = budget_text(&main, 2026);
+
+    // Octobre : aucune directive au 1er, celle de juillet (900.00) est en
+    // vigueur. L'éditeur préremplit 900.00 : valider sans changer n'écrit rien.
+    let after = set_cell(
+        &snapshot,
+        2026,
+        "2026-10-01".parse().unwrap(),
+        "Expenses:Alimentation:Courses",
+        "EUR",
+        dec!(900.00),
+    )
+    .expect("validation sans changement");
+    assert!(after.is_valid(), "{:?}", after.errors());
+    assert_eq!(
+        budget_text(&main, 2026),
+        avant,
+        "fichier identique octet pour octet"
+    );
+
+    cleanup(&scratch);
+}
+
+#[test]
+// spec: piloter-budget/Modification d'une cellule/Directive existante le même mois
 fn set_cell_change_une_seule_ligne_et_la_grille_suit() {
     let main = ledger_copy();
     let scratch = main.parent().unwrap().parent().unwrap().to_path_buf();
@@ -58,6 +318,7 @@ fn set_cell_change_une_seule_ligne_et_la_grille_suit() {
         2026,
         "2026-07-01".parse().unwrap(),
         "Expenses:Alimentation:Courses",
+        "EUR",
         dec!(950.00),
     )
     .expect("set_cell");
@@ -104,6 +365,7 @@ fn set_cell_change_une_seule_ligne_et_la_grille_suit() {
 }
 
 #[test]
+// spec: piloter-budget/Modification d'une cellule/Pas de directive ce mois
 fn set_cell_nouvelle_directive_inseree_triee_avec_supersession() {
     let main = ledger_copy();
     let scratch = main.parent().unwrap().parent().unwrap().to_path_buf();
@@ -116,6 +378,7 @@ fn set_cell_nouvelle_directive_inseree_triee_avec_supersession() {
         2026,
         "2026-06-01".parse().unwrap(),
         "Expenses:Alimentation:Courses",
+        "EUR",
         dec!(100.00),
     )
     .expect("insertion");
@@ -230,6 +493,7 @@ fn set_cell_annee_inexistante_cree_fichier_et_include_valide() {
         2027,
         "2027-03-01".parse().unwrap(),
         "Expenses:Vacances",
+        "EUR",
         dec!(640.00),
     )
     .expect("création 2027 via set_cell");
@@ -271,6 +535,7 @@ fn set_cell_deséquilibre_impossible_ici_mais_ligne_inconnue_refusee() {
         2026,
         "2026-01-01".parse().unwrap(),
         "Expenses:Frais-Bancaires",
+        "EUR",
         dec!(4.90),
     );
     // La directive altérée n'est plus trouvée comme directive (elle est un

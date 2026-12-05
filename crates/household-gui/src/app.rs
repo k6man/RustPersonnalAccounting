@@ -531,6 +531,7 @@ impl App {
                     annee,
                     date,
                     compte,
+                    devise,
                     montant,
                 }) = action
                 {
@@ -544,6 +545,7 @@ impl App {
                             annee,
                             date,
                             compte,
+                            devise,
                             montant,
                         })
                         .ok();
@@ -932,6 +934,7 @@ impl App {
                 annee,
                 date,
                 compte,
+                devise,
                 montant,
             } => {
                 self.en_chargement = true;
@@ -941,6 +944,7 @@ impl App {
                         annee,
                         date,
                         compte,
+                        devise,
                         montant,
                     })
                     .ok();
