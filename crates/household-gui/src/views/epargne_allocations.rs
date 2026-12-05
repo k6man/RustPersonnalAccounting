@@ -48,6 +48,8 @@ pub struct UiState {
     pub remplacer_au_premier_char: bool,
     /// Zone de saisie texte pour l'édition.
     pub edition_input: TextInput,
+    /// Motif affiché quand le montant saisi est refusé.
+    pub edition_erreur: Option<String>,
 }
 
 impl UiState {
@@ -62,8 +64,35 @@ impl UiState {
             edition_buffer: String::new(),
             remplacer_au_premier_char: false,
             edition_input: TextInput::new(),
+            edition_erreur: None,
         }
     }
+}
+
+/// Suffixe affiché après le champ édité quand un motif est présent.
+fn motif_suffixe(motif: &Option<String>) -> String {
+    motif
+        .as_ref()
+        .map_or_else(String::new, |m| format!(" — {m}"))
+}
+
+/// Parse un montant saisi à la française : virgule décimale et espaces
+/// (dont les espaces fines insécables de l'affichage) comme séparateurs de
+/// milliers. Un montant négatif est refusé : une allocation négative n'a pas
+/// de sens dans le modèle (non alloué = disponible − alloué).
+fn parse_montant_saisi(texte: &str) -> Result<Decimal, &'static str> {
+    let nettoye: String = texte.chars().filter(|c| !c.is_whitespace()).collect();
+    if nettoye.is_empty() {
+        return Err("montant vide");
+    }
+    let montant: Decimal = nettoye
+        .replace(',', ".")
+        .parse()
+        .map_err(|_| "montant illisible")?;
+    if montant.is_sign_negative() {
+        return Err("montant négatif refusé");
+    }
+    Ok(montant)
 }
 
 /// Démarre la création d'une nouvelle enveloppe (touche N ou clic sur la ligne).
@@ -71,6 +100,7 @@ pub fn demarrer_nouvelle_enveloppe(state: &mut UiState) {
     state.edition = Some((String::new(), usize::MAX)); // index MAX = nouvelle
     state.edition_nom_phase = true;
     state.remplacer_au_premier_char = false;
+    state.edition_erreur = None;
     state.edition_input = TextInput::new().placeholder("Nom de l'enveloppe");
     state.edition_input.set_focused(true);
 }
@@ -155,8 +185,20 @@ pub fn render(
             // En mode édition sur cette ligne
             if let Some((_edition_nom, edition_idx)) = &state.edition {
                 if *edition_idx == enveloppes_noms.len() - 1 {
-                    let edit_display =
-                        format!("▸ {} : {} € [édition…]", nom, state.edition_input.value);
+                    let style = if state.edition_erreur.is_some() {
+                        Style::default()
+                            .bg(Color::Red)
+                            .fg(Color::White)
+                            .add_modifier(Modifier::BOLD)
+                    } else {
+                        style
+                    };
+                    let edit_display = format!(
+                        "▸ {} : {} € [édition…]{}",
+                        nom,
+                        state.edition_input.value,
+                        motif_suffixe(&state.edition_erreur)
+                    );
                     items.push(ListItem::new(Line::from(Span::styled(edit_display, style))));
                 } else {
                     items.push(ListItem::new(Line::from(Span::styled(
@@ -193,9 +235,19 @@ pub fn render(
         } else {
             format!("«{edition_nom}»")
         };
+        let style = if state.edition_erreur.is_some() {
+            Style::default()
+                .bg(Color::Red)
+                .fg(Color::White)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            style
+        };
         let edit_display = format!(
-            "▸ {libelle} {} : {} [Entrée pour valider]",
-            prompt, state.edition_input.value
+            "▸ {libelle} {} : {} [Entrée pour valider]{}",
+            prompt,
+            state.edition_input.value,
+            motif_suffixe(&state.edition_erreur)
         );
         items.push(ListItem::new(Line::from(Span::styled(edit_display, style))));
     }
@@ -280,6 +332,7 @@ pub fn on_key(
             state.edition_input = TextInput::new().placeholder("Montant en €");
             state.edition_input.set_focused(true);
             state.edition_input.on_key(key);
+            state.edition_erreur = None;
             return None;
         }
     }
@@ -288,8 +341,9 @@ pub fn on_key(
     if let Some((nom, idx)) = &mut state.edition {
         let is_new = *idx == usize::MAX;
 
-        // Gérer la saisie via TextInput
+        // Gérer la saisie via TextInput (toute frappe efface le motif d'erreur).
         if state.edition_input.on_key(key) {
+            state.edition_erreur = None;
             return None;
         }
         match key.code {
@@ -302,6 +356,7 @@ pub fn on_key(
                     }
                     *nom = nom_saisi.to_string();
                     state.edition_nom_phase = false;
+                    state.edition_erreur = None;
                     state.edition_input = TextInput::new().placeholder("Montant en €");
                     state.edition_input.set_focused(true);
                     return None;
@@ -309,22 +364,29 @@ pub fn on_key(
 
                 // Valider : parser le montant et écrire (phase 2 pour nouveau, ou édition existante)
                 let montant_str = state.edition_input.value.trim();
-                if let Ok(montant) = montant_str.parse::<Decimal>() {
-                    let nom_clone = nom.clone();
-                    state.edition = None;
-                    state.edition_nom_phase = false;
-                    state.remplacer_au_premier_char = false;
-                    state.edition_input = TextInput::new();
-                    return Some(Action::EcrireAllocation(nom_clone, montant));
+                match parse_montant_saisi(montant_str) {
+                    Ok(montant) => {
+                        let nom_clone = nom.clone();
+                        state.edition = None;
+                        state.edition_nom_phase = false;
+                        state.remplacer_au_premier_char = false;
+                        state.edition_erreur = None;
+                        state.edition_input = TextInput::new();
+                        Some(Action::EcrireAllocation(nom_clone, montant))
+                    }
+                    Err(motif) => {
+                        // Montant refusé : rester en édition, texte conservé.
+                        state.edition_erreur = Some(motif.to_string());
+                        None
+                    }
                 }
-                // Montant invalide : rester en édition
-                None
             }
             KeyCode::Esc => {
                 // Annuler l'édition
                 state.edition = None;
                 state.edition_nom_phase = false;
                 state.remplacer_au_premier_char = false;
+                state.edition_erreur = None;
                 state.edition_input = TextInput::new();
                 None
             }
@@ -356,6 +418,7 @@ pub fn on_key(
                         state.edition = Some((nom.clone(), state.selection));
                         state.edition_nom_phase = false; // Directement phase montant pour existantes
                         state.remplacer_au_premier_char = true;
+                        state.edition_erreur = None;
                         state.edition_input = TextInput::with_value(
                             view.enveloppes
                                 .get(nom)

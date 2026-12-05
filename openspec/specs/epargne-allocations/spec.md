@@ -44,7 +44,7 @@ Le système SHALL calculer le total alloué comme la somme des montants de toute
 - **THEN** total alloué = 6 000 € et non alloué = −1 000 € (négatif signalé)
 
 ### Requirement: Écriture d'une allocation (création ou mise à jour)
-Le système SHALL ajouter une ligne `custom "allocation" "Nom" montant devise` datée du jour dans `allocations_epargnes.beancount`, triée par (date, nom), sans modifier les lignes historiques.
+Le système SHALL ajouter une ligne `custom "allocation" "Nom" montant devise` datée du jour dans `allocations_epargnes.beancount`, triée par (date, nom), sans modifier les lignes historiques. Le montant saisi MUST accepter la virgule décimale et les espaces de milliers, et un montant négatif MUST être refusé sans écriture.
 
 #### Scenario: Nouvelle enveloppe
 - **WHEN** l'utilisateur crée l'enveloppe "Voiture" à 15 000 €
@@ -57,6 +57,14 @@ Le système SHALL ajouter une ligne `custom "allocation" "Nom" montant devise` d
 #### Scenario: Montant à zéro (suppression logique)
 - **WHEN** l'utilisateur met "Études" à 0 €
 - **THEN** une ligne `2026-11-22 custom "allocation" "EtudesEnfants" 0.00 EUR` est ajoutée
+
+#### Scenario: Montant saisi avec une virgule
+- **WHEN** l'utilisateur saisit `1 200,50` dans le champ montant d'une enveloppe
+- **THEN** le montant retenu est `1200.50` et l'écriture est demandée avec cette valeur
+
+#### Scenario: Montant négatif refusé
+- **WHEN** l'utilisateur saisit un montant négatif pour une enveloppe
+- **THEN** aucune écriture n'est demandée, le champ reste en édition et un motif est affiché
 
 ### Requirement: Suppression physique d'une enveloppe
 Le système SHALL, sur demande explicite, réécrire `allocations_epargnes.beancount` en ne conservant que la dernière ligne de chaque enveloppe **sauf** celle à supprimer (toutes ses lignes historiques sont retirées).
