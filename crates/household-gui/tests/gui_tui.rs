@@ -324,6 +324,31 @@ fn journal_supprime_selection() {
 }
 
 #[test]
+fn journal_supprime_l_index_du_ledger_sous_filtre() {
+    // Un filtre décale la position d'affichage et l'index du ledger : la
+    // suppression doit viser l'index du ledger, sinon elle supprime une
+    // autre transaction que celle affichée.
+    let donnees = donnees_test();
+    let mut premiere = donnees.journal.lignes[0].clone();
+    premiere.index = 7;
+    let mut seconde = donnees.journal.lignes[1].clone();
+    seconde.index = 42;
+    let lignes_filtrees = vec![&premiere, &seconde];
+    let mut etat = journal::UiState::new();
+    etat.set_selection(1);
+
+    let action = journal::on_key(
+        key(KeyCode::Delete, KeyModifiers::NONE),
+        &mut etat,
+        &lignes_filtrees,
+    );
+    assert!(
+        matches!(action, Some(journal::ActionJournal::Supprimer(42))),
+        "index du ledger attendu, pas la position filtrée : {action:?}"
+    );
+}
+
+#[test]
 fn journal_render_ne_panique_pas() {
     let donnees = donnees_test();
     let mut etat = journal::UiState::new();

@@ -25,6 +25,13 @@ pub fn ledger_copy() -> PathBuf {
     ledger.join("main.beancount")
 }
 
+/// Dossier scratch vide (ledger minimal construit par le test).
+pub fn scratch_vide() -> PathBuf {
+    let root = temp_root();
+    fs::create_dir_all(&root).expect("création du scratch de test");
+    root
+}
+
 /// Nettoyage du scratch de test.
 pub fn cleanup(root: &Path) {
     let _ = fs::remove_dir_all(root);

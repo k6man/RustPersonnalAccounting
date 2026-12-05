@@ -99,7 +99,8 @@ impl Onglet {
 /// Élément dont la suppression attend une confirmation modale.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Suppression {
-    /// Position d'affichage (0-based) dans les lignes affichées du journal.
+    /// Index de la transaction dans le ledger (pas sa position d'affichage :
+    /// un filtre actif décale les deux).
     Transaction(usize),
     /// Nom de l'enveloppe d'allocation à retirer du fichier.
     Allocation(String),
@@ -372,15 +373,8 @@ impl App {
         if let Some(suppression) = self.confirmation_suppression.take() {
             if key.code == KeyCode::Enter {
                 match suppression {
-                    Suppression::Transaction(pos) => {
-                        let index = self
-                            .donnees
-                            .as_ref()
-                            .and_then(|d| d.journal.lignes.get(pos))
-                            .map(|l| l.index);
-                        if let Some(index) = index {
-                            self.demander_suppression(index);
-                        }
+                    Suppression::Transaction(index) => {
+                        self.demander_suppression(index);
                     }
                     Suppression::Allocation(nom) => {
                         self.en_chargement = true;
@@ -1043,15 +1037,15 @@ impl App {
         }
     }
 
-    /// Ouvre la modale de confirmation pour la transaction affichée à la
-    /// position `pos` (index d'affichage dans les lignes affichées du journal).
-    fn confirmer_suppression(&mut self, pos: usize) {
+    /// Ouvre la modale de confirmation pour la transaction d'index `index`
+    /// du ledger (jamais une position d'affichage : un filtre décale les deux).
+    fn confirmer_suppression(&mut self, index: usize) {
         if self
             .donnees
             .as_ref()
-            .is_some_and(|d| pos < d.journal.lignes.len())
+            .is_some_and(|d| d.journal.lignes.iter().any(|l| l.index == index))
         {
-            self.confirmation_suppression = Some(Suppression::Transaction(pos));
+            self.confirmation_suppression = Some(Suppression::Transaction(index));
         }
     }
 
@@ -1104,10 +1098,10 @@ impl App {
             return;
         };
         let resume = match suppression {
-            Suppression::Transaction(pos) => self
+            Suppression::Transaction(index) => self
                 .donnees
                 .as_ref()
-                .and_then(|d| d.journal.lignes.get(*pos))
+                .and_then(|d| d.journal.lignes.iter().find(|l| l.index == *index))
                 .map(|l| format!("{} — {}", l.date, l.libelle))
                 .unwrap_or_default(),
             Suppression::Allocation(nom) => format!("enveloppe «{nom}»"),
@@ -1526,6 +1520,31 @@ mod tests {
             app.ecran_actif,
             Onglet::TableauDeBord.index(),
             "Esc depuis l'onglet Import ramène au tableau de bord"
+        );
+    }
+
+    #[test]
+    fn confirmation_suppression_porte_l_index_du_ledger() {
+        let Some(mut app) = app_test_donnees_exemple() else {
+            return;
+        };
+        let Some((position, index)) = app.donnees.as_ref().and_then(|d| {
+            d.journal
+                .lignes
+                .iter()
+                .enumerate()
+                .find(|(position, ligne)| ligne.index != *position)
+                .map(|(position, ligne)| (position, ligne.index))
+        }) else {
+            return;
+        };
+        assert_ne!(position, index, "ligne où position et index diffèrent");
+
+        app.confirmer_suppression(index);
+        assert_eq!(
+            app.confirmation_suppression,
+            Some(Suppression::Transaction(index)),
+            "l'index du ledger est conservé, pas la position {position}"
         );
     }
 

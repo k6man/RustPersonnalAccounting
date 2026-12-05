@@ -19,7 +19,8 @@ pub enum ActionJournal {
     Aucun,
     /// Modifier la transaction à l'index donné.
     Modifier(usize),
-    /// Supprimer la transaction à l'index donné.
+    /// Supprimer la transaction d'index `index` **du ledger** (pas la
+    /// position dans la liste filtrée : l'application résout par cet index).
     Supprimer(usize),
     /// Retour au tableau de bord (Esc).
     RetourDashboard,
@@ -523,8 +524,12 @@ pub fn on_key(
         crossterm::event::KeyCode::Delete | crossterm::event::KeyCode::Backspace => {
             let actuel = etat.selection_index(nb_lignes_page);
             if actuel < nb_lignes_page {
-                let index_global = debut + actuel;
-                Some(ActionJournal::Supprimer(index_global))
+                // Index du ledger, pas la position dans la liste filtrée :
+                // c'est lui que l'application supprime et affiche dans la
+                // modale (un filtre actif décale les deux).
+                lignes_filtrees
+                    .get(debut + actuel)
+                    .map(|ligne| ActionJournal::Supprimer(ligne.index))
             } else {
                 None
             }

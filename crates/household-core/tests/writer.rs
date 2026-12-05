@@ -460,3 +460,53 @@ fn suppression_preserve_commentaires_et_autres_blocs() {
 
     common::cleanup(&scratch);
 }
+
+#[test]
+fn warning_preexistant_ne_bloque_pas_l_ecriture() {
+    // Un ledger avec un warning (compte fermé non soldé) doit rester
+    // inscriptible : la revalidation post-écriture ne doit pas le compter
+    // comme une erreur fatale (sinon le fichier est écrit puis l'API renvoie
+    // un échec, et un second envoi duplique la transaction).
+    let root = common::scratch_vide();
+    let main = root.join("main.beancount");
+    std::fs::write(
+        &main,
+        concat!(
+            "option \"operating_currency\" \"EUR\"\n\n",
+            "2026-01-01 open Assets:CC\n",
+            "2026-01-01 open Expenses:X\n\n",
+            "2026-01-10 * \"courses\"\n",
+            "  Expenses:X  10.00 EUR\n",
+            "  Assets:CC  -10.00 EUR\n\n",
+            "2026-02-01 close Assets:CC\n",
+        ),
+    )
+    .expect("écriture du ledger de test");
+
+    let base = Snapshot::load(&main).expect("ledger chargé");
+    assert!(
+        !base.errors().is_empty(),
+        "le compte fermé non soldé doit produire un diagnostic"
+    );
+    assert!(
+        base.is_valid(),
+        "un warning ne rend pas le ledger invalide : {:?}",
+        base.errors()
+    );
+
+    let txn = Transaction::new("2026-01-20".parse().expect("date ISO"), "Après warning")
+        .with_flag('*')
+        .with_synthesized_posting(Posting::new("Expenses:X", Amount::new(dec!(12.00), "EUR")))
+        .with_synthesized_posting(Posting::new("Assets:CC", Amount::new(dec!(-12.00), "EUR")));
+    let apres = append_transaction(&base, &txn).expect("écriture acceptée malgré le warning");
+    assert!(apres.is_valid(), "{:?}", apres.errors());
+    assert!(!apres.errors().is_empty(), "le warning est préservé");
+
+    let relu = Snapshot::load(&main).expect("rechargement");
+    assert!(relu.is_valid());
+    assert!(
+        common::monthly(&main, 2026, 1).contains("Après warning"),
+        "la transaction écrite figure dans le fichier mensuel"
+    );
+    common::cleanup(&root);
+}

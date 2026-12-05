@@ -7,7 +7,7 @@ use std::str::FromStr as _;
 use rust_decimal::Decimal;
 use rustledger_booking::BookingEngine;
 use rustledger_core::{Directive, Spanned};
-use rustledger_loader::{Ledger, LedgerError};
+use rustledger_loader::{ErrorSeverity, Ledger, LedgerError};
 use rustledger_parser::Span;
 
 use crate::error::CoreError;
@@ -99,10 +99,17 @@ impl Snapshot {
         &self.ledger.errors
     }
 
-    /// Ledger sans erreur fatale de validation (assertions, comptes fermés…).
+    /// Ledger sans erreur **fatale** (assertions, comptes fermés…).
+    ///
+    /// Les warnings (`E1004` compte fermé non soldé, transaction à un seul
+    /// posting…) figurent aussi dans [`Self::errors`] mais ne rendent pas le
+    /// ledger invalide, exactement comme la pré-vérification du writer.
     #[must_use]
     pub fn is_valid(&self) -> bool {
-        self.ledger.errors.is_empty()
+        self.ledger
+            .errors
+            .iter()
+            .all(|e| e.severity != ErrorSeverity::Error)
     }
 
     /// Toutes les directives, ordre du ledger (triées par date, réservées par
