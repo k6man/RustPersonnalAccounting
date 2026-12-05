@@ -6,10 +6,11 @@ Garantie transversale : aucune action de l'utilisateur ne peut corrompre le ledg
 ## Requirements
 
 ### Requirement: Écriture canonique et chirurgicale
-Le système SHALL produire les blocs via le formateur rustledger et modifier uniquement la span exacte
-concernée, en préservant commentaires et mise en forme du reste du fichier ; si l'année du fichier
-mensuel cible n'est couverte par aucun include de `main.beancount`, l'include de l'année MUST être
-ajouté par la même mutation atomique, pour que l'écriture soit lue et validée au rechargement.
+Le système SHALL produire les blocs via le formateur rustledger et ne modifier que la span concernée,
+en préservant commentaires et mise en forme du reste du fichier. L'espacement produit MUST rester
+canonique : une ligne vide entre deux blocs, un seul saut de ligne final. Si l'année du fichier mensuel
+cible n'est couverte par aucun include de `main.beancount`, l'include MUST être ajouté par la même
+mutation atomique, pour que l'écriture soit lue et validée au rechargement.
 
 #### Scenario: Ajout d'une transaction
 - **WHEN** une transaction datée du 2026-03-26 est ajoutée
@@ -24,9 +25,16 @@ ajouté par la même mutation atomique, pour que l'écriture soit lue et validé
 - **THEN** `include "transactions/AAAA/*.beancount"` est ajouté à `main.beancount`, trié parmi les includes d'années de transactions, une seule fois, dans la même mutation atomique que le fichier mensuel
 - **AND** la transaction écrite figure dans le snapshot rechargé
 
+#### Scenario: Espacement canonique
+- **WHEN** plusieurs transactions sont ajoutées successivement dans un même fichier
+- **THEN** chaque bloc est séparé du suivant par exactement une ligne vide et le fichier se termine par un seul saut de ligne
+
 ### Requirement: Pré-vérification sur copie scratch
 Le système SHALL jouer toute mutation sur une copie temporaire du ledger et refuser l'écriture si elle
-introduit une erreur fatale nouvelle ; un diagnostic préexistant MUST NOT bloquer le ledger.
+introduit une erreur fatale nouvelle ; un diagnostic préexistant MUST NOT bloquer le ledger. Une cible
+MAY être désignée par un chemin relatif au répertoire du ledger. La copie scratch MUST se limiter aux
+fichiers nécessaires au chargement du ledger : elle MUST NOT copier `.git`, les caches internes ni les
+pièces jointes, et MUST NOT suivre les liens symboliques.
 
 #### Scenario: Écriture introduisant une erreur
 - **WHEN** la transaction référence un compte fermé
@@ -36,21 +44,41 @@ introduit une erreur fatale nouvelle ; un diagnostic préexistant MUST NOT bloqu
 - **WHEN** le ledger contient déjà un warning sans rapport
 - **THEN** une écriture valide reste acceptée
 
+#### Scenario: Ledger neuf ouvert par un chemin relatif
+- **WHEN** un ledger sans répertoire `transactions/` est ouvert via un chemin relatif et qu'une transaction y est ajoutée
+- **THEN** `transactions/AAAA/` est créé et la transaction figure dans le snapshot rechargé, sans refus « cible hors ledger »
+
+#### Scenario: Répertoire du ledger volumineux
+- **WHEN** le répertoire du ledger est un dépôt git comportant un historique volumineux et des pièces jointes
+- **THEN** la pré-vérification ne copie ni `.git` ni les pièces jointes et ne suit aucun lien symbolique
+
 ### Requirement: Atomicité et revalidation
 Le système SHALL écrire via fichier temporaire puis rename, revalider le ledger réel, et appliquer les
-mutations multi-fichiers de façon tout-ou-rien.
+mutations multi-fichiers de façon tout-ou-rien. Une même cible MUST recevoir au plus un patch par
+mutation : les patches d'une même cible sont fusionnés avant la pré-vérification, ou la mutation est
+refusée ; aucun patch MUST écraser silencieusement un autre.
 
 #### Scenario: Remplacement avec changement de date
 - **WHEN** une transaction est modifiée vers une autre date
 - **THEN** retrait et réinsertion triée sont appliqués en une seule mutation
 
+#### Scenario: Deux patches sur le même fichier
+- **WHEN** une mutation produit deux patches sur le même fichier (retrait d'une transaction de `main.beancount` et ajout de l'include de sa nouvelle année)
+- **THEN** les deux effets sont réunis dans un seul patch de ce fichier
+- **AND** l'ancienne transaction a disparu et la nouvelle figure une seule fois dans le snapshot rechargé
+
 ### Requirement: Verrou d'écriture
 Le système SHALL prendre un verrou `.write.lock` pendant l'écriture, libéré même en cas de panic, et
-considéré périmé après 120 s.
+considéré périmé après 120 s. La reprise d'un verrou périmé MUST être sûre : un seul processus peut le
+retirer, et le verrou frais d'un autre processus MUST NOT être supprimé.
 
 #### Scenario: Écritures concurrentes
 - **WHEN** deux processus tentent d'écrire simultanément
 - **THEN** le second attend le verrou ou échoue, sans écriture concurrente
+
+#### Scenario: Reprise concurrente d'un verrou périmé
+- **WHEN** deux processus constatent le même verrou périmé et tentent de le reprendre
+- **THEN** un seul obtient la section critique et le verrou frais du premier n'est jamais supprimé par le second
 
 ### Requirement: Suppression par span
 Le système SHALL supprimer une transaction par span exacte et normaliser les lignes vides en excès.
@@ -60,7 +88,11 @@ Le système SHALL supprimer une transaction par span exacte et normaliser les li
 - **THEN** seul son bloc disparaît et les triplets de lignes vides sont réduits à un
 
 ### Requirement: Writer pour allocations_epargnes.beancount
-Le système SHALL fournir des opérations d'écriture atomiques sur `allocations_epargnes.beancount` : ajout/mise à jour d'une ligne `custom "allocation"`, suppression physique d'une enveloppe, réécriture complète triée par (date, nom), suivant le même schéma scratch + pré-validation + rename + verrou que les autres writers ; si `main.beancount` n'inclut pas ce fichier, l'include MUST être ajouté par la même mutation afin que l'écriture soit lisible au rechargement.
+Le système SHALL fournir des écritures atomiques sur `allocations_epargnes.beancount` : ajout ou mise
+à jour d'une ligne `custom "allocation"`, suppression d'une enveloppe, réécriture triée par (date, nom),
+avec le même schéma scratch + pré-validation + rename + verrou que les autres writers. Si
+`main.beancount` n'inclut pas ce fichier, l'include MUST être ajouté par la même mutation ; il MUST
+être reconnu quel que soit son formatage et MUST NOT être dupliqué.
 
 #### Scenario: Ajout ou mise à jour d'une allocation
 - **WHEN** le caller demande `write_allocation(nom, montant)`
@@ -70,6 +102,10 @@ Le système SHALL fournir des opérations d'écriture atomiques sur `allocations
 - **WHEN** `main.beancount` n'inclut pas `allocations_epargnes.beancount` et le caller demande `write_allocation(nom, montant)`
 - **THEN** l'include est ajouté à `main.beancount` dans la même mutation atomique que la ligne, une seule fois (jamais dupliqué)
 - **AND** le snapshot rechargé expose l'enveloppe écrite avec son montant
+
+#### Scenario: Include déjà présent sous un autre formatage
+- **WHEN** `main.beancount` contient `include  "allocations_epargnes.beancount"  ; allocations` et que le caller écrit une allocation
+- **THEN** l'include est reconnu, aucun doublon n'est ajouté et le ledger se recharge sans erreur de fichier dupliqué
 
 #### Scenario: Suppression physique d'une enveloppe
 - **WHEN** le caller demande `remove_allocation(nom)`

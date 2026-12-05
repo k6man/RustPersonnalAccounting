@@ -16,30 +16,12 @@ consulter-tableau-de-bord/Jauges de plafond à trois états/Remplissage borné
 consulter-tableau-de-bord/Jauges de plafond à trois états/Seuil d'alerte
 consulter-tableau-de-bord/Patrimoine net/Equity d'ouverture
 consulter-tableau-de-bord/Soldes des comptes clés/Ledger d'exemple
-epargne-allocations/Écriture d'une allocation (création ou mise à jour)/Montant négatif refusé
-epargne-allocations/Écriture d'une allocation (création ou mise à jour)/Montant saisi avec une virgule
-garantir-integrite-ecritures/Atomicité et revalidation/Deux patches sur le même fichier
-garantir-integrite-ecritures/Pré-vérification sur copie scratch/Ledger neuf ouvert par un chemin relatif
-garantir-integrite-ecritures/Pré-vérification sur copie scratch/Répertoire du ledger volumineux
-garantir-integrite-ecritures/Pré-vérification sur copie scratch/Warning préexistant
 garantir-integrite-ecritures/Pré-vérification sur copie scratch/Écriture introduisant une erreur
-garantir-integrite-ecritures/Verrou d'écriture/Reprise concurrente d'un verrou périmé
 garantir-integrite-ecritures/Verrou d'écriture/Écritures concurrentes
-garantir-integrite-ecritures/Writer pour allocations_epargnes.beancount/Include déjà présent sous un autre formatage
-garantir-integrite-ecritures/Écriture canonique et chirurgicale/Espacement canonique
-importer-releve/Configuration d'import typée/Configuration illisible
-importer-releve/Configuration d'import typée/Fichier d'exemple accepté par le moteur
-importer-releve/Configuration d'import typée/Options booléennes et numériques
 importer-releve/Détection des doublons/Réimport du même relevé
-importer-releve/Import de relevé/Posting élidé de la contrepartie
-importer-releve/Import de relevé/Tiers et libellé séparés
 importer-releve/Profil d'import par défaut configurable/Aucun profil par défaut configuré
 importer-releve/Profil d'import par défaut configurable/Profil par défaut absent de la liste
 importer-releve/Profil d'import par défaut configurable/Profil par défaut présent dans la liste
-importer-releve/État de l'écran Import/Aucun profil disponible
-importer-releve/État de l'écran Import/Refus d'extraction affiché
-importer-releve/État de l'écran Import/Sélection stable après défilement
-importer-releve/État de l'écran Import/Échec d'écriture affiché
 naviguer-application/Affordance de test/Capture d'un écran
 naviguer-application/Esc ne quitte jamais/Esc depuis le Journal
 naviguer-application/Filtrage des événements clavier/Press puis Release
@@ -68,52 +50,24 @@ ouvrir-ledger/Soldes à une échelle de date/Solde en début de journée
 ouvrir-ledger/Surcharge de la configuration/Réglages désactivés
 ouvrir-ledger/Worker unique et rechargement automatique/Modification externe du ledger
 ouvrir-ledger/Worker unique et rechargement automatique/Répertoire du ledger absent
-parcourir-journal/Filtres du journal/Borne invalide
-parcourir-journal/Filtres du journal/Date en cours de frappe
-parcourir-journal/Filtres du journal/Filtre combiné
-parcourir-journal/Filtres du journal/Montant avec virgule et milliers
 parcourir-journal/Liste des transactions/Plus de 100 transactions
 parcourir-journal/Liste des transactions/Plus de 50 transactions
 parcourir-journal/Modification par empreinte/Directives avant les transactions
 parcourir-journal/Modification par empreinte/Empreinte introuvable
-parcourir-journal/Navigation clavier et molette/Clic après défilement
 parcourir-journal/Navigation clavier et molette/Molette
 parcourir-journal/Pagination du journal/Filtre réduisant le total
-parcourir-journal/Pagination du journal/Page précédente
-parcourir-journal/Pagination du journal/Page suivante
 parcourir-journal/Suppression avec confirmation/Annulation
-piloter-budget/Affichage à fenêtre réduite/Fenêtre trop courte
-piloter-budget/Agrégation hiérarchique/Parent avec sous-postes
-piloter-budget/Agrégation hiérarchique/Préremplissage de la part propre
-piloter-budget/Agrégation hiérarchique/Édition de la part propre d'un parent
 piloter-budget/Budget d'épargne/Compte d'épargne budgété
 piloter-budget/Calendrier sûr/Mois invalide
 piloter-budget/Commentaires de lignes budgétaires/Commentaire multi-lignes édité à la main
 piloter-budget/Commentaires de lignes budgétaires/Commentaire non adjacent
 piloter-budget/Compatibilité Fava/Round-trip
-piloter-budget/Duplication d'année/Année cible déjà budgétée
-piloter-budget/Duplication d'année/Année source vide
-piloter-budget/Duplication d'année/Budget hérité de l'année précédente
-piloter-budget/Duplication d'année/Copie exacte
-piloter-budget/Duplication d'année/Directives datées de l'année source
-piloter-budget/Duplication d'année/Pas invalide
 piloter-budget/Grille postes × 12 mois/Directive datée en milieu de mois
 piloter-budget/Grille postes × 12 mois/Poste sans directive en vigueur
 piloter-budget/Grille postes × 12 mois/Réel avant le début d'effet
 piloter-budget/Modification d'une cellule/Confirmation du diff
-piloter-budget/Modification d'une cellule/Deux devises, même date et même compte
-piloter-budget/Modification d'une cellule/Directive existante le même mois
-piloter-budget/Modification d'une cellule/Directive héritée d'un mois antérieur
-piloter-budget/Modification d'une cellule/Insertion dans la devise de la ligne
-piloter-budget/Modification d'une cellule/Pas de directive ce mois
-piloter-budget/Modification d'une cellule/Préremplissage sans changement
-piloter-budget/Modification d'une cellule/Remise à zéro
-piloter-budget/Modification d'une cellule/Supersession en cours de mois
 piloter-budget/Rollover « cumul annuel »/Dépassement
 piloter-budget/Rollover « cumul annuel »/Mois sous le budget
-piloter-budget/Écriture d'une nouvelle année/Fichier cible existant
-piloter-budget/Écriture d'une nouvelle année/Include avec commentaire de fin de ligne
-piloter-budget/Écriture d'une nouvelle année/Include déjà couvert par un glob
 regler-application/Contenu limité aux réglages/Bascule du rollover
 regler-application/Écriture atomique et démarrage tolérant/TOML corrompu
 saisir-transaction/Autocomplétion/Compte fermé
@@ -121,36 +75,17 @@ saisir-transaction/Ligne d'équilibrage explicite/Une ligne vide
 saisir-transaction/Mode édition/Enregistrer en édition
 saisir-transaction/Montants et devises/Montant sans devise
 saisir-transaction/Refus conservant le brouillon/Compte fermé refusé par le writer
-saisir-transaction/Saisie au clavier dans les champs texte/Caractère accentué à la limite de largeur
-saisir-transaction/Saisie au clavier dans les champs texte/Flèche droite
-saisir-transaction/Saisie au clavier dans les champs texte/Plus dans le libellé
 saisir-transaction/Tags et liens/Saisie de tags
-saisir-transaction/Validation de forme/Aucun montant saisi
 saisir-transaction/Validation de forme/Brouillon déséquilibré
 saisir-transaction/Validation de forme/Ligne entièrement vide
-valider-et-versionner/Commande balances/Chemin puis date
-valider-et-versionner/Commande balances/Date invalide
-valider-et-versionner/Commande balances/Date seule
-valider-et-versionner/Commande check/Avertissements seuls
-valider-et-versionner/Commande check/Erreur fatale accompagnée d'avertissements
-valider-et-versionner/Commande check/Include manquant
-valider-et-versionner/Commande check/Ledger valide
 valider-et-versionner/Commit validé/Avertissements seuls
 valider-et-versionner/Commit validé/Conflit non résolu
 valider-et-versionner/Commit validé/Identité absente
 valider-et-versionner/Commit validé/Ledger invalide
 valider-et-versionner/Historique et résumé de diff/Dépôt introuvable
-valider-et-versionner/Historique et résumé de diff/Dépôt sans commit
-valider-et-versionner/Historique et résumé de diff/Ledger à la racine du dépôt
-valider-et-versionner/Historique et résumé de diff/Nouveau fichier mensuel non suivi
 valider-et-versionner/Hook pre-commit/Avertissements seuls
 valider-et-versionner/Hook pre-commit/Commit invalide
 valider-et-versionner/Hook pre-commit/Hook partagé avec le dépôt du vrai ledger
-valider-et-versionner/Message suggéré/Nom de fichier non ASCII
 valider-et-versionner/Message suggéré/Plusieurs mois
-valider-et-versionner/Message suggéré/Un seul fichier hors transactions
-valider-et-versionner/Message suggéré/Un seul mois
-valider-et-versionner/Statut par fichier/Changement de type
-valider-et-versionner/Statut par fichier/Fichier en conflit
 valider-et-versionner/Statut par fichier/Fichier modifié et indexé
 valider-et-versionner/Séparation des dépôts/Écran Git

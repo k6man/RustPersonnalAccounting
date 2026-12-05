@@ -55,45 +55,69 @@ pub fn write_allocation(
     };
 
     let mut changes = vec![FileChange::new(target, move |old| {
-        Ok(Some(normalise(crate::writer::insert_sorted(
+        Ok(Some(crate::writer::insert_sorted(
             old, &block, &iso, header,
-        ))))
+        )))
     })];
 
     // Un ledger qui n'inclut pas le fichier verrait l'écriture sans effet :
     // l'include est ajouté dans la même mutation atomique (même règle que
     // l'include d'une année de budget).
     if !main_inclut_allocations(&main) {
-        let include_line = format!("include \"{ALLOCATIONS_FILE}\"");
-        changes.push(FileChange::new(main.clone(), move |old| {
-            Ok(Some(ensure_include(old, &include_line)))
+        changes.push(FileChange::new(main.clone(), |old| {
+            Ok(Some(ensure_include(old)))
         }));
     }
 
     edit_ledger_files(&main, changes)
 }
 
-/// Vrai si `main.beancount` inclut le fichier d'allocations.
+/// Chemin cible d'une ligne `include "…"` : espaces multiples, indentation et
+/// commentaire de fin de ligne tolérés.
+fn include_cible(line: &str) -> Option<&str> {
+    let reste = line.trim().strip_prefix("include")?.trim_start();
+    let reste = reste.strip_prefix('"')?;
+    let fin = reste.find('"')?;
+    Some(&reste[..fin])
+}
+
+/// Vrai si `chemin` désigne le fichier d'allocations (même nom, éventuellement
+/// précédé d'un répertoire relatif).
+fn cible_allocations(chemin: &str) -> bool {
+    chemin == ALLOCATIONS_FILE || chemin.ends_with(&format!("/{ALLOCATIONS_FILE}"))
+}
+
+/// Vrai si `main.beancount` inclut le fichier d'allocations, quel que soit le
+/// formatage de la ligne (`include  "…"  ; commentaire`).
 fn main_inclut_allocations(main: &Path) -> bool {
-    let needle = format!("include \"{ALLOCATIONS_FILE}\"");
     std::fs::read_to_string(main)
-        .map(|texte| texte.lines().any(|l| l.trim() == needle))
+        .map(|texte| {
+            texte
+                .lines()
+                .any(|l| include_cible(l).is_some_and(cible_allocations))
+        })
         .unwrap_or(false)
 }
 
 /// Garantit `include "allocations_epargnes.beancount"` dans `main.beancount` :
 /// inséré après le dernier `include` existant (ordre stable et déterministe),
-/// sinon en fin de fichier. Contenu inchangé si l'include est déjà là.
-fn ensure_include(old: &str, include_line: &str) -> String {
-    if old.lines().any(|l| l.trim() == include_line) {
+/// sinon en fin de fichier. Contenu inchangé si l'include est déjà là, même
+/// écrit avec un autre espacement ou un commentaire de fin de ligne (un
+/// doublon ferait échouer le chargement : `Duplicate filename parsed`).
+fn ensure_include(old: &str) -> String {
+    if old
+        .lines()
+        .any(|l| include_cible(l).is_some_and(cible_allocations))
+    {
         return old.to_string();
     }
+    let include_line = format!("include \"{ALLOCATIONS_FILE}\"");
     let mut lignes: Vec<String> = old.lines().map(String::from).collect();
     let position = lignes
         .iter()
-        .rposition(|l| l.trim_start().starts_with("include "))
+        .rposition(|l| l.trim_start().starts_with("include"))
         .map_or(lignes.len(), |i| i + 1);
-    lignes.insert(position, include_line.to_string());
+    lignes.insert(position, include_line);
     let mut out = lignes.join("\n");
     if !out.ends_with('\n') {
         out.push('\n');
@@ -101,11 +125,30 @@ fn ensure_include(old: &str, include_line: &str) -> String {
     out
 }
 
+/// Nom d'enveloppe d'une ligne `DATE custom "allocation" "NOM" …`.
+fn nom_allocation(line: &str) -> Option<&str> {
+    const PREFIXE: &str = "custom \"allocation\" \"";
+    let trimmed = line.trim();
+    let octets = trimmed.as_bytes();
+    // Une directive commence par une date ISO (chiffres et tirets).
+    if octets.len() < 10
+        || !octets[..10]
+            .iter()
+            .all(|b| b.is_ascii_digit() || *b == b'-')
+    {
+        return None;
+    }
+    let debut = trimmed.find(PREFIXE)? + PREFIXE.len();
+    let fin = trimmed[debut..].find('"')? + debut;
+    Some(&trimmed[debut..fin])
+}
+
 /// Supprime physiquement une enveloppe d'allocation de `allocations_epargnes.beancount`.
 ///
-/// Réécrit le fichier complet en ne conservant que la **dernière** ligne de chaque
-/// autre enveloppe (toutes les lignes historiques de l'enveloppe supprimée sont retirées).
-/// Le tri (date, nom) est préservé.
+/// Réécrit le fichier complet : toutes les lignes de l'enveloppe supprimée sont
+/// retirées, les autres enveloppes ne conservent que leur **dernière** ligne
+/// (l'historique n'a plus d'intérêt une fois l'enveloppe retirée). Le tri
+/// (date, nom) est préservé.
 pub fn remove_allocation(snapshot: &Snapshot, nom: &str) -> Result<Snapshot, CoreError> {
     let main = snapshot.main.clone();
     let target = allocations_file(&main);
@@ -118,46 +161,32 @@ pub fn remove_allocation(snapshot: &Snapshot, nom: &str) -> Result<Snapshot, Cor
     }
 
     edit_ledger_file(&main, target.clone(), move |old| {
-        let mut lines: Vec<String> = old.lines().map(String::from).collect();
-        let mut to_remove = Vec::new();
+        let lignes: Vec<&str> = old.lines().collect();
+        let noms: Vec<Option<&str>> = lignes.iter().map(|l| nom_allocation(l)).collect();
 
-        // Trouve toutes les lignes pour cette enveloppe
-        for (idx, line) in lines.iter().enumerate() {
-            let trimmed = line.trim();
-            if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with(';') {
-                continue;
-            }
-            // Format: DATE custom "allocation" "NOM" MONTANT DEVISE
-            if let Some(_rest) = trimmed.strip_prefix(&format!("custom \"allocation\" \"{}\"", nom))
-            {
-                // Vérifie que c'est bien une directive allocation (date au début)
-                if line[..10].chars().all(|c| c.is_ascii_digit() || c == '-') {
-                    to_remove.push(idx);
-                }
-            } else if trimmed.contains("custom \"allocation\"") {
-                // Tenter de parser le nom entre guillemets
-                if let Some(start) = trimmed.find("custom \"allocation\" \"") {
-                    let after = &trimmed[start + 21..]; // après 'custom "allocation" "'
-                    if let Some(end) = after.find('"') {
-                        let found_nom = &after[..end];
-                        if found_nom == nom {
-                            to_remove.push(idx);
-                        }
-                    }
-                }
+        // Dernière occurrence de chaque enveloppe : elle seule est conservée.
+        let mut derniere: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+        for (idx, nom_ligne) in noms.iter().enumerate() {
+            if let Some(nom_ligne) = nom_ligne {
+                derniere.insert(nom_ligne, idx);
             }
         }
 
-        if to_remove.is_empty() {
+        let mut retire = false;
+        let mut gardees: Vec<&str> = Vec::with_capacity(lignes.len());
+        for (idx, ligne) in lignes.iter().enumerate() {
+            match noms[idx] {
+                Some(nom_ligne) if nom_ligne == nom => retire = true,
+                Some(nom_ligne) if derniere.get(nom_ligne) != Some(&idx) => retire = true,
+                _ => gardees.push(ligne),
+            }
+        }
+
+        if !retire {
             return Ok(None); // Rien à faire
         }
 
-        // Supprime les lignes (en partant de la fin pour ne pas décaler les indices)
-        for &idx in to_remove.iter().rev() {
-            lines.remove(idx);
-        }
-
-        Ok(Some(normalise(lines.join("\n"))))
+        Ok(Some(normalise(gardees.join("\n"))))
     })
 }
 
@@ -173,11 +202,9 @@ fn allocation_directive(date: NaiveDate, nom: &str, montant: Decimal) -> Directi
     )
 }
 
-/// Contenu canonique : une seule ligne vide entre directives, un seul `\n` final.
-///
-/// `insert_sorted` ajoute une ligne vide finale à chaque insertion : sans cette
-/// normalisation, les écritures successives laissaient des lignes vides en fin de
-/// fichier et salissaient les diffs git.
+/// Contenu canonique après retrait de lignes : une seule ligne vide entre
+/// directives, un seul `\n` final. L'écriture, elle, n'a plus besoin de cette
+/// compensation : `insert_sorted` produit déjà cet espacement.
 fn normalise(texte: String) -> String {
     let mut out = normalize_blank_lines(texte);
     while out.ends_with("\n\n") {
@@ -205,9 +232,8 @@ mod tests {
     use rust_decimal_macros::dec;
     use std::path::PathBuf;
 
-    /// Ledger scratch : `main.beancount` (avec ou sans include) et, si `contenu`
-    /// est fourni, le fichier d'allocations à côté.
-    fn scratch_ledger(avec_include: bool, contenu: Option<&str>) -> PathBuf {
+    /// Ledger scratch dont le `main.beancount` est fourni tel quel.
+    fn scratch_brut(main_texte: &str, contenu: Option<&str>) -> PathBuf {
         use std::sync::atomic::{AtomicU64, Ordering};
         static SEQ: AtomicU64 = AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
@@ -217,16 +243,22 @@ mod tests {
         ));
         std::fs::create_dir_all(&dir).expect("scratch writer");
         let main = dir.join("main.beancount");
+        std::fs::write(&main, main_texte).expect("écriture main.beancount");
+        if let Some(contenu) = contenu {
+            std::fs::write(dir.join(ALLOCATIONS_FILE), contenu).expect("écriture allocations");
+        }
+        main
+    }
+
+    /// Ledger scratch : `main.beancount` (avec ou sans include) et, si `contenu`
+    /// est fourni, le fichier d'allocations à côté.
+    fn scratch_ledger(avec_include: bool, contenu: Option<&str>) -> PathBuf {
         let entete = if avec_include {
             "include \"allocations_epargnes.beancount\"\n"
         } else {
             "option \"operating_currency\" \"EUR\"\n"
         };
-        std::fs::write(&main, entete).expect("écriture main.beancount");
-        if let Some(contenu) = contenu {
-            std::fs::write(dir.join(ALLOCATIONS_FILE), contenu).expect("écriture allocations");
-        }
-        main
+        scratch_brut(entete, contenu)
     }
 
     fn nettoyer(main: &Path) {
@@ -382,6 +414,40 @@ mod tests {
     }
 
     #[test]
+    fn include_allocation_formate_differemment_n_est_pas_duplique() {
+        // spec: garantir-integrite-ecritures/Writer pour allocations_epargnes.beancount/Include déjà présent sous un autre formatage
+        // Un include à espaces multiples et commentaire de fin de ligne ne doit
+        // pas être reconnu à l'octet près : un doublon fait échouer le
+        // chargement (`Duplicate filename parsed`) et l'écriture est refusée.
+        let main = scratch_brut(
+            "option \"operating_currency\" \"EUR\"\ninclude  \"allocations_epargnes.beancount\"  ; allocations\n",
+            Some("2026-11-01 custom \"allocation\" \"Auto\" 1200 EUR\n"),
+        );
+        let snapshot = Snapshot::load(&main).expect("chargement du ledger scratch");
+        let date = NaiveDate::new(2026, 11, 22).expect("date");
+
+        let apres = write_allocation(&snapshot, date, "Voiture", dec!(15000)).expect("écriture");
+
+        let main_texte = std::fs::read_to_string(&main).expect("main.beancount");
+        assert_eq!(
+            main_texte.matches(ALLOCATIONS_FILE).count(),
+            1,
+            "include non dupliqué : {main_texte}"
+        );
+        assert!(
+            main_texte.contains("; allocations"),
+            "la ligne d'origine reste intacte : {main_texte}"
+        );
+        assert_eq!(
+            parse_allocations(&apres).get("Voiture"),
+            Some(&dec!(15000)),
+            "l'enveloppe est relue sans erreur de fichier dupliqué"
+        );
+        assert_eq!(parse_allocations(&apres).get("Auto"), Some(&dec!(1200)));
+        nettoyer(&main);
+    }
+
+    #[test]
     fn remove_allocation_retire_toutes_les_lignes() {
         // spec: epargne-allocations/Suppression physique d'une enveloppe/Suppression d'une enveloppe
         // spec: garantir-integrite-ecritures/Writer pour allocations_epargnes.beancount/Suppression physique d'une enveloppe
@@ -390,6 +456,7 @@ mod tests {
             Some(
                 "2026-11-01 custom \"allocation\" \"Vacances\" 2400 EUR\n\n\
                  2026-11-02 custom \"allocation\" \"Vacances\" 3000 EUR\n\n\
+                 2026-10-01 custom \"allocation\" \"Auto\" 1000 EUR\n\n\
                  2026-11-02 custom \"allocation\" \"Auto\" 1200 EUR\n",
             ),
         );
@@ -403,6 +470,12 @@ mod tests {
         let restantes = parse_allocations(&apres);
         assert_eq!(restantes.len(), 1, "{restantes:?}");
         assert_eq!(restantes.get("Auto"), Some(&dec!(1200)));
+        // Les autres enveloppes ne conservent que leur dernière ligne.
+        assert_eq!(texte.matches("Auto").count(), 1, "{texte}");
+        assert!(
+            !texte.contains("1000"),
+            "historique de Auto retiré : {texte}"
+        );
         assert!(!texte.contains("\n\n\n"), "{texte:?}");
         nettoyer(&main);
     }

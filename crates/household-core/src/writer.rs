@@ -11,13 +11,20 @@
 //! - Les fichiers mensuels (`transactions/AAAA/MM.beancount`) sont créés à la
 //!   volée ; `main.beancount` inclut des globs par année et n'est modifié que
 //!   pour ajouter l'include d'une année nouvelle, dans la même mutation.
-//! - Toute mutation est vérifiée **avant** application : le ledger est copié
-//!   dans un scratch temporaire, l'écriture est jouée là, et le chargement
-//!   complet doit être sans erreur — sinon refus (l'utilisateur n'a rien à
-//!   défaire). Puis écriture réelle atomique (temporaire + rename) et
-//!   revalidation du ledger réel.
+//! - Toute mutation est vérifiée **avant** application : les fichiers lus par
+//!   le ledger (`.beancount`, `.bean`, `.toml`, fichiers sans extension) sont
+//!   copiés dans un scratch temporaire — jamais `.git`, les caches ni les
+//!   pièces jointes, jamais les liens symboliques — l'écriture est jouée là,
+//!   et le chargement complet doit être sans erreur ; sinon refus
+//!   (l'utilisateur n'a rien à défaire). Puis écriture réelle atomique
+//!   (temporaire + rename) et revalidation du ledger réel.
+//! - Une même cible ne reçoit qu'un patch par mutation : les patches qui
+//!   visent le même fichier sont composés, jamais appliqués au contenu disque
+//!   (sinon le second écrase le premier).
 //! - Verrou `.write.lock` (rename/mtime, anti-stale) : deux processus ne
-//!   peuvent pas écrire en même temps (GUI + éditeur externe + hook).
+//!   peuvent pas écrire en même temps (GUI + éditeur externe + hook). La
+//!   reprise d'un verrou périmé passe par un rename atomique : un seul
+//!   processus peut le reprendre.
 
 use std::collections::HashSet;
 use std::fmt;
@@ -299,13 +306,15 @@ pub fn remove_transaction(snapshot: &Snapshot, index: usize) -> Result<Snapshot,
 
 // ------------------------------------------------------------------ canonique ---
 
-/// Texte canonique d'une transaction (bloc autonome, sans newline final).
+/// Texte canonique d'une transaction (bloc autonome ; le formateur termine
+/// par un saut de ligne, que `insert_sorted` normalise).
 pub fn canonical_block(txn: &Transaction) -> String {
     canonical_directive_block(&Directive::Transaction(txn.clone()))
 }
 
 /// Texte canonique de n'importe quelle directive simple (une `custom "budget"`
-/// par exemple) — bloc autonome d'une ligne pour `open`/`balance`/`custom`.
+/// par exemple) — bloc autonome pour `open`/`balance`/`custom`, saut de ligne
+/// final inclus (normalisé par l'insertion).
 pub fn canonical_directive_block(directive: &Directive) -> String {
     format_directives([directive.clone()].iter(), &write_config())
 }
@@ -336,11 +345,23 @@ pub fn rewrite_span_block(
 /// Insère `block` (texte déjà canonique) dans `old` avant la première ligne
 /// datée ISO strictement supérieure à `iso` ; `header` sert si le fichier est
 /// vide ou absent. Public pour les writers spécialisés (budgets).
+///
+/// Espacement canonique garanti : exactement une ligne vide entre deux blocs
+/// et un seul saut de ligne final, quel que soit l'état d'arrivée du fichier
+/// et le nombre d'insertions successives (le formateur termine déjà le bloc
+/// par `\n` : l'insertion n'ajoute pas de saut supplémentaire).
 pub fn insert_sorted(old: &str, block: &str, iso: &str, header: Option<&str>) -> String {
+    // Le formateur rustledger termine sa sortie par `\n` : le bloc est ramené
+    // à « sans saut final » pour que l'insertion maîtrise seule l'espacement
+    // (sinon deux lignes vides entre blocs et un `\n\n` final).
+    let block = block.trim_end_matches('\n');
     if old.trim().is_empty() {
-        let mut out = header.unwrap_or("").to_string();
-        if !out.is_empty() && !out.ends_with("\n\n") {
-            out.push('\n');
+        let mut out = String::new();
+        if let Some(header) = header {
+            out.push_str(header.trim_end_matches('\n'));
+            if !out.is_empty() {
+                out.push_str("\n\n");
+            }
         }
         out.push_str(block);
         out.push('\n');
@@ -348,19 +369,25 @@ pub fn insert_sorted(old: &str, block: &str, iso: &str, header: Option<&str>) ->
     }
 
     let pos = find_insertion_byte(old, iso);
-    let before = &old[..pos];
-    let (lead, trail) = if before.is_empty() {
-        (String::new(), "\n")
-    } else {
-        let k = before.bytes().rev().take_while(|&b| b == b'\n').count();
-        let lead = match k {
-            0 => "\n\n".to_string(),
-            1 => "\n".to_string(),
-            _ => String::new(),
-        };
-        (lead, "\n\n")
-    };
-    format!("{before}{lead}{block}{trail}{rest}", rest = &old[pos..],)
+    let (before, after) = old.split_at(pos);
+    let mut out = String::with_capacity(old.len() + block.len() + 4);
+    out.push_str(before);
+    // Séparation avec le bloc précédent : une ligne vide, ni plus ni moins.
+    if !before.is_empty() {
+        match before.bytes().rev().take_while(|&b| b == b'\n').count() {
+            0 => out.push_str("\n\n"),
+            1 => out.push('\n'),
+            _ => {}
+        }
+    }
+    out.push_str(block);
+    out.push('\n');
+    // Séparation avec le bloc suivant (ou fin de fichier : un seul `\n`).
+    if !after.is_empty() {
+        out.push('\n');
+    }
+    out.push_str(after);
+    out
 }
 
 fn write_config() -> FormatConfig {
@@ -524,25 +551,55 @@ impl<'a> FileChange<'a> {
 /// *avec garantie* : verrou → pré-vérification sur copie scratch (toutes les
 /// mutations jouées ensemble) → écritures atomiques → revalidation du ledger
 /// réel. Atomicité logique : si un fichier échoue, rien n'est écrit.
+///
+/// Une même cible ne reçoit qu'**un seul** patch final : quand deux patches
+/// visent le même fichier (retrait d'une transaction de `main.beancount` puis
+/// ajout de l'include de sa nouvelle année), le second s'applique au texte
+/// produit par le premier — jamais au contenu disque, qu'il écraserait.
 pub fn edit_ledger_files(main: &Path, changes: Vec<FileChange<'_>>) -> Result<Snapshot, CoreError> {
     with_ledger_lock(main, || {
-        let mut updated: Vec<(PathBuf, String)> = Vec::with_capacity(changes.len());
+        struct Cible {
+            chemin: PathBuf,
+            canonique: PathBuf,
+            original: String,
+            contenu: String,
+        }
+
+        let mut cibles: Vec<Cible> = Vec::with_capacity(changes.len());
         for change in changes {
-            let current = match fs::read_to_string(&change.target) {
-                Ok(text) => text,
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-                Err(e) => return Err(CoreError::Io(e)),
+            let FileChange { target, patch } = change;
+            let canonique = canonize(&target);
+            let index = match cibles.iter().position(|c| c.canonique == canonique) {
+                Some(index) => index,
+                None => {
+                    let original = match fs::read_to_string(&target) {
+                        Ok(text) => text,
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+                        Err(e) => return Err(CoreError::Io(e)),
+                    };
+                    cibles.push(Cible {
+                        chemin: target,
+                        canonique,
+                        original: original.clone(),
+                        contenu: original,
+                    });
+                    cibles.len() - 1
+                }
             };
-            let Some(new_content) = (change.patch)(&current)? else {
+            let cible = &mut cibles[index];
+            let Some(contenu) = patch(&cible.contenu)? else {
                 return Err(CoreError::Writer("aucun changement à écrire".to_string()));
             };
-            if new_content == current {
-                // Patch sans effet (ex. include déjà présent) : ne pas réécrire
-                // le fichier (mtime, diff git), la mutation continue sans lui.
-                continue;
-            }
-            updated.push((change.target, new_content));
+            cible.contenu = contenu;
         }
+
+        // Patchs sans effet (include déjà présent, contenu identique) : ne pas
+        // réécrire le fichier (mtime, diff git).
+        let updated: Vec<(PathBuf, String)> = cibles
+            .into_iter()
+            .filter(|c| c.contenu != c.original)
+            .map(|c| (c.chemin, c.contenu))
+            .collect();
 
         // 1. Pré-vérification sur copie scratch : l'écriture ne se joue que
         //    si le ledger est valide *avec* toutes les mutations.
@@ -578,6 +635,11 @@ fn mutate(
 /// proche **ancêtre existant** est canonisé et le reste du chemin est
 /// ré-ajouté (cas des fichiers mensuels et du répertoire d'une nouvelle
 /// année, qui n'existent pas encore).
+///
+/// Le répertoire courant tient lieu d'ancêtre quand la remontée atteint un
+/// chemin sans composant (`main.beancount` désigné en relatif) : sans cela,
+/// le chemin restait relatif et la pré-vérification refusait l'écriture comme
+/// « cible hors ledger ».
 fn canonize(path: &Path) -> PathBuf {
     if let Ok(p) = path.canonicalize() {
         return p;
@@ -586,7 +648,12 @@ fn canonize(path: &Path) -> PathBuf {
     let mut courant = path;
     while let Some(parent) = courant.parent() {
         restants.push(courant.file_name().unwrap_or_default().to_os_string());
-        if let Ok(mut base) = parent.canonicalize() {
+        let base_src = if parent.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            parent
+        };
+        if let Ok(mut base) = base_src.canonicalize() {
             for nom in restants.iter().rev() {
                 base.push(nom);
             }
@@ -708,26 +775,46 @@ fn precheck_with(main: &Path, updated: &[(PathBuf, String)]) -> Result<(), CoreE
     outcome
 }
 
-/// Copie récursive minimale (fichiers texte du répertoire ledger) ;
-/// ignore le verrou, caches rledger et temporaires éventuels.
+/// Copie récursive des seuls fichiers utiles au chargement du ledger.
+///
+/// Sont ignorés : le verrou, `.git`, les caches rledger et les temporaires ;
+/// sont copiés : `.beancount`, `.bean`, `.toml` et les fichiers sans extension
+/// (options, prices). Les pièces jointes et les liens symboliques ne sont
+/// jamais suivis (un lien vers un ancêtre ferait récurser sans fin).
 fn copy_tree(src: &Path, dst: &Path) -> std::io::Result<()> {
     fs::create_dir_all(dst)?;
     for entry in fs::read_dir(src)? {
         let entry = entry?;
-        let path = entry.path();
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if name == LOCK_FILE || name.ends_with(".cache") || name.contains(".tmp-") {
+        let type_entree = entry.file_type()?;
+        if type_entree.is_symlink() {
             continue;
         }
-        let target = dst.join(entry.file_name());
-        if path.is_dir() {
-            copy_tree(&path, &target)?;
-        } else {
-            fs::copy(&path, &target)?;
+        let name = entry.file_name();
+        let nom = name.to_string_lossy();
+        if nom == LOCK_FILE || nom == ".git" || nom.ends_with(".cache") || nom.contains(".tmp-") {
+            continue;
+        }
+        let target = dst.join(&name);
+        if type_entree.is_dir() {
+            copy_tree(&entry.path(), &target)?;
+        } else if type_entree.is_file() && fichier_du_ledger(&nom) {
+            fs::copy(entry.path(), &target)?;
         }
     }
     Ok(())
+}
+
+/// Fichier lu par le loader : sources beancount, configuration et fichiers
+/// sans extension (options, prices). Tout le reste (PDF, images, archives) est
+/// une pièce jointe, inutile à la pré-vérification.
+fn fichier_du_ledger(nom: &str) -> bool {
+    match Path::new(nom).extension().and_then(|e| e.to_str()) {
+        None => true,
+        Some(ext) => matches!(
+            ext.to_ascii_lowercase().as_str(),
+            "beancount" | "bean" | "toml"
+        ),
+    }
 }
 
 /// Écriture atomique : fichier temporaire caché (hors permutation des globs
@@ -798,7 +885,7 @@ fn with_ledger_lock<T>(
                         .map(|d| d > Duration::from_secs(LOCK_STALE_SECS))
                         .unwrap_or(false)
                 {
-                    let _ = fs::remove_file(&lock_path);
+                    reprendre_verrou_perime(&lock_path);
                 }
                 thread::sleep(Duration::from_millis(LOCK_RETRY_MS));
             }
@@ -809,6 +896,37 @@ fn with_ledger_lock<T>(
         "ledger verrouillé (toujours {LOCK_FILE} après {} tentatives)",
         LOCK_ATTEMPTS
     )))
+}
+
+/// Reprise d'un verrou périmé, **atomique** : le verrou est renommé vers un
+/// nom unique (un seul processus peut réussir ce rename) puis supprimé.
+/// Un perdant obtient `NotFound` et se remet en attente : il ne peut donc
+/// jamais supprimer le verrou frais du gagnant, ni celui d'un autre processus.
+fn reprendre_verrou_perime(lock_path: &Path) {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let poubelle = lock_path.with_file_name(format!(
+        ".{LOCK_FILE}.perime-{}-{}",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    if fs::rename(lock_path, &poubelle).is_err() {
+        return; // un autre processus a déjà repris le verrou
+    }
+    // Vérification après coup : si le verrou renommé s'avère frais (un autre
+    // processus l'a remplacé entre la lecture du mtime et le rename), on le
+    // remet en place au lieu de le supprimer. `hard_link` échoue quand un
+    // verrou occupe déjà la place — on ne l'écrase jamais.
+    let frais = fs::metadata(&poubelle)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .map(|d| d <= Duration::from_secs(LOCK_STALE_SECS))
+        .unwrap_or(false);
+    if frais {
+        let _ = fs::hard_link(&poubelle, lock_path);
+    }
+    let _ = fs::remove_file(&poubelle);
 }
 
 fn summarize_errors(errors: &[LedgerError]) -> String {
@@ -910,6 +1028,107 @@ mod tests {
                 .is_none(),
             "une année déjà mentionnée n'est pas réincluse"
         );
+    }
+
+    /// Reprise concurrente d'un verrou périmé : un seul processus peut le
+    /// retirer, l'autre attend le verrou frais du gagnant (jamais supprimé).
+    #[test]
+    fn verrou_perime_reprise_unique() {
+        // spec: garantir-integrite-ecritures/Verrou d'écriture/Reprise concurrente d'un verrou périmé
+        let dir = temp_dir("household-lock-reprise");
+        fs::create_dir_all(&dir).expect("scratch");
+        let main = dir.join("main.beancount");
+        fs::write(&main, "option \"operating_currency\" \"EUR\"\n").expect("main");
+        let lock_path = dir.join(LOCK_FILE);
+        fs::write(&lock_path, "0\n").expect("verrou simulé");
+        {
+            let fichier = File::options()
+                .write(true)
+                .open(&lock_path)
+                .expect("ouverture du verrou");
+            let vieux = SystemTime::now() - Duration::from_secs(LOCK_STALE_SECS + 60);
+            fichier
+                .set_times(fs::FileTimes::new().set_modified(vieux))
+                .expect("mtime périmé");
+        }
+
+        fn section_critique(
+            main: &Path,
+            en_section: &std::sync::atomic::AtomicBool,
+            entrees: &std::sync::atomic::AtomicUsize,
+        ) -> Result<(), CoreError> {
+            with_ledger_lock(main, || {
+                assert!(
+                    !en_section.swap(true, std::sync::atomic::Ordering::SeqCst),
+                    "deux écritures en section critique"
+                );
+                entrees.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                thread::sleep(Duration::from_millis(100));
+                en_section.store(false, std::sync::atomic::Ordering::SeqCst);
+                Ok(())
+            })
+        }
+
+        let en_section = std::sync::atomic::AtomicBool::new(false);
+        let entrees = std::sync::atomic::AtomicUsize::new(0);
+        thread::scope(|scope| {
+            let a = scope.spawn(|| section_critique(&main, &en_section, &entrees));
+            let b = scope.spawn(|| section_critique(&main, &en_section, &entrees));
+            assert!(a.join().expect("fil A").is_ok(), "A obtient le verrou");
+            assert!(b.join().expect("fil B").is_ok(), "B obtient le verrou");
+        });
+        assert_eq!(
+            entrees.load(std::sync::atomic::Ordering::SeqCst),
+            2,
+            "les deux écritures ont eu lieu, l'une après l'autre"
+        );
+        assert!(!lock_path.exists(), "verrou libéré en fin d'écriture");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// La pré-vérification ne copie ni `.git`, ni les pièces jointes, ni les
+    /// liens symboliques (qui feraient récurser sans fin vers un ancêtre).
+    #[test]
+    fn precheck_ignore_git_et_liens_symboliques() {
+        // spec: garantir-integrite-ecritures/Pré-vérification sur copie scratch/Répertoire du ledger volumineux
+        let dir = temp_dir("household-copy-tree");
+        fs::create_dir_all(dir.join(".git/objects")).expect("faux .git");
+        fs::write(dir.join(".git/objects/blob"), vec![b'x'; 2048]).expect("objet git");
+        fs::write(dir.join("main.beancount"), "option \"title\" \"x\"\n").expect("main");
+        fs::write(dir.join("budgets.beancount"), "# budgets\n").expect("include");
+        fs::write(dir.join("importers.toml"), "[profil]\n").expect("config");
+        fs::write(dir.join("piece.pdf"), vec![b'p'; 4096]).expect("pièce jointe");
+        fs::write(dir.join("photo.jpg"), vec![b'j'; 4096]).expect("photo");
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&dir, dir.join("boucle")).expect("lien vers l'ancêtre");
+            std::os::unix::fs::symlink(dir.join("main.beancount"), dir.join("lien.beancount"))
+                .expect("lien vers un fichier");
+        }
+
+        let dst = temp_dir("household-copy-tree-dst");
+        copy_tree(&dir, &dst).expect("copie scratch");
+
+        assert!(dst.join("main.beancount").exists(), "sources copiées");
+        assert!(dst.join("budgets.beancount").exists(), "includes copiés");
+        assert!(dst.join("importers.toml").exists(), "configuration copiée");
+        assert!(!dst.join(".git").exists(), ".git ignoré");
+        assert!(!dst.join("piece.pdf").exists(), "pièce jointe ignorée");
+        assert!(!dst.join("photo.jpg").exists(), "photo ignorée");
+        #[cfg(unix)]
+        {
+            assert!(
+                !dst.join("boucle").exists(),
+                "lien vers un répertoire ignoré"
+            );
+            assert!(
+                !dst.join("lien.beancount").exists(),
+                "lien symbolique ignoré"
+            );
+        }
+
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&dst);
     }
 
     /// Verifie que le garde Drop nettoie le fichier .write.lock meme

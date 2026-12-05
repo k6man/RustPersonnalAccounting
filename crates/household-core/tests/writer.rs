@@ -14,6 +14,17 @@ use rustledger_core::{Amount, NaiveDate, Posting, Transaction};
 
 use common::ledger_copy;
 
+/// Change le répertoire courant pour la durée du test (le processus est
+/// partagé par les tests : les autres n'utilisent que des chemins absolus) et
+/// le rétablit même en cas de panic.
+struct RepertoireCourant(std::path::PathBuf);
+
+impl Drop for RepertoireCourant {
+    fn drop(&mut self) {
+        let _ = std::env::set_current_dir(&self.0);
+    }
+}
+
 /// Courses d'exemple : Restaurants +X EUR / CompteCourant -X EUR, datées
 /// d'avril (après le contrôle `balance` du 2026-04-01, donc sans casser les
 /// assertions du ledger — sauf dans le test dédié).
@@ -402,6 +413,169 @@ fn replace_vers_annee_non_incluse_ajoute_include() {
     common::cleanup(&scratch);
 }
 
+#[test]
+fn replace_transaction_dans_main_vers_annee_non_incluse_sans_doublon() {
+    // spec: garantir-integrite-ecritures/Atomicité et revalidation/Deux patches sur le même fichier
+    // Régression : la transaction vit dans `main.beancount` et change d'année.
+    // Le retrait et l'ajout de l'include visent alors le MÊME fichier ; sans
+    // fusion des patches, le second (calculé sur le contenu disque) écrasait
+    // le premier et l'ancienne transaction restait, en double avec la nouvelle.
+    let root = common::scratch_vide();
+    let main = root.join("main.beancount");
+    std::fs::write(
+        &main,
+        concat!(
+            "option \"operating_currency\" \"EUR\"\n\n",
+            "2026-01-01 open Assets:Banque:CompteCourant\n",
+            "2026-01-01 open Expenses:Alimentation:Restaurants\n\n",
+            "2026-04-10 * \"Ancienne transaction\"\n",
+            "  Expenses:Alimentation:Restaurants   10.00 EUR\n",
+            "  Assets:Banque:CompteCourant        -10.00 EUR\n",
+        ),
+    )
+    .expect("ledger de test");
+    let base = Snapshot::load(&main).expect("chargement");
+    let index = index_of(&base, "2026-04-10".parse().expect("date")).expect("index de l'ancienne");
+
+    let apres = replace_transaction(
+        &base,
+        index,
+        &courses("2027-01-20", dec!(10.00), "Nouvelle transaction"),
+    )
+    .expect("remplacement vers une année non incluse");
+    assert!(apres.is_valid(), "{:?}", apres.errors());
+
+    let texte = std::fs::read_to_string(&main).expect("main lisible");
+    assert!(
+        !texte.contains("Ancienne transaction"),
+        "l'ancienne transaction a disparu de main.beancount : {texte}"
+    );
+    assert_eq!(
+        texte
+            .matches("include \"transactions/2027/*.beancount\"")
+            .count(),
+        1,
+        "l'include de la nouvelle année est ajouté une seule fois : {texte}"
+    );
+    assert!(
+        common::monthly(&main, 2027, 1).contains("Nouvelle transaction"),
+        "la nouvelle transaction est écrite dans son fichier mensuel"
+    );
+    let occurrences = apres
+        .entries()
+        .iter()
+        .filter(|e| {
+            matches!(
+                e.value,
+                rustledger_core::Directive::Transaction(ref t)
+                    if t.narration.as_str() == "Nouvelle transaction"
+            )
+        })
+        .count();
+    assert_eq!(
+        occurrences, 1,
+        "la nouvelle transaction figure une seule fois"
+    );
+
+    common::cleanup(&root);
+}
+
+#[test]
+fn espacement_canonique_apres_insertions() {
+    // spec: garantir-integrite-ecritures/Écriture canonique et chirurgicale/Espacement canonique
+    let root = common::scratch_vide();
+    let main = root.join("main.beancount");
+    std::fs::write(
+        &main,
+        concat!(
+            "option \"operating_currency\" \"EUR\"\n\n",
+            "2026-01-01 open Assets:Banque:CompteCourant\n",
+            "2026-01-01 open Expenses:Alimentation:Restaurants\n",
+        ),
+    )
+    .expect("ledger de test");
+
+    let mut snap = Snapshot::load(&main).expect("chargement");
+    for (jour, libelle) in [
+        ("2026-04-05", "Première"),
+        ("2026-04-10", "Deuxième"),
+        ("2026-04-15", "Troisième"),
+    ] {
+        snap = append_transaction(&snap, &courses(jour, dec!(5.00), libelle)).expect("ajout");
+    }
+
+    let texte = common::monthly(&main, 2026, 4);
+    assert!(
+        !texte.contains("\n\n\n"),
+        "jamais deux lignes vides de suite : {texte:?}"
+    );
+    assert!(
+        texte.ends_with("EUR\n"),
+        "un seul saut de ligne final : {texte:?}"
+    );
+    let corps = texte
+        .strip_suffix('\n')
+        .expect("un seul saut de ligne final");
+    let blocs: Vec<&str> = corps.split("\n\n").collect();
+    assert_eq!(blocs.len(), 4, "en-tête + trois blocs : {texte:?}");
+    assert!(
+        blocs[0].starts_with("# Transactions 2026-04"),
+        "{:?}",
+        blocs[0]
+    );
+    for bloc in &blocs[1..] {
+        assert!(bloc.starts_with("2026-"), "bloc à sa place : {bloc:?}");
+        assert!(!bloc.ends_with('\n'), "pas de saut parasite : {bloc:?}");
+    }
+
+    common::cleanup(&root);
+}
+
+#[test]
+fn append_ledger_neuf_chemin_relatif() {
+    // spec: garantir-integrite-ecritures/Pré-vérification sur copie scratch/Ledger neuf ouvert par un chemin relatif
+    // Régression : seul un `main.beancount` **relatif** sans répertoire
+    // `transactions/` reproduit le refus « cible hors ledger » (les ancêtres
+    // existants étaient canonisables, le chemin nu ne l'était pas).
+    static VERROU: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _garde = VERROU.lock().unwrap_or_else(|e| e.into_inner());
+
+    let root = common::scratch_vide();
+    std::fs::write(
+        root.join("main.beancount"),
+        concat!(
+            "option \"operating_currency\" \"EUR\"\n\n",
+            "2026-01-01 open Assets:Banque:CompteCourant\n",
+            "2026-01-01 open Expenses:Alimentation:Restaurants\n",
+        ),
+    )
+    .expect("ledger neuf");
+
+    let ancien = std::env::current_dir().expect("répertoire courant");
+    let restaure = RepertoireCourant(ancien);
+    std::env::set_current_dir(&root).expect("passage dans le ledger");
+
+    let base = Snapshot::load(std::path::Path::new("main.beancount"))
+        .expect("chargement par chemin relatif");
+    let apres = append_transaction(&base, &courses("2026-03-26", dec!(5.00), "Chemin relatif"))
+        .expect("écriture acceptée sur un chemin relatif");
+
+    assert!(
+        root.join("transactions/2026/03.beancount").exists(),
+        "le fichier mensuel est créé sous la racine du ledger"
+    );
+    assert!(
+        apres
+            .entries()
+            .iter()
+            .any(|e| matches!(e.value, rustledger_core::Directive::Transaction(ref t) if t.narration.as_str() == "Chemin relatif")),
+        "la transaction figure dans le snapshot rechargé"
+    );
+
+    drop(restaure);
+    common::cleanup(&root);
+}
+
 /// Index (dans l'ordre des entrées) de la première transaction datée `date`.
 fn index_of(snapshot: &Snapshot, date: NaiveDate) -> Option<usize> {
     snapshot
@@ -463,6 +637,7 @@ fn suppression_preserve_commentaires_et_autres_blocs() {
 
 #[test]
 fn warning_preexistant_ne_bloque_pas_l_ecriture() {
+    // spec: garantir-integrite-ecritures/Pré-vérification sur copie scratch/Warning préexistant
     // Un ledger avec un warning (compte fermé non soldé) doit rester
     // inscriptible : la revalidation post-écriture ne doit pas le compter
     // comme une erreur fatale (sinon le fichier est écrit puis l'API renvoie
