@@ -10,6 +10,15 @@ mises à jour des dépendances.
 
 ## [Unreleased]
 
+### Added
+
+- **CLI `rpa`** : `--version` affiche la version du workspace (`rpa 0.2.0`) et
+  sort en 0 sans charger de ledger ; tout argument supplémentaire est un usage
+  invalide.
+- **Releases** : le workflow `release.yml` compile et joint les binaires `rpa`
+  et `rpa-tui` (Linux x86_64, macOS arm64/x86_64) plus un `SHA256SUMS` aux
+  releases des tags `v*`.
+
 ## [0.2.0] — 2026-12-05
 
 ### Added
