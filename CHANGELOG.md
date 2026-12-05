@@ -4,9 +4,70 @@ Ce fichier est rédigé selon le **Keep a Changelog** en français. Chaque versi
 est claire et concrète : grands changements d'architecture, pas de
 mises à jour des dépendances.
 
-> **Versionnement** : version **0.1.0** au `Cargo.toml` (`[workspace.package]`),
+> **Versionnement** : version **0.2.0** au `Cargo.toml` (`[workspace.package]`),
 > **non publiée** sur crates.io (pas de metadata de publication dans ce dépôt).
 > La licence est GPL‑3.0‑only (ADR‑001).
+
+## [Unreleased]
+
+## [0.2.0] — 2026-12-05
+
+### Added
+
+- **Import bancaire** : écran complet (choix du relevé dans un explorateur
+  ratatui intégré, profil d'import par défaut configurable en TOML),
+  conversion du CSV en brouillons Beancount éditables, correction du compte de
+  contrepartie, écriture atomique du relevé et de l'include d'année.
+- **Épargne / Allocations** (Ctrl+9) : épargne disponible, enveloppes
+  d'objectifs (`custom "allocation"`), reste non alloué, épargne bloquée
+  présentée à part ; édition inline, création, suppression avec confirmation,
+  toutes via le writer atomique du ledger (include ajouté si nécessaire).
+- **Budget** : part propre des groupes, devise et proratisation préservées à
+  l'édition, diff de confirmation avant écriture, commentaires de lignes
+  budgétaires lus et écrits dans le ledger.
+- **Journal** : filtres et pagination, bornes à la frappe, navigation clavier
+  et sélection à la souris.
+- **CLI `rpa`** : `balances --date AAAA-MM-JJ`, arguments dans n'importe quel
+  ordre, avertissements hors du code de sortie.
+- **Specs exécutables** : OpenSpec (12 capabilities par parcours utilisateur)
+  et traçabilité `// spec: <capability>/<Requirement>/<Scenario>` vérifiée par
+  `just check` — 189 scénarios, 103 couverts, dette listée et strictement
+  décroissante.
+
+### Changed
+
+- **Renommage des crates** : `household-core`, `household-budget`,
+  `household-git`, `household-gui` deviennent `rpa-core`, `rpa-budget`,
+  `rpa-git`, `rpa-gui`.
+- **Renommage des binaires** : `household-cli` devient `rpa`, `compta-foyer`
+  devient `rpa-tui`. Aucun alias de compatibilité.
+- **Préférences (cassant)** : `~/.config/compta-foyer.toml` devient
+  `~/.config/RustPersonnalAccounting/config.toml`, sans migration
+  automatique — déplacer le fichier ou repasser par la TUI.
+- **Writer** : un patch par cible, espacement canonique, verrou plus sûr,
+  include d'année ajouté quand une transaction sort des globs.
+- **Écran Git** : historique filtré sur le ledger, conflits signalés, message
+  de commit suggéré plus robuste.
+
+### Fixed
+
+- Revue de code : suppression filtrée du journal et avertissements qui
+  polluaient le code de sortie de la CLI.
+- Import : postings élidés, en-têtes à deux chaînes, écran inutilisable,
+  Échap qui ne revenait pas au tableau de bord, brouillons non modifiables.
+- Épargne : montant d'enveloppe à la virgule, valeur négative refusée, saisie
+  réellement prise en compte.
+- Écritures : montants alignés, `ensure_include` trié par année, posting
+  d'équilibrage à `0.00 EUR` supprimé, fermeture du canal worker plus ignorée.
+- CLI : `--date` n'accepte plus que la forme séparée et refuse explicitement
+  `--date=…`.
+
+### Removed
+
+- Le terme `household` disparaît du code et de la documentation (hors archives
+  OpenSpec et texte de la licence) : plus de binaire `household-cli`, plus de
+  crate `household-*`, plus de `compta-foyer` (le binaire de la TUI est
+  `rpa-tui`).
 
 ## [0.1.0] — 2026-11-07
 
@@ -32,4 +93,6 @@ mises à jour des dépendances.
 - **Documentation publique** : README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY,
   THIRD_PARTY_LICENSES.
 
-[0.1.0]: https://github.com/…/releases/tag/v0.1.0
+[Unreleased]: https://github.com/k6man/RustPersonnalAccounting/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/k6man/RustPersonnalAccounting/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/k6man/RustPersonnalAccounting/releases/tag/v0.1.0

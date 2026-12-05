@@ -198,7 +198,9 @@ de dépendance sans effet de comportement. **En cas de doute, ouvrez un change.*
 ## Git
 
 - Branche de travail : `develop` (le travail courant est committé là, specs et
-  `tasks.md` à jour dans le même commit). Tag `v0.1.0` existe ; push non encore effectué.
+  `tasks.md` à jour dans le même commit). Tag `v0.1.0` : historique. Les releases partent de
+  `main` (tag `vX.Y.Z` sur `main`, notes = section du `CHANGELOG.md`) ; `develop` reste la branche
+  d'intégration.
 - Un change : proposal, tasks et deltas de specs committés **avant** le code ; `openspec archive`
   dans le dernier commit du change, avec ses `tasks.md` cochés. Message : `Change <id> — <titre>`.
 - Message type pour le ledger : `ledger: AAAA-MM — saisie/édition (N fichiers)`

@@ -1,5 +1,7 @@
 # Comptabilité du foyer
 
+[![CI](https://github.com/k6man/RustPersonnalAccounting/actions/workflows/ci.yml/badge.svg)](https://github.com/k6man/RustPersonnalAccounting/actions/workflows/ci.yml)
+
 Comptabilité personnelle de foyer (couple + 2 enfants, EUR) fondée sur **Beancount**,
 moteur **rustledger** (implémentation Rust), suivi **git** natif, et une TUI **ratatui/crossterm**.
 
@@ -33,13 +35,22 @@ brew install rustledger
 just setup
 ```
 
+Ou compiler directement les deux binaires du dépôt :
+
+```sh
+cargo build --release   # target/release/rpa (CLI) et target/release/rpa-tui (TUI)
+```
+
 ## Lancer
 
 ```sh
-cargo run -p rpa-gui   # GUI
-just check                   # fmt + clippy + tests + validation du ledger d'exemple
-just test                    # cargo test --workspace
-rledger check examples/ledger/main.beancount   # validation du ledger d'exemple
+just run                                     # TUI (binaire rpa-tui, crate rpa-gui)
+rpa-tui /chemin/vrai/main.beancount          # même TUI, binaire installé
+rpa check examples/ledger/main.beancount     # CLI de validation (hook pre-commit)
+rpa balances examples/ledger/main.beancount --date 2026-01-01   # soldes à une date
+just check                                   # fmt + clippy + tests + validation du ledger d'exemple
+just test                                    # cargo test --workspace
+rledger check examples/ledger/main.beancount # validation du ledger d'exemple
 ```
 
 ## Utiliser avec votre vrai ledger
@@ -49,8 +60,8 @@ vrai ledger du foyer vit hors de ce dépôt, dans sa propre arborescence
 (idéalement son propre dépôt git). Il est désigné par la chaîne de résolution
 `rpa-core::resolution`, du plus précis au plus implicite :
 
-1. **argument** : `cargo run -p rpa-gui -- /chemin/vrai/main.beancount`
-   (ou `rpa check /chemin/vrai/main.beancount`) ;
+1. **argument** : `rpa-tui /chemin/vrai/main.beancount`
+   (ou `cargo run -p rpa-gui --bin rpa-tui -- /chemin/vrai/main.beancount`) ;
 2. **variable d'environnement** : `RPA_LEDGER=/chemin/vrai/main.beancount` ;
 3. **fichier de préférences** : dans `~/.config/RustPersonnalAccounting/config.toml` :
 
@@ -119,10 +130,10 @@ croyant écrire dans le vrai ledger).
   /transactions/2025…       # un fichier par mois ; croisement par date
   README.md                 # rappel : exemple ≠ vrai ledger (hors dépôt)
 /crates
-  /rpa-core           # wrapper rustledger : load, snapshot, resolution, writer transactions (atomique)
+  /rpa-core           # wrapper rustledger : load, snapshot, resolution, writer transactions (atomique) + binaire rpa
   /rpa-budget         # budget pur : grille postes×12 mois, rollover, duplication d'année
   /rpa-git            # git2 : statut, commit (avec revalidation), historique
-  /rpa-gui            # ratatui/crossterm : état applicatif / commandes worker / vues
+  /rpa-gui            # ratatui/crossterm (binaire rpa-tui) : état applicatif / commandes worker / vues
 /docs                       # ADR (décisions d'architecture)
 ```
 
