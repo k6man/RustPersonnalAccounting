@@ -200,7 +200,8 @@ de dépendance sans effet de comportement. **En cas de doute, ouvrez un change.*
 - Branche de travail : `develop` (le travail courant est committé là, specs et
   `tasks.md` à jour dans le même commit). Tag `v0.1.0` : historique. Les releases partent de
   `main` (tag `vX.Y.Z` sur `main`, notes = section du `CHANGELOG.md`) ; `develop` reste la branche
-  d'intégration.
+  d'intégration. Le tag `v*` déclenche `.github/workflows/release.yml`, qui compile `rpa` et
+  `rpa-tui` (Linux x86_64, macOS arm64/x86_64) et attache les archives + `SHA256SUMS` à la release.
 - Un change : proposal, tasks et deltas de specs committés **avant** le code ; `openspec archive`
   dans le dernier commit du change, avec ses `tasks.md` cochés. Message : `Change <id> — <titre>`.
 - Message type pour le ledger : `ledger: AAAA-MM — saisie/édition (N fichiers)`
