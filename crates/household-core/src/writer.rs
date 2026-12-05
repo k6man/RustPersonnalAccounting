@@ -853,6 +853,15 @@ impl Drop for LedgerLock {
     }
 }
 
+/// Exécute `body` sous le verrou d'écriture du ledger, en conservant le
+/// résultat applicatif de `body` (pas de conversion `CoreError`). Destiné
+/// aux chemins qui doivent sérialiser une validation et une écriture avec
+/// les writers du ledger sans passer par eux — le commit de l'écran Git,
+/// qui valide, indexe puis commite.
+pub fn sous_verrou_ecriture<T>(main: &Path, body: impl FnOnce() -> T) -> Result<T, CoreError> {
+    with_ledger_lock(main, || Ok(body()))
+}
+
 fn with_ledger_lock<T>(
     main: &Path,
     body: impl FnOnce() -> Result<T, CoreError>,

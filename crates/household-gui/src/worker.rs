@@ -740,55 +740,78 @@ fn git_resultat(main: &Path, message: Option<&str>) -> LoadOutcome {
     };
 
     if let Some(message) = message {
-        // 1. Rien à commiter ?
-        match household_git::statut(&repo) {
-            Ok(statuts) => {
-                if statuts.is_empty() {
-                    return LoadOutcome::Refuse(
-                        "rien à commiter — aucun fichier modifié".to_string(),
-                    );
+        // Toute la séquence validation → indexation → commit tient le verrou
+        // d'écriture du ledger : une écriture concurrente ne peut pas être
+        // indexée sans avoir été validée par le writer qui la produit.
+        let resultat = household_core::writer::sous_verrou_ecriture(main, || {
+            // 1. Rien à commiter ? Un conflit de fusion non résolu bloque le
+            //    commit (libgit2 refuserait, avec un motif moins lisible).
+            match household_git::statut(&repo) {
+                Ok(statuts) => {
+                    if statuts.is_empty() {
+                        return LoadOutcome::Refuse(
+                            "rien à commiter — aucun fichier modifié".to_string(),
+                        );
+                    }
+                    let conflits: Vec<&str> = statuts
+                        .iter()
+                        .filter(|f| f.etats.contains(&household_git::EtatFichier::Conflit))
+                        .map(|f| f.chemin.as_str())
+                        .collect();
+                    if !conflits.is_empty() {
+                        return LoadOutcome::Refuse(format!(
+                            "conflit non résolu — commitez après résolution : {}",
+                            conflits.join(", ")
+                        ));
+                    }
+                }
+                Err(e) => {
+                    return LoadOutcome::Git {
+                        donnees: GitDonnees::default(),
+                        message: Some((e.to_string(), true)),
+                    };
                 }
             }
-            Err(e) => {
+            // 2. Validation du ledger (comme le hook pre-commit, mais côté app).
+            if let Err(e) = household_core::Snapshot::load(main) {
+                return LoadOutcome::Refuse(format!(
+                    "ledger invalide — commit refusé : {e}  |  corrigez avant de commiter"
+                ));
+            }
+            // 3. Index + commit.
+            if let Err(e) = household_git::tout_indexer(&repo) {
                 return LoadOutcome::Git {
                     donnees: GitDonnees::default(),
                     message: Some((e.to_string(), true)),
                 };
             }
-        }
-        // 2. Validation du ledger (comme le hook pre-commit, mais côté app).
-        if let Err(e) = household_core::Snapshot::load(main) {
-            return LoadOutcome::Refuse(format!(
-                "ledger invalide — commit refusé : {e}  |  corrigez avant de commiter"
-            ));
-        }
-        // 3. Index + commit.
-        if let Err(e) = household_git::tout_indexer(&repo) {
-            return LoadOutcome::Git {
-                donnees: GitDonnees::default(),
-                message: Some((e.to_string(), true)),
-            };
-        }
-        return match household_git::commit(&repo, message) {
-            Ok(oid) => match git_donnees(&repo) {
-                Ok(donnees) => LoadOutcome::Git {
-                    donnees,
-                    message: Some((format!("commité {oid}"), false)),
+            match household_git::commit(&repo, message) {
+                Ok(oid) => match git_donnees(&repo, main) {
+                    Ok(donnees) => LoadOutcome::Git {
+                        donnees,
+                        message: Some((format!("commité {oid}"), false)),
+                    },
+                    Err(e) => LoadOutcome::Git {
+                        donnees: GitDonnees::default(),
+                        message: Some((e.to_string(), true)),
+                    },
                 },
                 Err(e) => LoadOutcome::Git {
                     donnees: GitDonnees::default(),
                     message: Some((e.to_string(), true)),
                 },
-            },
-            Err(e) => LoadOutcome::Git {
-                donnees: GitDonnees::default(),
-                message: Some((e.to_string(), true)),
-            },
+            }
+        });
+        return match resultat {
+            Ok(outcome) => outcome,
+            Err(e) => {
+                LoadOutcome::Refuse(format!("commit refusé — verrou d'écriture du ledger : {e}"))
+            }
         };
     }
 
     // Sans message = simple lecture du statut (le déclencheur de l'écran).
-    match git_donnees(&repo) {
+    match git_donnees(&repo, main) {
         Ok(donnees) => LoadOutcome::Git {
             donnees,
             message: None,
@@ -800,13 +823,14 @@ fn git_resultat(main: &Path, message: Option<&str>) -> LoadOutcome {
     }
 }
 
-/// Assemble les données git (statut + diff résumé + historique filtré).
-fn git_donnees(repo: &household_git::Repository) -> Result<GitDonnees, String> {
+/// Assemble les données git (statut + diff résumé + historique filtré sur
+/// les chemins du ledger résolu, jamais un répertoire supposé).
+fn git_donnees(repo: &household_git::Repository, main: &Path) -> Result<GitDonnees, String> {
     let fichiers = household_git::statut(repo).map_err(|e| e.to_string())?;
     let message_suggere = household_git::suggere_message(&fichiers);
     let resume = household_git::resume_diff(repo).map_err(|e| e.to_string())?;
-    let historique =
-        household_git::historique(repo, Some("ledger"), 20).map_err(|e| e.to_string())?;
+    let chemins = household_git::chemins_ledger(repo, main);
+    let historique = household_git::historique(repo, &chemins, 20).map_err(|e| e.to_string())?;
     Ok(GitDonnees {
         disponible: true,
         fichiers,

@@ -23,6 +23,9 @@ pub enum GitErreur {
     /// Erreur libgit2.
     #[error("git : {0}")]
     Git(#[from] git2::Error),
+    /// Index non fusionné : le commit est refusé.
+    #[error("conflit non résolu : {0}")]
+    Conflit(String),
 }
 
 /// État d'un fichier par rapport à l'index et au dernier commit.
@@ -36,6 +39,8 @@ pub enum EtatFichier {
     Supprime,
     /// Renommé.
     Renomme,
+    /// En conflit de fusion (index non résolu).
+    Conflit,
 }
 
 impl EtatFichier {
@@ -47,6 +52,7 @@ impl EtatFichier {
             Self::Modifie => "modifié",
             Self::Supprime => "supprimé",
             Self::Renomme => "renommé",
+            Self::Conflit => "conflit",
         }
     }
 }
@@ -120,6 +126,17 @@ pub fn statut(repo: &Repository) -> Result<Vec<FichierStatut>, GitErreur> {
         if s.intersects(Status::WT_RENAMED | Status::INDEX_RENAMED) {
             etats.push(EtatFichier::Renomme);
         }
+        // Un changement de type (fichier ↔ répertoire, lien ↔ fichier) est
+        // signalé comme une modification : il disparaissait sinon du statut.
+        if s.intersects(Status::WT_TYPECHANGE | Status::INDEX_TYPECHANGE)
+            && !etats.contains(&EtatFichier::Modifie)
+        {
+            etats.push(EtatFichier::Modifie);
+        }
+        // Un conflit de fusion reste visible (et bloque le commit).
+        if s.contains(Status::CONFLICTED) {
+            etats.push(EtatFichier::Conflit);
+        }
         if etats.is_empty() {
             continue;
         }
@@ -147,14 +164,18 @@ pub fn tout_indexer(repo: &Repository) -> Result<(), GitErreur> {
 
 /// Crée un commit de l'index courant sur la branche HEAD.
 ///
-/// # Erreurs
-/// Propage les erreurs libgit2 (index vide compris).
+/// Refuse le commit tant que l'index contient un fichier en conflit de
+/// fusion ([`GitErreur::Conflit`]).
 ///
-/// ⚠ TOCTOU : l'application vérifie le statut avant d'appeler `commit`, mais
-/// entre les deux le depot peut etre modifie par un autre processus. Cette
-/// race condition est gardee cote app (verrouillage ou re-verification).
+/// # Erreurs
+/// Propage les erreurs libgit2 (index vide compris) et refuse un index non
+/// fusionné.
 pub fn commit(repo: &Repository, message: &str) -> Result<String, GitErreur> {
     let mut index = repo.index()?;
+    let conflits = chemins_en_conflit(&index)?;
+    if !conflits.is_empty() {
+        return Err(GitErreur::Conflit(conflits.join(", ")));
+    }
     index.write()?;
     let tree_oid = index.write_tree()?;
     let arbre = repo.find_tree(tree_oid)?;
@@ -180,6 +201,66 @@ pub fn commit(repo: &Repository, message: &str) -> Result<String, GitErreur> {
     Ok(oid_court(&oid))
 }
 
+/// Chemins des entrées d'index en conflit (dédupliqués, triés).
+fn chemins_en_conflit(index: &git2::Index) -> Result<Vec<String>, GitErreur> {
+    if !index.has_conflicts() {
+        return Ok(Vec::new());
+    }
+    let mut chemins = Vec::new();
+    for conflit in index.conflicts()? {
+        let conflit = conflit?;
+        let entree = conflit
+            .our
+            .as_ref()
+            .or(conflit.their.as_ref())
+            .or(conflit.ancestor.as_ref());
+        if let Some(entree) = entree {
+            chemins.push(String::from_utf8_lossy(&entree.path).to_string());
+        }
+    }
+    chemins.sort();
+    chemins.dedup();
+    Ok(chemins)
+}
+
+/// Chemins du ledger relatifs à la racine du dépôt, pour filtrer l'historique.
+///
+/// Le ledger peut être à la racine du dépôt (`main.beancount`,
+/// `transactions/`, `budgets/`) ou dans un sous-répertoire.
+#[must_use]
+pub fn chemins_ledger(repo: &Repository, main: &Path) -> Vec<String> {
+    let secours = || {
+        vec![
+            "main.beancount".to_string(),
+            "transactions".to_string(),
+            "budgets".to_string(),
+        ]
+    };
+    let Some(workdir) = repo.workdir() else {
+        return secours();
+    };
+    let racine = main.parent().unwrap_or(workdir);
+    let (Ok(racine), Ok(workdir)) = (racine.canonicalize(), workdir.canonicalize()) else {
+        return secours();
+    };
+    let Ok(prefixe) = racine.strip_prefix(&workdir) else {
+        return secours();
+    };
+    let prefixe = prefixe.to_string_lossy().replace('\\', "/");
+    let joindre = |nom: &str| {
+        if prefixe.is_empty() {
+            nom.to_string()
+        } else {
+            format!("{prefixe}/{nom}")
+        }
+    };
+    vec![
+        joindre("main.beancount"),
+        joindre("transactions"),
+        joindre("budgets"),
+    ]
+}
+
 /// Identité du committer : config git du dépôt/global, repli local si absente.
 fn identite(repo: &Repository) -> (String, String) {
     let config = repo.config().ok();
@@ -195,26 +276,36 @@ fn identite(repo: &Repository) -> (String, String) {
 }
 
 /// Historique (du plus récent), éventuellement limité aux commits touchant
-/// `chemin` (préfixe de chemin relatif au dépôt).
+/// au moins un des `chemins` (préfixes relatifs à la racine du dépôt).
+///
+/// Un dépôt sans aucun commit rend un historique vide.
 ///
 /// # Erreurs
 /// Propage les erreurs libgit2.
 pub fn historique(
     repo: &Repository,
-    chemin: Option<&str>,
+    chemins: &[String],
     limite: usize,
 ) -> Result<Vec<CommitInfo>, GitErreur> {
+    // HEAD non née (dépôt fraîchement initialisé) : aucun commit, et
+    // `push_head` échouerait (« reference 'refs/heads/main' not found »).
+    if repo.head().is_err() {
+        return Ok(Vec::new());
+    }
     let mut revwalk = repo.revwalk()?;
     revwalk.set_sorting(Sort::TIME)?;
-    revwalk.push_head()?;
+    if let Err(e) = revwalk.push_head() {
+        return match e.code() {
+            git2::ErrorCode::UnbornBranch | git2::ErrorCode::NotFound => Ok(Vec::new()),
+            _ => Err(e.into()),
+        };
+    }
 
     let mut out = Vec::new();
     for oid in revwalk {
         let oid = oid?;
         let commit = repo.find_commit(oid)?;
-        if let Some(chemin) = chemin
-            && !touche_chemin(&commit, chemin)?
-        {
+        if !chemins.is_empty() && !touche_chemins(&commit, chemins)? {
             continue;
         }
         let time = commit.time();
@@ -234,6 +325,16 @@ pub fn historique(
         }
     }
     Ok(out)
+}
+
+/// Le commit touche-t-il au moins un de ces chemins ?
+fn touche_chemins(commit: &git2::Commit, chemins: &[String]) -> Result<bool, GitErreur> {
+    for chemin in chemins {
+        if touche_chemin(commit, chemin)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Le commit touche-t-il ce chemin ? Compare l'entrée d'arbre avec celle de
@@ -275,8 +376,12 @@ pub fn resume_diff(repo: &Repository) -> Result<ResumeDiff, GitErreur> {
         .ok()
         .and_then(|reference| reference.peel_to_tree().ok());
     let mut options = git2::DiffOptions::new();
-    // Les fichiers non suivis comptent aussi (nouvelles transactions).
-    options.include_untracked(true).recurse_untracked_dirs(true);
+    // Les fichiers non suivis comptent aussi (nouvelles transactions),
+    // contenu compris : sinon un fichier neuf affiche 0 insertion.
+    options
+        .include_untracked(true)
+        .recurse_untracked_dirs(true)
+        .show_untracked_content(true);
     let diff = repo.diff_tree_to_workdir_with_index(head_arbre.as_ref(), Some(&mut options))?;
     let stats = diff.stats()?;
     Ok(ResumeDiff {
@@ -298,8 +403,15 @@ pub fn suggere_message(fichiers: &[FichierStatut]) -> String {
         let position = morceaux.iter().position(|m| *m == "transactions")?;
         let annee = morceaux.get(position + 1)?;
         let fichier = morceaux.get(position + 2)?;
-        if annee.len() == 4 && fichier.ends_with(".beancount") && fichier.len() >= 2 {
-            Some(format!("{annee}-{}", &fichier[..2]))
+        let mois = fichier.strip_suffix(".beancount")?;
+        // Deux chiffres ASCII exactement : un nom non ASCII (ex. « € ») ne
+        // doit pas être découpé en octets (panic) mais ignoré.
+        if annee.len() == 4
+            && annee.chars().all(|c| c.is_ascii_digit())
+            && mois.len() == 2
+            && mois.chars().all(|c| c.is_ascii_digit())
+        {
+            Some(format!("{annee}-{mois}"))
         } else {
             None
         }
@@ -311,22 +423,28 @@ pub fn suggere_message(fichiers: &[FichierStatut]) -> String {
     mois.sort();
     mois.dedup();
 
+    let accord = |n: usize| if n > 1 { "s" } else { "" };
     if let Some(premier) = mois.first() {
         let n = fichiers.len();
-        let pluriel = if n > 1 { "s" } else { "" };
         if mois.len() == 1 {
-            format!("ledger: {premier} — saisie/édition ({n} fichier{pluriel})")
+            format!(
+                "ledger: {premier} — saisie/édition ({n} fichier{})",
+                accord(n)
+            )
         } else {
             format!(
-                "ledger: {} → {} — saisie/édition ({} fichiers)",
+                "ledger: {} → {} — saisie/édition ({} fichier{})",
                 premier,
                 mois.last().unwrap_or(premier),
-                n
+                n,
+                accord(n)
             )
         }
     } else if fichiers.iter().any(|f| f.chemin.starts_with("budgets/")) {
-        format!("ledger: budgets — édition ({})", fichiers.len())
+        let n = fichiers.len();
+        format!("ledger: budgets — édition ({n} fichier{})", accord(n))
     } else {
-        format!("ledger: mise à jour ({} fichiers)", fichiers.len())
+        let n = fichiers.len();
+        format!("ledger: mise à jour ({n} fichier{})", accord(n))
     }
 }

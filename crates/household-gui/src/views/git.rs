@@ -13,6 +13,8 @@ use ratatui::{
     widgets::{Block, Borders, Paragraph, Row, Table},
 };
 
+use household_git::EtatFichier;
+
 use crate::app::ActionClique;
 use crate::widgets::text_input::TextInput;
 use crate::worker::GitDonnees;
@@ -100,18 +102,28 @@ pub fn afficher(
         ])
         .split(area);
 
-    // 1. Résumé du diff.
+    // 1. Résumé du diff (+ conflits de fusion, qui bloquent le commit).
     let resume = &git.resume;
-    let resume_texte = Paragraph::new(format!(
+    let conflits: Vec<&str> = git
+        .fichiers
+        .iter()
+        .filter(|f| f.etats.contains(&EtatFichier::Conflit))
+        .map(|f| f.chemin.as_str())
+        .collect();
+    let mut resume_ligne = format!(
         " Fichiers : {} | Insertions : {} | Suppressions : {}",
         resume.fichiers, resume.insertions, resume.suppressions
-    ))
-    .block(
-        Block::default()
-            .borders(Borders::ALL)
-            .title(" Diff HEAD → Index "),
-    )
-    .style(Style::default().fg(Color::White));
+    );
+    if !conflits.is_empty() {
+        resume_ligne.push_str(&format!("\n Conflit non résolu : {}", conflits.join(", ")));
+    }
+    let resume_texte = Paragraph::new(resume_ligne)
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(" Diff HEAD → Index "),
+        )
+        .style(Style::default().fg(Color::White));
     f.render_widget(resume_texte, chunks[0]);
 
     // 2. Zone de saisie du message de commit (focus + caret synchronisés au
@@ -131,8 +143,8 @@ pub fn afficher(
         .style(style_message);
     f.render_widget(message_paragraph, chunks[1]);
 
-    // 3. Bouton commit.
-    let commit_disponible = resume.fichiers > 0;
+    // 3. Bouton commit — refusé tant qu'un conflit n'est pas résolu.
+    let commit_disponible = resume.fichiers > 0 && conflits.is_empty();
     let message_saisi = !etat.message.value.trim().is_empty();
     let commit_style = if etat.champ_actif == ChampGit::Commit && commit_disponible {
         Style::default()
@@ -146,7 +158,9 @@ pub fn afficher(
     };
     let bouton_commit = Paragraph::new(format!(
         " [ {} ] ",
-        if commit_disponible {
+        if !conflits.is_empty() {
+            "Conflit non résolu"
+        } else if resume.fichiers > 0 {
             "Commiter"
         } else {
             "Rien à commiter"
