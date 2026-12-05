@@ -18,7 +18,7 @@ just check          # fmt-check + clippy -D warnings + cargo test --workspace + 
 just run            # TUI (cargo run -p household-gui)
 cargo test -p household-gui --test gui_tui                # tous les tests TUI
 cargo test -p household-gui --test budget_gui grille_2026 # un seul test
-cargo run -q -p household-core --bin household-cli -- check examples/ledger/main.beancount  # repli si rledger absent
+cargo run -q -p household-core --bin rpa -- check examples/ledger/main.beancount  # repli si rledger absent
 openspec validate --all --strict   # specs et changes valides (contrôle de forme uniquement)
 just verifier-specs # traçabilité spec → test (déjà dans `just check`)
 ```
@@ -136,7 +136,7 @@ de dépendance sans effet de comportement. **En cas de doute, ouvrez un change.*
 
 - `crates/household-core` : wrapper rustledger — `Snapshot::load` (balances/validation)
   + writer transactionnel (`append_transaction`, `replace_transaction`, `remove_transaction`,
-  `monthly_file`) + binaire `household-cli` (hook pre-commit).
+  `monthly_file`) + binaire `rpa` (hook pre-commit).
 - `crates/household-budget` : logique budgétaire **pure** (`BudgetGrid`,
   `RolloverSeries`, `duplicate_year`, `writer::set_cell` / `set_comment` / `write_year`,
   commentaires). Tout testé sans GUI ; la comparaison budget vs réel se calcule dans

@@ -1,4 +1,4 @@
-//! Tests d'intégration du binaire `household-cli` (repli du hook
+//! Tests d'intégration du binaire `rpa` (repli du hook
 //! `pre-commit` et artefact CI) : codes de sortie de `check`, analyse des
 //! arguments de `balances`. Ledgers construits dans un scratch, jamais dans
 //! `examples/ledger/`.
@@ -10,7 +10,7 @@ use std::process::Command;
 
 use household_core::VAR_ENV;
 
-const BIN: &str = env!("CARGO_BIN_EXE_household-cli");
+const BIN: &str = env!("CARGO_BIN_EXE_rpa");
 
 const VALIDE: &str = "\
 2026-01-01 open Assets:Cash EUR
@@ -68,7 +68,7 @@ fn cli(args: &[&str]) -> Sortie {
         .args(args)
         .env_remove(VAR_ENV)
         .output()
-        .expect("exécution de household-cli");
+        .expect("exécution de rpa");
     Sortie {
         code: output.status.code().expect("code de sortie"),
         stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
@@ -185,7 +185,7 @@ fn balances_date_seule_resout_le_ledger_et_filtre_a_la_date() {
         .args(["balances", "--date", "2026-01-15"])
         .env(VAR_ENV, &main)
         .output()
-        .expect("exécution de household-cli");
+        .expect("exécution de rpa");
     common::cleanup(&racine);
     assert_eq!(output.status.code(), Some(0));
     let stdout = String::from_utf8_lossy(&output.stdout);

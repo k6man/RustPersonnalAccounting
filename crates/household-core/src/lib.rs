@@ -12,7 +12,7 @@
 //! - **Écriture** : [`writer`] — append/remplacement/suppression canoniques,
 //!   temporaire + rename, pré-vérification sur copie scratch puis
 //!   revalidation du ledger réel, verrou `.write.lock`.
-//! - **CLI** : `household-cli check` / `balances` (binaire du crate), appelé
+//! - **CLI** : `rpa check` / `balances` (binaire du crate), appelé
 //!   par `githooks/pre-commit` en repli de `rledger` et par la CI.
 //!
 //! Convention de type : `rustledger_core::NaiveDate` (jiff) pour les dates,

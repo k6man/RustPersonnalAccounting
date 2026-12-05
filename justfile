@@ -40,8 +40,8 @@ test:
 check-ledger:
     @if command -v rledger >/dev/null; then rledger check examples/ledger/main.beancount; \
     else \
-      echo "rledger absent — repli household-cli (binaire du crate household-core)"; \
-      cargo run -q -p household-core --bin household-cli -- check examples/ledger/main.beancount; \
+      echo "rledger absent — repli rpa (binaire du crate household-core)"; \
+      cargo run -q -p household-core --bin rpa -- check examples/ledger/main.beancount; \
     fi
 
 openspec-validate:

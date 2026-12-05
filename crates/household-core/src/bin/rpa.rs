@@ -1,11 +1,11 @@
-//! CLI `household-cli` : validation et soldes du ledger.
+//! CLI `rpa` : validation et soldes du ledger.
 //!
 //! Rôle : repli canonique du hook `pre-commit` (quand `rledger` n'est pas
 //! installé) et artefact CI. Usage :
 //!
 //! ```text
-//! household-cli check [<main.beancount>]    # exit 0 valide, 1 invalide, 2 usage
-//! household-cli balances [<main.beancount>] [--date AAAA-MM-JJ]
+//! rpa check [<main.beancount>]    # exit 0 valide, 1 invalide, 2 usage
+//! rpa balances [<main.beancount>] [--date AAAA-MM-JJ]
 //! ```
 //!
 //! Les arguments de `balances` sont acceptés dans n'importe quel ordre ; la
@@ -21,7 +21,7 @@ use household_core::{ModeLedger, Snapshot, Through, VAR_ENV, resoudre_ledger};
 use rustledger_core::NaiveDate;
 use rustledger_loader::ErrorSeverity;
 
-const USAGE: &str = "usage: household-cli check [<main.beancount>]\n       household-cli balances [<main.beancount>] [--date AAAA-MM-JJ]\n\nbalances : arguments dans n'importe quel ordre, valeur de --date dans l'argument suivant";
+const USAGE: &str = "usage: rpa check [<main.beancount>]\n       rpa balances [<main.beancount>] [--date AAAA-MM-JJ]\n\nbalances : arguments dans n'importe quel ordre, valeur de --date dans l'argument suivant";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

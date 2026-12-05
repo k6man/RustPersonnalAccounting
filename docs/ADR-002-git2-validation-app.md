@@ -13,7 +13,7 @@ pour la GUI :
    consultative.
 
 Par ailleurs, le hook `pre-commit` existant valide le ledger avec
-`household-cli` — mais libgit2 (comme les API git programmatiques) **n'exécute
+`rpa` — mais libgit2 (comme les API git programmatiques) **n'exécute
 pas les hooks**.
 
 ## Décision

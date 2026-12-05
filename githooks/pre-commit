@@ -32,7 +32,7 @@ if command -v rledger >/dev/null 2>&1; then
   rledger check "$cible"
 elif [ -f Cargo.toml ]; then
   # Repli : la CLI maison (crate household-core, depuis le jalon 2).
-  cargo run -q -p household-core --bin household-cli -- check "$cible"
+  cargo run -q -p household-core --bin rpa -- check "$cible"
 else
   echo "ERREUR: ni 'rledger' ni le workspace Cargo pour valider le ledger." >&2
   echo "Installez rustledger : brew install rustledger" >&2

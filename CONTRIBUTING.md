@@ -20,7 +20,7 @@ recette, jamais éditées par des outils).
 just check          # fmt-check + clippy -D warnings + cargo test --workspace + rledger check
 just run            # GUI (cargo run -p household-gui)
 cargo test -p household-gui --test budget_gui grille_2026   # un seul test
-cargo run -q -p household-core --bin household-cli -- check examples/ledger/main.beancount   # repli si rledger absent
+cargo run -q -p household-core --bin rpa -- check examples/ledger/main.beancount   # repli si rledger absent
 ```
 
 - **Clippy et tests verts avec `-D warnings`** ; `unsafe_code = "forbid"` (lints

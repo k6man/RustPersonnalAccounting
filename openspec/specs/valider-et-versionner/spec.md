@@ -7,7 +7,7 @@ Vérifier que le ledger est valide et le sauvegarder dans git, depuis l'applicat
 
 ### Requirement: Commande check
 
-Le système SHALL fournir `household-cli check [<main.beancount>]` avec les codes de sortie 0 (aucune
+Le système SHALL fournir `rpa check [<main.beancount>]` avec les codes de sortie 0 (aucune
 erreur fatale), 1 (erreur fatale, y compris erreur de chargement) et 2 (usage). Les avertissements
 MUST être affichés sans changer le code de sortie : seules les erreurs fatales rendent le ledger
 invalide, comme pour `rledger check` et pour la pré-vérification du writer.
@@ -34,7 +34,7 @@ invalide, comme pour `rledger check` et pour la pré-vérification du writer.
 
 ### Requirement: Commande balances
 
-Le système SHALL fournir `household-cli balances [<main>] [--date AAAA-MM-JJ]` affichant les soldes
+Le système SHALL fournir `rpa balances [<main>] [--date AAAA-MM-JJ]` affichant les soldes
 par compte et devise à la date donnée (incluse), ou à la fin du ledger. La valeur de `--date` MUST
 être l'argument suivant ; la forme collée `--date=…` MUST être refusée en code d'usage 2 avec un
 message qui rappelle la forme attendue. Chemin et `--date` MUST être acceptés dans n'importe quel
@@ -69,7 +69,7 @@ ordre, et tout usage fautif MUST sortir en 2.
 
 Le système SHALL fournir un hook `githooks/pre-commit` qui valide le ledger du dépôt courant
 (`main.beancount` à la racine, ou `examples/ledger/main.beancount` dans le dépôt logiciel), via
-`rledger` ou en repli `household-cli`, et refuse le commit en cas d'erreur fatale. Les avertissements
+`rledger` ou en repli `rpa`, et refuse le commit en cas d'erreur fatale. Les avertissements
 seuls MUST NOT bloquer le commit.
 
 #### Scenario: Commit invalide
@@ -85,7 +85,7 @@ seuls MUST NOT bloquer le commit.
 #### Scenario: Avertissements seuls
 
 - **WHEN** le ledger du commit ne contient que des avertissements de validation
-- **THEN** le repli `household-cli` sort en 0 et le commit est autorisé
+- **THEN** le repli `rpa` sort en 0 et le commit est autorisé
 
 ### Requirement: Statut par fichier
 
