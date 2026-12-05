@@ -6,7 +6,11 @@
 //! ```text
 //! rpa check [<main.beancount>]    # exit 0 valide, 1 invalide, 2 usage
 //! rpa balances [<main.beancount>] [--date AAAA-MM-JJ]
+//! rpa --version                   # version du binaire, exit 0
 //! ```
+//!
+//! `--version` répond sans toucher au disque : la version vient de
+//! `Cargo.toml` à la compilation, aucune résolution de ledger n'est lancée.
 //!
 //! Les arguments de `balances` sont acceptés dans n'importe quel ordre ; la
 //! valeur de `--date` est l'argument **suivant** (forme séparée uniquement,
@@ -21,7 +25,7 @@ use rpa_core::{ModeLedger, Snapshot, Through, VAR_ENV, resoudre_ledger};
 use rustledger_core::NaiveDate;
 use rustledger_loader::ErrorSeverity;
 
-const USAGE: &str = "usage: rpa check [<main.beancount>]\n       rpa balances [<main.beancount>] [--date AAAA-MM-JJ]\n\nbalances : arguments dans n'importe quel ordre, valeur de --date dans l'argument suivant";
+const USAGE: &str = "usage: rpa check [<main.beancount>]\n       rpa balances [<main.beancount>] [--date AAAA-MM-JJ]\n       rpa --version\n\nbalances : arguments dans n'importe quel ordre, valeur de --date dans l'argument suivant";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -29,6 +33,17 @@ fn main() {
 }
 
 fn run(args: &[String]) -> i32 {
+    // `--version` répond avant tout : ni sous-commande, ni résolution de
+    // ledger. Comme les autres commandes, il n'admet aucun argument en trop.
+    if args.first().map(String::as_str) == Some("--version") {
+        if args.len() == 1 {
+            println!("rpa {}", env!("CARGO_PKG_VERSION"));
+            return 0;
+        }
+        eprintln!("✗ --version ne prend aucun argument");
+        eprintln!("{USAGE}");
+        return 2;
+    }
     let Some(command) = args.first().map(String::as_str) else {
         eprintln!("{USAGE}");
         return 2;

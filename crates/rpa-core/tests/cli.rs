@@ -240,6 +240,53 @@ fn balances_date_sans_valeur_sort_en_deux() {
     );
 }
 
+// spec: valider-et-versionner/Version du binaire/Version affichée
+#[test]
+fn version_affiche_la_version_du_workspace() {
+    let sortie = cli(&["--version"]);
+    let attendu = format!("rpa {}", env!("CARGO_PKG_VERSION"));
+    assert_eq!(sortie.code, 0, "stderr: {}", sortie.stderr);
+    assert!(
+        sortie.stdout.contains(&attendu),
+        "la version du workspace doit être affichée ({attendu}) : {}",
+        sortie.stdout
+    );
+    assert!(
+        sortie.stderr.is_empty(),
+        "la version ne doit produire aucun diagnostic : {}",
+        sortie.stderr
+    );
+}
+
+// spec: valider-et-versionner/Version du binaire/Aucun ledger requis
+#[test]
+fn version_sans_ledger_resolu_sort_en_zero() {
+    let output = Command::new(BIN)
+        .arg("--version")
+        .env(VAR_ENV, "/chemin/inexistant/main.beancount")
+        .output()
+        .expect("exécution de rpa");
+    assert_eq!(output.status.code(), Some(0));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains(env!("CARGO_PKG_VERSION")),
+        "la version doit être affichée malgré le ledger introuvable : {stdout}"
+    );
+}
+
+// spec: valider-et-versionner/Version du binaire/Argument en trop
+#[test]
+fn version_avec_argument_sort_en_deux() {
+    let sortie = cli(&["--version", "check"]);
+    assert_eq!(sortie.code, 2, "stderr: {}", sortie.stderr);
+    assert!(
+        sortie.stderr.contains("--version ne prend aucun argument"),
+        "le motif doit être explicite : {}",
+        sortie.stderr
+    );
+    assert!(sortie.stderr.contains("usage"), "{}", sortie.stderr);
+}
+
 #[test]
 fn balances_option_inconnue_ou_argument_en_trop_sort_en_deux() {
     let (racine, main) = ledger(VALIDE, "valide");

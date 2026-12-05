@@ -20,7 +20,7 @@
       `openspec/specs-tests-non-couverts.txt`
 - [x] 2.2 `just check` complet (fmt-check, clippy `-D warnings`, tests workspace, `rledger check`,
       `openspec validate`, `verifier-specs`) — vérifier : vert
-- [ ] 2.3 Archive (`openspec archive 2026-12-05-version-cli`) dans le dernier commit du change, puis
+- [x] 2.3 Archive (`openspec archive 2026-12-05-version-cli`) dans le dernier commit du change, puis
       `openspec validate --all --strict` — vérifier : aucune capability en échec
 
 ## Hors périmètre
