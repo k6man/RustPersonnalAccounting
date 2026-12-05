@@ -65,7 +65,6 @@ piloter-budget/Compatibilité Fava/Round-trip
 piloter-budget/Grille postes × 12 mois/Directive datée en milieu de mois
 piloter-budget/Grille postes × 12 mois/Poste sans directive en vigueur
 piloter-budget/Grille postes × 12 mois/Réel avant le début d'effet
-piloter-budget/Modification d'une cellule/Confirmation du diff
 piloter-budget/Rollover « cumul annuel »/Dépassement
 piloter-budget/Rollover « cumul annuel »/Mois sous le budget
 regler-application/Contenu limité aux réglages/Bascule du rollover

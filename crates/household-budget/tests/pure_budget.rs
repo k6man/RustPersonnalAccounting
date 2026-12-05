@@ -612,3 +612,102 @@ fn bornes_de_fenetres_mensuelles_sont_exactes() {
         "2027-01-01"
     );
 }
+
+// ---------------------------------------------------- aperçu du diff ---
+
+fn directive(
+    date: &str,
+    compte: &str,
+    montant: Decimal,
+    devise: &str,
+) -> household_budget::DirectiveBudget {
+    household_budget::DirectiveBudget {
+        date: date.parse().expect("date ISO"),
+        compte: compte.to_string(),
+        intervalle: "monthly".to_string(),
+        montant,
+        devise: devise.to_string(),
+    }
+}
+
+#[test]
+fn apercu_reecrit_la_directive_du_premier() {
+    let vues = vec![directive("2026-01-01", "Expenses:Test", dec!(30.00), "EUR")];
+    let apercu = household_budget::apercu_cellule(
+        "2026-01-01".parse().unwrap(),
+        "Expenses:Test",
+        "EUR",
+        dec!(40.00),
+        &vues,
+    );
+    assert_eq!(apercu.resume(), "Réécrire la directive du 1er");
+    assert_eq!(
+        apercu.lignes(),
+        vec![
+            "- 2026-01-01 custom \"budget\" Expenses:Test \"monthly\" 30.00 EUR".to_string(),
+            "+ 2026-01-01 custom \"budget\" Expenses:Test \"monthly\" 40.00 EUR".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn apercu_cree_une_directive_sans_toucher_l_heritage() {
+    let vues = vec![directive("2026-01-01", "Expenses:Test", dec!(30.00), "EUR")];
+    let apercu = household_budget::apercu_cellule(
+        "2026-06-01".parse().unwrap(),
+        "Expenses:Test",
+        "EUR",
+        dec!(50.00),
+        &vues,
+    );
+    assert_eq!(apercu.resume(), "Créer une directive au 1er");
+    assert_eq!(
+        apercu.lignes(),
+        vec![
+            "  2026-01-01 custom \"budget\" Expenses:Test \"monthly\" 30.00 EUR (inchangée)"
+                .to_string(),
+            "+ 2026-06-01 custom \"budget\" Expenses:Test \"monthly\" 50.00 EUR".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn apercu_ne_change_rien_quand_le_montant_est_deja_celui_en_vigueur() {
+    let vues = vec![directive("2026-01-01", "Expenses:Test", dec!(30.00), "EUR")];
+    let heritage = household_budget::apercu_cellule(
+        "2026-06-01".parse().unwrap(),
+        "Expenses:Test",
+        "EUR",
+        dec!(30.00),
+        &vues,
+    );
+    assert_eq!(heritage, household_budget::ApercuCellule::Inchange);
+    let meme_mois = household_budget::apercu_cellule(
+        "2026-01-01".parse().unwrap(),
+        "Expenses:Test",
+        "EUR",
+        dec!(30.00),
+        &vues,
+    );
+    assert_eq!(meme_mois, household_budget::ApercuCellule::Inchange);
+}
+
+#[test]
+fn apercu_ignore_les_directives_des_autres_devises_et_comptes() {
+    let vues = vec![
+        directive("2026-01-01", "Expenses:Test", dec!(99.00), "USD"),
+        directive("2026-01-01", "Expenses:Autre", dec!(77.00), "EUR"),
+    ];
+    let apercu = household_budget::apercu_cellule(
+        "2026-01-01".parse().unwrap(),
+        "Expenses:Test",
+        "EUR",
+        dec!(10.00),
+        &vues,
+    );
+    assert_eq!(
+        apercu.lignes(),
+        vec!["+ 2026-01-01 custom \"budget\" Expenses:Test \"monthly\" 10.00 EUR".to_string()],
+        "aucune directive EUR de ce compte : création"
+    );
+}

@@ -29,4 +29,5 @@ pub use commentaires::{commentaires, nettoie};
 pub use duplicate::{DuplicationError, duplicate_year, interval_keyword};
 pub use grid::{BudgetGrid, ColumnTotal, GridCell, GridRow};
 pub use rollover::RolloverSeries;
+pub use writer::{ApercuCellule, DirectiveBudget, apercu_cellule};
 pub use writer::{budget_directive, budget_file, set_cell, set_comment, write_year};

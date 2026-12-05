@@ -9,14 +9,15 @@ use ratatui::{
     Frame,
     layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
-    widgets::{Block, Borders, Cell, Paragraph, Row, Table},
+    text::Line,
+    widgets::{Block, Borders, Cell, Clear, Paragraph, Row, Table, Wrap},
 };
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::app::ActionClique;
 use crate::fmt::{eur, nombre};
 use crate::widgets::text_input::TextInput;
-use household_budget::BudgetGrid;
+use household_budget::{ApercuCellule, BudgetGrid, DirectiveBudget};
 use rust_decimal::Decimal;
 use rustledger_core::NaiveDate;
 
@@ -70,6 +71,9 @@ pub struct UiState {
     /// y vont) — `None` hors édition. Validée par Entrée, annulée par Esc ;
     /// texte vide (après nettoyage) = suppression du commentaire.
     pub edition_commentaire: Option<EditionCommentaire>,
+    /// Diff de confirmation en attente : présenté avant tout envoi de
+    /// commande d'écriture d'une cellule. `None` = rien en attente.
+    pub confirmation: Option<ConfirmationDiff>,
     /// Première ligne de données affichée (offset de défilement vertical).
     pub defilement: usize,
     /// Nombre de lignes de données visibles, mesuré au dernier rendu —
@@ -101,6 +105,17 @@ pub struct EditionCommentaire {
     pub input: TextInput,
 }
 
+/// Diff présenté avant l'envoi d'une écriture de cellule : la commande est
+/// **mémorisée** (jamais envoyée) tant que l'utilisateur n'a pas confirmé.
+#[derive(Debug, Clone)]
+pub struct ConfirmationDiff {
+    /// Écriture à envoyer après confirmation.
+    pub action: ActionBudget,
+    /// Lignes concernées (`-` ancienne, `+` nouvelle) — calculées par
+    /// `household-budget`, pas par la vue.
+    pub apercu: ApercuCellule,
+}
+
 impl UiState {
     pub fn nouveau(annee: i16) -> Self {
         Self {
@@ -110,6 +125,7 @@ impl UiState {
             posting_selectionne: 0,
             edition: None,
             edition_commentaire: None,
+            confirmation: None,
             defilement: 0,
             visibles: 0,
         }
@@ -183,6 +199,34 @@ fn style_selection() -> Style {
 /// Dessine l'écran budget dans la zone `area`. `commentaires` est la map
 /// compte → note de l'année affichée (lue depuis le ledger).
 pub fn afficher(
+    f: &mut Frame,
+    area: Rect,
+    grille: Option<&BudgetGrid>,
+    etat: &mut UiState,
+    commentaires: &BTreeMap<String, String>,
+    rollover_actif: &dyn Fn(&str) -> bool,
+    zones_cliquables: &mut Vec<(Rect, ActionClique)>,
+) -> Option<ActionBudget> {
+    let action = afficher_grille(
+        f,
+        area,
+        grille,
+        etat,
+        commentaires,
+        rollover_actif,
+        zones_cliquables,
+    );
+    // Diff en attente : superposé à la grille, il prime à l'écran comme au
+    // clavier (Entrée écrit, Échap annule).
+    if let Some(confirmation) = &etat.confirmation {
+        afficher_confirmation(f, area, confirmation);
+    }
+    action
+}
+
+/// Rendu de la grille budgétaire (le diff de confirmation est superposé par
+/// [`afficher`]).
+fn afficher_grille(
     f: &mut Frame,
     area: Rect,
     grille: Option<&BudgetGrid>,
@@ -485,6 +529,34 @@ pub fn afficher(
     None
 }
 
+/// Modale du diff de confirmation, superposée à la grille (`Clear` + zone
+/// centrée, même grammaire visuelle que la modale de suppression).
+pub fn afficher_confirmation(f: &mut Frame, area: Rect, confirmation: &ConfirmationDiff) {
+    let diff = confirmation.apercu.lignes();
+    let hauteur = u16::try_from(diff.len()).unwrap_or(0) + 4;
+    let zone = crate::app::rect_centre(78, hauteur, area);
+    f.render_widget(Clear, zone);
+
+    let mut texte = vec![Line::from(format!(" {}", confirmation.apercu.resume()))];
+    texte.extend(
+        diff.into_iter()
+            .map(|ligne| Line::from(format!(" {ligne}"))),
+    );
+    texte.push(Line::from(" Entrée : écrire — Échap : annuler"));
+
+    let style = Style::default().fg(Color::White).bg(Color::Red);
+    let modal = Paragraph::new(texte)
+        .style(style)
+        .wrap(Wrap { trim: false })
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(" Confirmer l'écriture du budget ")
+                .style(style),
+        );
+    f.render_widget(modal, zone);
+}
+
 /// Gère un événement clavier pour le budget. `commentaires` est la map
 /// compte → note de l'année affichée (pré-remplissage de l'éditeur).
 /// `rollover_actif` indique si le rollover est actif pour une famille (affichage futur).
@@ -492,10 +564,28 @@ pub fn on_key(
     key: KeyEvent,
     etat: &mut UiState,
     grille: Option<&BudgetGrid>,
+    directives: &[DirectiveBudget],
     commentaires: &BTreeMap<String, String>,
     _rollover_actif: &dyn Fn(&str) -> bool,
 ) -> Option<ActionBudget> {
     use crossterm::event::KeyCode;
+
+    // Diff de confirmation ouvert : il prime sur tout le reste de l'écran.
+    // Entrée envoie l'écriture mémorisée, Échap l'abandonne ; les autres
+    // touches sont consommées sans effet (ni navigation, ni commande globale).
+    if etat.confirmation.is_some() {
+        return match key.code {
+            KeyCode::Enter => etat
+                .confirmation
+                .take()
+                .map(|confirmation| confirmation.action),
+            KeyCode::Esc => {
+                etat.confirmation = None;
+                None
+            }
+            _ => None,
+        };
+    }
 
     // Édition du commentaire ouverte : toutes les touches y vont (le texte
     // peut contenir r, l, e, x…). Entrée valide (texte nettoyé, vide =
@@ -579,7 +669,21 @@ pub fn on_key(
                     montant,
                 };
                 etat.edition = None;
-                Some(action)
+                // Diff de confirmation : l'écriture est montrée avant d'être
+                // envoyée. Un montant déjà en vigueur n'écrit rien du tout
+                // (le fichier reste identique à l'octet).
+                let apercu = household_budget::apercu_cellule(
+                    date,
+                    &ligne.account,
+                    &ligne.currency,
+                    montant,
+                    directives,
+                );
+                if apercu == ApercuCellule::Inchange {
+                    return None;
+                }
+                etat.confirmation = Some(ConfirmationDiff { action, apercu });
+                None
             }
             KeyCode::Esc => {
                 etat.edition = None;

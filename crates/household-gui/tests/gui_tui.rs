@@ -1544,6 +1544,7 @@ fn budget_action_edition_cellule_retourne_none_si_grille_vide() {
         key(KeyCode::Char('e'), KeyModifiers::NONE),
         &mut etat,
         grille,
+        &[],
         &commentaires_vide(),
         &|_| false,
     );
@@ -1581,6 +1582,7 @@ fn budget_e_ouvre_l_edition_pre_remplie_sans_ecrire() {
         key(KeyCode::Char('e'), KeyModifiers::NONE),
         &mut etat,
         Some(&grille),
+        &[],
         &commentaires_vide(),
         &|_| false,
     );
@@ -1603,6 +1605,7 @@ fn budget_edition_entree_valide_avec_montant_saisi() {
         key(KeyCode::Char('e'), KeyModifiers::NONE),
         &mut etat,
         Some(&grille),
+        &[],
         &commentaires_vide(),
         &|_| false,
     );
@@ -1610,10 +1613,27 @@ fn budget_edition_entree_valide_avec_montant_saisi() {
 
     // Saisie d'un nouveau montant (virgule décimale acceptée).
     etat.edition.as_mut().unwrap().input.value = "12,5".to_string();
+    // Entrée présente d'abord le diff : aucune écriture n'est demandée.
     let action = budget::on_key(
         key(KeyCode::Enter, KeyModifiers::NONE),
         &mut etat,
         Some(&grille),
+        &[],
+        &commentaires_vide(),
+        &|_| false,
+    );
+    assert!(action.is_none(), "aucune commande avant confirmation");
+    assert!(
+        etat.confirmation.is_some(),
+        "le diff de confirmation est présenté"
+    );
+
+    // Entrée sur le diff : l'écriture part, une seule fois.
+    let action = budget::on_key(
+        key(KeyCode::Enter, KeyModifiers::NONE),
+        &mut etat,
+        Some(&grille),
+        &[],
         &commentaires_vide(),
         &|_| false,
     );
@@ -1644,6 +1664,7 @@ fn budget_edition_esc_annule_sans_ecrire() {
         key(KeyCode::Char('e'), KeyModifiers::NONE),
         &mut etat,
         Some(&grille),
+        &[],
         &commentaires_vide(),
         &|_| false,
     );
@@ -1653,6 +1674,7 @@ fn budget_edition_esc_annule_sans_ecrire() {
         key(KeyCode::Esc, KeyModifiers::NONE),
         &mut etat,
         Some(&grille),
+        &[],
         &commentaires_vide(),
         &|_| false,
     );
@@ -1669,6 +1691,7 @@ fn budget_edition_montant_invalide_garde_ouverte() {
         key(KeyCode::Char('e'), KeyModifiers::NONE),
         &mut etat,
         Some(&grille),
+        &[],
         &commentaires_vide(),
         &|_| false,
     );
@@ -1678,6 +1701,7 @@ fn budget_edition_montant_invalide_garde_ouverte() {
         key(KeyCode::Enter, KeyModifiers::NONE),
         &mut etat,
         Some(&grille),
+        &[],
         &commentaires_vide(),
         &|_| false,
     );
@@ -1697,6 +1721,7 @@ fn budget_edition_consomme_les_lettres_comme_du_texte() {
         key(KeyCode::Char('e'), KeyModifiers::NONE),
         &mut etat,
         Some(&grille),
+        &[],
         &commentaires_vide(),
         &|_| false,
     );
@@ -1706,6 +1731,7 @@ fn budget_edition_consomme_les_lettres_comme_du_texte() {
         key(KeyCode::Char('r'), KeyModifiers::NONE),
         &mut etat,
         Some(&grille),
+        &[],
         &commentaires_vide(),
         &|_| false,
     );
@@ -1725,6 +1751,7 @@ fn budget_rendu_en_edition_ne_panique_pas() {
         key(KeyCode::Char('e'), KeyModifiers::NONE),
         &mut etat,
         Some(&grille),
+        &[],
         &commentaires_vide(),
         &|_| false,
     );
@@ -1759,6 +1786,7 @@ fn budget_c_ouvre_le_commentaire_pre_rempli_du_ledger() {
         key(KeyCode::Char('c'), KeyModifiers::NONE),
         &mut etat,
         Some(&grille),
+        &[],
         &commentaires,
         &|_| false,
     );
@@ -1786,6 +1814,7 @@ fn budget_commentaire_esc_annule_et_entree_produit_l_action() {
         key(KeyCode::Char('c'), KeyModifiers::NONE),
         &mut etat,
         Some(&grille),
+        &[],
         &commentaires,
         &|_| false,
     );
@@ -1796,6 +1825,7 @@ fn budget_commentaire_esc_annule_et_entree_produit_l_action() {
         key(KeyCode::Esc, KeyModifiers::NONE),
         &mut etat,
         Some(&grille),
+        &[],
         &commentaires,
         &|_| false,
     );
@@ -1807,6 +1837,7 @@ fn budget_commentaire_esc_annule_et_entree_produit_l_action() {
         key(KeyCode::Char('c'), KeyModifiers::NONE),
         &mut etat,
         Some(&grille),
+        &[],
         &commentaires,
         &|_| false,
     );
@@ -1815,6 +1846,7 @@ fn budget_commentaire_esc_annule_et_entree_produit_l_action() {
         key(KeyCode::Enter, KeyModifiers::NONE),
         &mut etat,
         Some(&grille),
+        &[],
         &commentaires,
         &|_| false,
     );
@@ -1840,6 +1872,7 @@ fn budget_commentaire_esc_annule_et_entree_produit_l_action() {
         key(KeyCode::Char('c'), KeyModifiers::NONE),
         &mut etat,
         Some(&grille),
+        &[],
         &commentaires,
         &|_| false,
     );
@@ -1848,6 +1881,7 @@ fn budget_commentaire_esc_annule_et_entree_produit_l_action() {
         key(KeyCode::Enter, KeyModifiers::NONE),
         &mut etat,
         Some(&grille),
+        &[],
         &commentaires,
         &|_| false,
     );
@@ -1874,6 +1908,7 @@ fn budget_commentaire_consomme_les_lettres_comme_du_texte() {
         key(KeyCode::Char('c'), KeyModifiers::NONE),
         &mut etat,
         Some(&grille),
+        &[],
         &commentaires,
         &|_| false,
     );
@@ -1881,6 +1916,7 @@ fn budget_commentaire_consomme_les_lettres_comme_du_texte() {
         key(KeyCode::Char('r'), KeyModifiers::NONE),
         &mut etat,
         Some(&grille),
+        &[],
         &commentaires,
         &|_| false,
     );
@@ -1942,6 +1978,7 @@ fn budget_bande_de_commentaire_rendue_sous_la_grille() {
         key(KeyCode::Char('c'), KeyModifiers::NONE),
         &mut etat,
         Some(&grille),
+        &[],
         &commentaires,
         &|_| false,
     );

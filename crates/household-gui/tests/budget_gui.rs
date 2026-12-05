@@ -214,6 +214,21 @@ fn directive_budget(date: &str, compte: &str, montant: Decimal) -> Directive {
     )
 }
 
+/// Même directive, sous la forme attendue par l'aperçu du diff.
+fn directive_apercu(
+    date: &str,
+    compte: &str,
+    montant: Decimal,
+) -> household_budget::DirectiveBudget {
+    household_budget::DirectiveBudget {
+        date: date.parse().expect("date ISO"),
+        compte: compte.to_string(),
+        intervalle: "monthly".to_string(),
+        montant,
+        devise: "EUR".to_string(),
+    }
+}
+
 fn commentaires_vide() -> BTreeMap<String, String> {
     BTreeMap::new()
 }
@@ -243,6 +258,7 @@ fn edition_d_un_parent_pre_remplit_et_ecrit_sa_part_propre() {
         touche(KeyCode::Char('e')),
         &mut etat,
         Some(&grille),
+        &[],
         &commentaires_vide(),
         &|_| false,
     );
@@ -254,13 +270,45 @@ fn edition_d_un_parent_pre_remplit_et_ecrit_sa_part_propre() {
     );
 
     etat.edition.as_mut().unwrap().input.value = "40".to_string();
+    let vues = vec![directive_apercu(
+        "2026-01-01",
+        "Expenses:Loisirs",
+        dec!(30.00),
+    )];
+
+    // Premier Entrée : le diff est présenté, rien n'est envoyé.
     let action = budget::on_key(
         touche(KeyCode::Enter),
         &mut etat,
         Some(&grille),
+        &vues,
         &commentaires_vide(),
         &|_| false,
     );
+    assert!(
+        action.is_none(),
+        "aucune commande avant confirmation : {action:?}"
+    );
+    let confirmation = etat.confirmation.as_ref().expect("diff affiché");
+    assert_eq!(
+        confirmation.apercu.lignes(),
+        vec![
+            "- 2026-01-01 custom \"budget\" Expenses:Loisirs \"monthly\" 30.00 EUR".to_string(),
+            "+ 2026-01-01 custom \"budget\" Expenses:Loisirs \"monthly\" 40.00 EUR".to_string(),
+        ],
+        "le diff montre la directive du 1er et son nouveau montant"
+    );
+
+    // Second Entrée : l'écriture mémorisée part.
+    let action = budget::on_key(
+        touche(KeyCode::Enter),
+        &mut etat,
+        Some(&grille),
+        &vues,
+        &commentaires_vide(),
+        &|_| false,
+    );
+    assert!(etat.confirmation.is_none(), "la confirmation est consommée");
     let Some(budget::ActionBudget::Cellule {
         compte,
         devise,
@@ -268,7 +316,7 @@ fn edition_d_un_parent_pre_remplit_et_ecrit_sa_part_propre() {
         ..
     }) = action
     else {
-        panic!("Entrée envoie l'édition : {action:?}");
+        panic!("la confirmation envoie l'édition : {action:?}");
     };
     assert_eq!(
         compte, "Expenses:Loisirs",
@@ -293,6 +341,7 @@ fn mois_mixte_demande_une_confirmation_avant_ecriture() {
         touche(KeyCode::Char('e')),
         &mut etat,
         Some(&grille),
+        &[],
         &commentaires_vide(),
         &|_| false,
     );
@@ -309,6 +358,7 @@ fn mois_mixte_demande_une_confirmation_avant_ecriture() {
         touche(KeyCode::Enter),
         &mut etat,
         Some(&grille),
+        &[],
         &commentaires_vide(),
         &|_| false,
     );
@@ -317,11 +367,28 @@ fn mois_mixte_demande_une_confirmation_avant_ecriture() {
     assert!(edition.avertissement_mixte, "l'avertissement est visible");
     assert_eq!(edition.input.value, "100", "la saisie est conservée");
 
-    // Second Entrée : confirmation, la commande part.
+    // Second Entrée : le diff de confirmation s'affiche, toujours sans
+    // commande.
     let action = budget::on_key(
         touche(KeyCode::Enter),
         &mut etat,
         Some(&grille),
+        &[],
+        &commentaires_vide(),
+        &|_| false,
+    );
+    assert!(action.is_none(), "le diff s'affiche avant l'envoi");
+    assert!(
+        etat.confirmation.is_some(),
+        "l'avertissement mixte précède le diff, pas l'inverse"
+    );
+
+    // Troisième Entrée : confirmation, la commande part.
+    let action = budget::on_key(
+        touche(KeyCode::Enter),
+        &mut etat,
+        Some(&grille),
+        &[],
         &commentaires_vide(),
         &|_| false,
     );
@@ -368,4 +435,166 @@ fn rendu_sur_une_fenetre_trop_courte_ne_panique_pas() {
         etat.ligne_selectionne < grille.rows.len(),
         "la sélection reste bornée"
     );
+}
+
+// ------------------------------------------- diff de confirmation (TUI) ---
+
+#[test]
+// spec: piloter-budget/Modification d'une cellule/Confirmation du diff
+fn le_diff_de_confirmation_est_affiche_avant_l_envoi() {
+    let directives = vec![directive_budget(
+        "2026-01-01",
+        "Expenses:Loisirs",
+        dec!(30.00),
+    )];
+    let grille = BudgetGrid::build(&directives, &AccountTypes::default(), 2026);
+    let mut etat = budget::UiState::nouveau(2026);
+    etat.confirmation = Some(budget::ConfirmationDiff {
+        action: budget::ActionBudget::Cellule {
+            annee: 2026,
+            date: "2026-01-01".parse().expect("date"),
+            compte: "Expenses:Loisirs".to_string(),
+            devise: "EUR".to_string(),
+            montant: dec!(40.00),
+        },
+        apercu: household_budget::apercu_cellule(
+            "2026-01-01".parse().expect("date"),
+            "Expenses:Loisirs",
+            "EUR",
+            dec!(40.00),
+            &[directive_apercu(
+                "2026-01-01",
+                "Expenses:Loisirs",
+                dec!(30.00),
+            )],
+        ),
+    });
+
+    let backend = TestBackend::new(110, 30);
+    let mut terminal = Terminal::new(backend).expect("terminal de test");
+    let mut zones: Vec<(ratatui::layout::Rect, ActionClique)> = Vec::new();
+    terminal
+        .draw(|f| {
+            budget::afficher(
+                f,
+                f.size(),
+                Some(&grille),
+                &mut etat,
+                &commentaires_vide(),
+                &|_| false,
+                &mut zones,
+            );
+        })
+        .expect("rendu du diff");
+
+    let texte: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(ratatui::buffer::Cell::symbol)
+        .collect();
+    assert!(
+        texte.contains("Confirmer l'écriture du budget"),
+        "titre de la modale absent : {texte:?}"
+    );
+    assert!(
+        texte.contains("- 2026-01-01 custom \"budget\" Expenses:Loisirs \"monthly\" 30.00 EUR"),
+        "ancienne directive absente du diff : {texte:?}"
+    );
+    assert!(
+        texte.contains("+ 2026-01-01 custom \"budget\" Expenses:Loisirs \"monthly\" 40.00 EUR"),
+        "nouvelle directive absente du diff : {texte:?}"
+    );
+    assert!(
+        etat.confirmation.is_some(),
+        "afficher ne confirme pas à la place de l'utilisateur"
+    );
+}
+
+#[test]
+// spec: piloter-budget/Modification d'une cellule/Confirmation du diff
+fn le_diff_de_confirmation_s_annule_par_esc_sans_ecrire() {
+    let vues = vec![directive_apercu(
+        "2026-01-01",
+        "Expenses:Loisirs",
+        dec!(30.00),
+    )];
+    let directives = vec![directive_budget(
+        "2026-01-01",
+        "Expenses:Loisirs",
+        dec!(30.00),
+    )];
+    let grille = BudgetGrid::build(&directives, &AccountTypes::default(), 2026);
+    let mut etat = budget::UiState::nouveau(2026);
+
+    budget::on_key(
+        touche(KeyCode::Char('e')),
+        &mut etat,
+        Some(&grille),
+        &vues,
+        &commentaires_vide(),
+        &|_| false,
+    );
+    etat.edition.as_mut().expect("édition").input.value = "40".to_string();
+    let action = budget::on_key(
+        touche(KeyCode::Enter),
+        &mut etat,
+        Some(&grille),
+        &vues,
+        &commentaires_vide(),
+        &|_| false,
+    );
+    assert!(action.is_none(), "aucune écriture avant confirmation");
+    assert!(etat.confirmation.is_some(), "le diff est en attente");
+
+    let action = budget::on_key(
+        touche(KeyCode::Esc),
+        &mut etat,
+        Some(&grille),
+        &vues,
+        &commentaires_vide(),
+        &|_| false,
+    );
+    assert!(action.is_none(), "Esc n'écrit rien");
+    assert!(etat.confirmation.is_none(), "le diff est abandonné");
+}
+
+#[test]
+fn valider_sans_changer_le_montant_n_ouvre_aucun_diff() {
+    let vues = vec![directive_apercu(
+        "2026-01-01",
+        "Expenses:Loisirs",
+        dec!(30.00),
+    )];
+    let directives = vec![directive_budget(
+        "2026-01-01",
+        "Expenses:Loisirs",
+        dec!(30.00),
+    )];
+    let grille = BudgetGrid::build(&directives, &AccountTypes::default(), 2026);
+    let mut etat = budget::UiState::nouveau(2026);
+
+    budget::on_key(
+        touche(KeyCode::Char('e')),
+        &mut etat,
+        Some(&grille),
+        &vues,
+        &commentaires_vide(),
+        &|_| false,
+    );
+    let action = budget::on_key(
+        touche(KeyCode::Enter),
+        &mut etat,
+        Some(&grille),
+        &vues,
+        &commentaires_vide(),
+        &|_| false,
+    );
+    assert!(action.is_none(), "montant inchangé : rien à écrire");
+    assert!(
+        etat.confirmation.is_none(),
+        "aucun diff quand le fichier resterait identique"
+    );
+    assert!(etat.edition.is_none(), "l'édition est refermée");
 }

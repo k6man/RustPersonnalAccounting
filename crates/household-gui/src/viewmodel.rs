@@ -97,14 +97,9 @@ impl RapportsData {
     }
 }
 
-/// Une directive `custom "budget"` telle qu'écrite dans le ledger.
-#[derive(Debug, Clone)]
-pub struct DirectiveBudget {
-    pub date: NaiveDate,
-    pub compte: String,
-    pub intervalle: String,
-    pub montant: Decimal,
-}
+/// Une directive `custom "budget"` telle qu'écrite dans le ledger — type de
+/// `household-budget`, qui porte aussi l'aperçu du diff de l'éditeur.
+pub use household_budget::DirectiveBudget;
 
 /// Un compte du plan, avec ses bornes d'existence.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -603,11 +598,18 @@ fn directives_budget(directives: &[Directive]) -> Vec<DirectiveBudget> {
                     rustledger_core::MetaValue::Amount(montant) => Some(montant.number),
                     _ => None,
                 })?;
+                let devise = personnalisee.values.iter().find_map(|v| match v {
+                    rustledger_core::MetaValue::Amount(montant) => {
+                        Some(montant.currency.as_str().to_string())
+                    }
+                    _ => None,
+                })?;
                 Some(DirectiveBudget {
                     date: personnalisee.date,
                     compte,
                     intervalle,
                     montant,
+                    devise,
                 })
             }
             _ => None,

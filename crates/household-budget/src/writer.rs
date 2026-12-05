@@ -129,6 +129,140 @@ fn devise(custom: &rustledger_core::Custom) -> Option<&str> {
     })
 }
 
+// ------------------------------------------------------- aperçu du diff ---
+
+/// Directive `custom "budget"` telle qu'elle vit dans le ledger, pour l'aperçu
+/// du diff avant écriture. La devise en fait partie : deux lignes de même
+/// compte et même date restent distinctes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DirectiveBudget {
+    pub date: NaiveDate,
+    pub compte: String,
+    pub intervalle: String,
+    pub montant: Decimal,
+    pub devise: String,
+}
+
+/// Ce qu'une validation de cellule changerait dans `budgets/AAAA.beancount`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ApercuCellule {
+    /// La directive du 1er est réécrite sur place (même intervalle, nouveau
+    /// montant) : les deux lignes ne diffèrent que par le montant.
+    Reecriture { ancienne: String, nouvelle: String },
+    /// Aucune directive au 1er : une `monthly` y est créée. `heritage`
+    /// rappelle la directive encore en vigueur, qui n'est pas modifiée.
+    Creation {
+        heritage: Option<String>,
+        nouvelle: String,
+    },
+    /// Rien à écrire : le montant visé est déjà celui de la directive en
+    /// vigueur (le fichier reste identique à l'octet).
+    Inchange,
+}
+
+impl ApercuCellule {
+    /// Titre court de la confirmation.
+    #[must_use]
+    pub fn resume(&self) -> &'static str {
+        match self {
+            Self::Reecriture { .. } => "Réécrire la directive du 1er",
+            Self::Creation { .. } => "Créer une directive au 1er",
+            Self::Inchange => "Aucune modification",
+        }
+    }
+
+    /// Lignes du diff : directive actuelle (`-`) puis directive écrite (`+`).
+    /// `Inchange` n'a rien à montrer.
+    #[must_use]
+    pub fn lignes(&self) -> Vec<String> {
+        match self {
+            Self::Reecriture { ancienne, nouvelle } => {
+                vec![format!("- {ancienne}"), format!("+ {nouvelle}")]
+            }
+            Self::Creation { heritage, nouvelle } => {
+                let mut lignes = Vec::with_capacity(2);
+                if let Some(ancienne) = heritage {
+                    // La directive héritée reste valide : elle n'est pas
+                    // remplacée, seule la création s'ajoute.
+                    lignes.push(format!("  {ancienne} (inchangée)"));
+                }
+                lignes.push(format!("+ {nouvelle}"));
+                lignes
+            }
+            Self::Inchange => Vec::new(),
+        }
+    }
+}
+
+/// Ligne `custom "budget"` telle qu'écrite dans le fichier de l'année
+/// (intervalle entre guillemets, montant à deux décimales). L'alignement des
+/// colonnes du fichier existant peut différer : une réécriture ne remplace que
+/// le montant, le reste de la ligne est préservé.
+fn ligne_budget(
+    date: NaiveDate,
+    compte: &str,
+    intervalle: &str,
+    montant: Decimal,
+    devise: &str,
+) -> String {
+    let rendu = if montant.scale() <= 2 {
+        format!("{montant:.2}")
+    } else {
+        montant.to_string()
+    };
+    format!("{date} custom \"budget\" {compte} \"{intervalle}\" {rendu} {devise}")
+}
+
+/// Aperçu du diff d'une édition de cellule : reproduit la décision de
+/// [`set_cell`] — réécriture de la directive du 1er, sinon création d'une
+/// `monthly`, sinon rien quand le montant en vigueur est déjà celui saisi —
+/// sans rien écrire. La TUI le présente avant d'envoyer la commande.
+#[must_use]
+pub fn apercu_cellule(
+    date: NaiveDate,
+    compte: &str,
+    devise: &str,
+    montant: Decimal,
+    directives: &[DirectiveBudget],
+) -> ApercuCellule {
+    let concernee =
+        |d: &&DirectiveBudget| d.compte.as_str() == compte && d.devise.as_str() == devise;
+
+    // Directive du 1er : même décision que `set_cell` (montant seul réécrit).
+    if let Some(actuelle) = directives.iter().find(|d| concernee(d) && d.date == date) {
+        if actuelle.montant == montant {
+            return ApercuCellule::Inchange;
+        }
+        return ApercuCellule::Reecriture {
+            ancienne: ligne_budget(date, compte, &actuelle.intervalle, actuelle.montant, devise),
+            nouvelle: ligne_budget(date, compte, &actuelle.intervalle, montant, devise),
+        };
+    }
+
+    // Pas de directive au 1er : héritage éventuel d'une date antérieure.
+    let heritee = directives
+        .iter()
+        .filter(|d| concernee(d) && d.date < date)
+        .max_by_key(|d| d.date);
+    match heritee {
+        Some(d) if d.montant == montant => ApercuCellule::Inchange,
+        Some(d) => ApercuCellule::Creation {
+            heritage: Some(ligne_budget(
+                d.date,
+                compte,
+                &d.intervalle,
+                d.montant,
+                devise,
+            )),
+            nouvelle: ligne_budget(date, compte, "monthly", montant, devise),
+        },
+        None => ApercuCellule::Creation {
+            heritage: None,
+            nouvelle: ligne_budget(date, compte, "monthly", montant, devise),
+        },
+    }
+}
+
 /// Remplace le montant (avant-dernier token, validé numérique) d'une ligne
 /// budget, en préservant tous les autres octets (alignement inclus).
 /// Retourne la ligne avec son `\n` final.

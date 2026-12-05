@@ -506,6 +506,7 @@ impl App {
             // autres (q, r, l) restent globales.
             let pour_le_budget = self.budget.edition.is_some()
                 || self.budget.edition_commentaire.is_some()
+                || self.budget.confirmation.is_some()
                 || matches!(
                     key.code,
                     KeyCode::Up
@@ -524,9 +525,14 @@ impl App {
                     .as_ref()
                     .and_then(|d| d.commentaires_budget.get(&self.budget.annee))
                     .unwrap_or(&vide);
-                let action = budget::on_key(key, &mut self.budget, grille, map, &|famille| {
-                    self.config.rollover_actif(famille)
-                });
+                let directives: &[household_budget::DirectiveBudget] = self
+                    .donnees
+                    .as_ref()
+                    .map_or(&[], |d| d.directives_budget.as_slice());
+                let action =
+                    budget::on_key(key, &mut self.budget, grille, directives, map, &|famille| {
+                        self.config.rollover_actif(famille)
+                    });
                 if let Some(budget::ActionBudget::Cellule {
                     annee,
                     date,
@@ -741,6 +747,15 @@ impl App {
         if self.confirmation_suppression.is_some() {
             if let MouseEventKind::Down(MouseButton::Left) = mouse.kind {
                 self.confirmation_suppression = None;
+            }
+            return;
+        }
+
+        // Diff budgétaire en attente : un clic gauche l'annule, comme la
+        // modale de suppression (aucune sélection ne passe à travers).
+        if self.ecran_actif == Onglet::Budget.index() && self.budget.confirmation.is_some() {
+            if let MouseEventKind::Down(MouseButton::Left) = mouse.kind {
+                self.budget.confirmation = None;
             }
             return;
         }
@@ -1425,7 +1440,7 @@ pub fn titres_onglets() -> Vec<String> {
 
 /// Rectangle centré, borné à l'aire — pour la modale de confirmation.
 #[must_use]
-fn rect_centre(largeur: u16, hauteur: u16, area: Rect) -> Rect {
+pub(crate) fn rect_centre(largeur: u16, hauteur: u16, area: Rect) -> Rect {
     let largeur = largeur.min(area.width);
     let hauteur = hauteur.min(area.height);
     Rect {
