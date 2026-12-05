@@ -363,8 +363,7 @@ fn afficher_grille(
             let mut cells: Vec<Cell> = vec![Cell::from(libelle)];
             let mut total_budget = Decimal::ZERO;
             let mut total_reel = Decimal::ZERO;
-            for m in 0..12 {
-                let cell = &ligne.cells[m];
+            for (m, cell) in ligne.cells.iter().enumerate() {
                 total_budget += cell.budgeted;
                 total_reel += cell.actual;
                 if let Some(e) = edition.filter(|e| e.ligne == i && e.mois == m) {
