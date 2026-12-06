@@ -263,47 +263,70 @@ pub fn apercu_cellule(
     }
 }
 
-/// Remplace le montant (avant-dernier token, validé numérique) d'une ligne
-/// budget, en préservant tous les autres octets (alignement inclus).
-/// Retourne la ligne avec son `\n` final.
-fn replace_amount_in_line(line: &str, new_amount: Decimal) -> Option<String> {
-    let trimmed = line.trim_end_matches(['\n', '\r']);
-    if !trimmed.contains("custom \"budget\"") {
-        return None;
-    }
-    // Tokens : plages d'octets des runs non-blancs.
+/// Remplace le montant de la directive `custom "budget"` d'un bloc, en
+/// préservant tous les autres octets : alignement, **commentaire de fin de
+/// ligne** (`; …`) et lignes de continuation indentées (métadonnées). Seule la
+/// première ligne du bloc est réécrite ; retourne le bloc avec son `\n` final.
+///
+/// Montant et devise ferment la première ligne une fois le commentaire écarté :
+/// un `; …` en fin de ligne ne peut donc plus être pris pour la devise, ni une
+/// métadonnée indentée pour le montant. L'intervalle entre guillemets reste
+/// facultatif (formes écrites à la main, sans `"monthly"`).
+fn replace_amount_in_line(block: &str, new_amount: Decimal) -> Option<String> {
+    let (premiere, reste) = block.split_once('\n').unwrap_or((block, ""));
+
+    // Tokens de la première ligne : runs non blancs, guillemets compris ; un
+    // `;` hors guillemets ouvre un commentaire, qui n'est pas tokenisé.
     let mut tokens: Vec<(usize, usize)> = Vec::new();
     let mut start: Option<usize> = None;
-    for (index, ch) in trimmed.char_indices() {
-        if ch.is_whitespace() {
+    let mut guillemets = false;
+    for (index, ch) in premiere.char_indices() {
+        if ch == '"' {
+            guillemets = !guillemets;
+            start.get_or_insert(index);
+        } else if !guillemets && ch == ';' {
             if let Some(s) = start.take() {
                 tokens.push((s, index));
             }
-        } else if start.is_none() {
-            start = Some(index);
+            break;
+        } else if !guillemets && ch.is_whitespace() {
+            if let Some(s) = start.take() {
+                tokens.push((s, index));
+            }
+        } else {
+            start.get_or_insert(index);
         }
     }
-    if let Some(s) = start.take() {
-        tokens.push((s, trimmed.len()));
+    if let Some(s) = start {
+        tokens.push((s, premiere.len()));
     }
-    if tokens.len() < 2 {
+
+    let token = |i: usize| tokens.get(i).map(|&(s, e)| &premiere[s..e]);
+    let marque = tokens
+        .iter()
+        .position(|&(s, e)| &premiere[s..e] == "\"budget\"")?;
+    if marque == 0 || token(marque - 1) != Some("custom") || tokens.len() < marque + 3 {
         return None;
     }
-    let currency_token = tokens.last()?;
+    // Montant et devise ferment la ligne (commentaire exclu) : l'intervalle
+    // entre guillemets est facultatif dans une directive écrite à la main.
     let number_token = tokens.get(tokens.len() - 2)?;
-    // Validation : l'avant-dernier token est un montant, le dernier une devise.
-    trimmed[number_token.0..number_token.1]
+    let currency_token = tokens.last()?;
+    premiere[number_token.0..number_token.1]
         .parse::<Decimal>()
         .ok()?;
-    if !trimmed[currency_token.0..currency_token.1]
-        .chars()
-        .all(|c| c.is_ascii_uppercase())
+    let devise = &premiere[currency_token.0..currency_token.1];
+    let mut chars = devise.chars();
+    if !chars.next().is_some_and(|c| c.is_ascii_uppercase())
+        || !chars.all(|c| {
+            c.is_ascii_uppercase() || c.is_ascii_digit() || matches!(c, '\'' | '.' | '_' | '-')
+        })
     {
         return None;
     }
 
-    let mut out = String::with_capacity(trimmed.len() + 8);
-    out.push_str(&trimmed[..number_token.0]);
+    let mut out = String::with_capacity(block.len() + 8);
+    out.push_str(&premiere[..number_token.0]);
     // Échelle monétaire canonique : `0` s'écrit `0.00`, comme le formateur.
     let rendu = if new_amount.scale() <= 2 {
         format!("{new_amount:.2}")
@@ -311,8 +334,9 @@ fn replace_amount_in_line(line: &str, new_amount: Decimal) -> Option<String> {
         new_amount.to_string()
     };
     out.push_str(&rendu);
-    out.push_str(&trimmed[number_token.1..]);
+    out.push_str(&premiere[number_token.1..]);
     out.push('\n');
+    out.push_str(reste);
     Some(out)
 }
 

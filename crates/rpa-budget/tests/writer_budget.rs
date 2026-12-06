@@ -513,6 +513,116 @@ fn set_cell_annee_inexistante_cree_fichier_et_include_valide() {
 }
 
 #[test]
+// spec: piloter-budget/Modification d'une cellule/Directive existante le même mois
+fn set_cell_preserve_le_commentaire_de_fin_de_ligne() {
+    // Forme exacte documentée dans le README : `… 900.00 EUR ; supersession datée`.
+    let main = ledger_copy();
+    let scratch = main.parent().unwrap().parent().unwrap().to_path_buf();
+    let path = budget_file_of(&main, 2026);
+    let original = std::fs::read_to_string(&path).expect("budget");
+    let commentee = original
+        .lines()
+        .map(|ligne| {
+            if ligne.starts_with("2026-01-01")
+                && ligne.contains("Expenses:Alimentation:Courses")
+                && ligne.contains("850.00 EUR")
+            {
+                format!("{ligne} ; supersession datée")
+            } else {
+                ligne.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
+    assert_ne!(
+        original, commentee,
+        "la ligne Courses de janvier est annotée"
+    );
+    std::fs::write(&path, &commentee).expect("budget annoté");
+    let snapshot = Snapshot::load(&main).expect("ledger valide avec commentaire");
+
+    let after = set_cell(
+        &snapshot,
+        2026,
+        "2026-01-01".parse().unwrap(),
+        "Expenses:Alimentation:Courses",
+        "EUR",
+        dec!(950.00),
+    )
+    .expect("édition d'une directive commentée");
+    assert!(after.is_valid(), "{:?}", after.errors());
+
+    let apres = budget_text(&main, 2026);
+    let ligne = apres
+        .lines()
+        .find(|l| l.starts_with("2026-01-01") && l.contains("Expenses:Alimentation:Courses"))
+        .expect("ligne Courses de janvier");
+    assert!(ligne.contains("950.00 EUR"), "montant réécrit : {ligne:?}");
+    assert_eq!(
+        ligne.trim_end(),
+        "2026-01-01 custom \"budget\" Expenses:Alimentation:Courses       \"monthly\"  950.00 EUR ; supersession datée",
+        "alignement et commentaire préservés"
+    );
+    assert_eq!(
+        apres.lines().count(),
+        commentee.lines().count(),
+        "aucune ligne ajoutée ni retirée"
+    );
+
+    cleanup(&scratch);
+}
+
+#[test]
+// spec: piloter-budget/Modification d'une cellule/Directive existante le même mois
+fn set_cell_preserve_les_metadonnees_indentees() {
+    // Ligne de continuation indentée sous la directive : le montant visé reste
+    // celui de la directive, la métadonnée est recopiée telle quelle.
+    let main = ledger_copy();
+    let scratch = main.parent().unwrap().parent().unwrap().to_path_buf();
+    let path = budget_file_of(&main, 2026);
+    let original = std::fs::read_to_string(&path).expect("budget");
+    let mut annotee = String::with_capacity(original.len() + 32);
+    for ligne in original.lines() {
+        annotee.push_str(ligne);
+        annotee.push('\n');
+        if ligne.starts_with("2026-07-01") && ligne.contains("Expenses:Alimentation:Courses") {
+            annotee.push_str("  note: \"supersession manuelle\"\n");
+        }
+    }
+    std::fs::write(&path, &annotee).expect("budget annoté");
+    let snapshot = Snapshot::load(&main).expect("ledger valide avec métadonnée");
+
+    let after = set_cell(
+        &snapshot,
+        2026,
+        "2026-07-01".parse().unwrap(),
+        "Expenses:Alimentation:Courses",
+        "EUR",
+        dec!(950.00),
+    )
+    .expect("édition d'une directive avec métadonnée");
+    assert!(after.is_valid(), "{:?}", after.errors());
+
+    let apres = budget_text(&main, 2026);
+    assert!(
+        apres.contains("2026-07-01 custom \"budget\" Expenses:Alimentation:Courses"),
+        "directive de juillet conservée"
+    );
+    let ligne = apres
+        .lines()
+        .find(|l| l.starts_with("2026-07-01") && l.contains("Expenses:Alimentation:Courses"))
+        .expect("ligne de juillet");
+    assert!(ligne.contains("950.00 EUR"), "montant réécrit : {ligne:?}");
+    assert!(
+        apres.contains("  note: \"supersession manuelle\"\n"),
+        "métadonnée indentée préservée : {apres:?}"
+    );
+
+    cleanup(&scratch);
+}
+
+#[test]
 fn set_cell_deséquilibre_impossible_ici_mais_ligne_inconnue_refusee() {
     // Une ligne budget malformée (pas de token montant/devise en fin) est
     // refusée sans toucher au fichier.
