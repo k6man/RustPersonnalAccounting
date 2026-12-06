@@ -685,3 +685,267 @@ fn warning_preexistant_ne_bloque_pas_l_ecriture() {
     );
     common::cleanup(&root);
 }
+
+/// Ledger minimal : deux comptes ouverts, aucune assertion.
+const OUVERTURES: &str = concat!(
+    "2026-01-01 open Assets:CC\n",
+    "2026-01-01 open Expenses:X\n",
+    "2026-01-01 open Assets:Banque:CompteCourant\n",
+    "2026-01-01 open Expenses:Alimentation:Restaurants\n",
+);
+
+#[test]
+fn span_perimee_refusee() {
+    // spec: garantir-integrite-ecritures/Suppression par span/Fichier modifié depuis le chargement
+    let root = common::scratch_vide();
+    let main = root.join("main.beancount");
+    std::fs::write(
+        &main,
+        format!(
+            "option \"operating_currency\" \"EUR\"\n\n{OUVERTURES}\n\
+             2026-04-10 * \"A\"\n  Expenses:X  10.00 EUR\n  Assets:CC  -10.00 EUR\n\n\
+             2026-04-20 * \"B\"\n  Expenses:X  5.00 EUR\n  Assets:CC  -5.00 EUR\n"
+        ),
+    )
+    .expect("ledger de test");
+    let base = Snapshot::load(&main).expect("chargement");
+    let index = index_of(&base, "2026-04-20".parse().expect("date")).expect("index de B");
+
+    // Édition externe : deux commentaires en tête décalent tous les offsets.
+    let contenu = std::fs::read_to_string(&main).expect("lecture");
+    let modifie = format!("# note externe 1\n# note externe 2\n{contenu}");
+    std::fs::write(&main, &modifie).expect("édition externe");
+
+    let erreur = remove_transaction(&base, index).expect_err("suppression refusée");
+    assert!(
+        erreur.to_string().contains("rechargez"),
+        "message explicite : {erreur}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&main).expect("relecture"),
+        modifie,
+        "le fichier n'a pas été touché"
+    );
+
+    common::cleanup(&root);
+}
+
+#[test]
+fn suppression_derniere_transaction_fichier_vide() {
+    // spec: garantir-integrite-ecritures/Suppression par span/Dernière transaction d'un fichier
+    let root = common::scratch_vide();
+    let main = root.join("main.beancount");
+    let mensuel = root.join("transactions/2026/01.beancount");
+    std::fs::create_dir_all(mensuel.parent().expect("répertoire")).expect("arborescence");
+    std::fs::write(
+        &mensuel,
+        "2026-01-10 * \"Seule\"\n  Expenses:X  7.00 EUR\n  Assets:CC  -7.00 EUR\n",
+    )
+    .expect("fichier mensuel");
+    std::fs::write(
+        &main,
+        format!(
+            "option \"operating_currency\" \"EUR\"\n\ninclude \"transactions/2026/01.beancount\"\n\n{OUVERTURES}"
+        ),
+    )
+    .expect("main");
+
+    let base = Snapshot::load(&main).expect("chargement");
+    let index = index_of(&base, "2026-01-10".parse().expect("date")).expect("index");
+    let apres = remove_transaction(&base, index).expect("suppression acceptée");
+
+    assert!(apres.is_valid(), "{:?}", apres.errors());
+    assert!(apres.transactions().is_empty(), "plus aucune transaction");
+    assert!(mensuel.exists(), "le fichier reste présent");
+    assert_eq!(
+        std::fs::read_to_string(&mensuel).expect("relecture").trim(),
+        "",
+        "fichier vide, jamais supprimé"
+    );
+
+    common::cleanup(&root);
+}
+
+#[cfg(unix)]
+#[test]
+fn ecriture_groupee_permission_refusee() {
+    // spec: garantir-integrite-ecritures/Atomicité et revalidation/Fichier refusé en cours de mutation
+    use std::os::unix::fs::PermissionsExt;
+
+    let main = ledger_copy();
+    let scratch = main.parent().unwrap().parent().unwrap().to_path_buf();
+    let base = Snapshot::load(&main).expect("copie valide");
+    let snap = append_transaction(&base, &courses("2026-04-20", dec!(12.00), "À déplacer"))
+        .expect("append");
+    let index = index_of(&snap, "2026-04-20".parse().expect("date")).expect("index");
+
+    let annee = main.parent().unwrap().join("transactions/2027");
+    std::fs::create_dir_all(&annee).expect("répertoire cible");
+    let mut permissions = std::fs::metadata(&annee).expect("metadata").permissions();
+    permissions.set_mode(0o555);
+    std::fs::set_permissions(&annee, permissions).expect("lecture seule");
+
+    // Sous root (CI conteneurisée), 0555 n'empêche rien : le test n'a pas d'objet.
+    if std::fs::write(annee.join("sonde"), b"x").is_ok() {
+        let _ = std::fs::remove_file(annee.join("sonde"));
+        let mut permissions = std::fs::metadata(&annee).expect("metadata").permissions();
+        permissions.set_mode(0o755);
+        let _ = std::fs::set_permissions(&annee, permissions);
+        eprintln!("permissions non bloquantes (root ?) — test ignoré");
+        common::cleanup(&scratch);
+        return;
+    }
+
+    let resultat = replace_transaction(
+        &snap,
+        index,
+        &courses("2027-01-10", dec!(12.00), "À déplacer"),
+    );
+    assert!(
+        resultat.is_err(),
+        "l'écriture doit être refusée : {resultat:?}"
+    );
+
+    let avril = common::monthly(&main, 2026, 4);
+    assert!(
+        avril.contains("À déplacer"),
+        "le fichier d'origine reste intact : {avril}"
+    );
+    assert!(
+        !annee.join("01.beancount").exists(),
+        "aucun fichier partiel créé dans l'année refusée"
+    );
+
+    let mut permissions = std::fs::metadata(&annee).expect("metadata").permissions();
+    permissions.set_mode(0o755);
+    std::fs::set_permissions(&annee, permissions).expect("permissions rétablies");
+    common::cleanup(&scratch);
+}
+
+#[test]
+fn erreur_fatale_preexistante_ne_bloque_pas() {
+    // spec: garantir-integrite-ecritures/Pré-vérification sur copie scratch/Erreur fatale préexistante
+    let root = common::scratch_vide();
+    let main = root.join("main.beancount");
+    std::fs::write(
+        &main,
+        format!(
+            "option \"operating_currency\" \"EUR\"\n\n{OUVERTURES}\n\
+             2026-01-10 * \"Amorce\"\n  Expenses:X  10.00 EUR\n  Assets:CC  -10.00 EUR\n\n\
+             2026-02-01 balance Assets:CC 999.00 EUR\n"
+        ),
+    )
+    .expect("ledger de test");
+    let base = Snapshot::load(&main).expect("le ledger se charge");
+    assert!(
+        !base.is_valid(),
+        "l'assertion fausse doit rendre le ledger invalide"
+    );
+
+    let txn = courses("2026-01-20", dec!(12.00), "Après erreur préexistante");
+    let apres =
+        append_transaction(&base, &txn).expect("écriture acceptée malgré l'erreur préexistante");
+    assert!(
+        apres
+            .transactions()
+            .iter()
+            .filter_map(|i| apres.transaction(*i))
+            .any(|t| t.narration.as_str() == "Après erreur préexistante"),
+        "la transaction figure dans le snapshot rechargé"
+    );
+
+    common::cleanup(&root);
+}
+
+#[test]
+fn include_annee_formate_differemment() {
+    // spec: garantir-integrite-ecritures/Écriture canonique et chirurgicale/Include d'année formaté différemment
+    let root = common::scratch_vide();
+    let main = root.join("main.beancount");
+    let mars = root.join("transactions/2026/03.beancount");
+    std::fs::create_dir_all(mars.parent().expect("répertoire")).expect("arborescence");
+    std::fs::write(
+        &mars,
+        "2026-03-10 * \"Mars\"\n  Expenses:X  3.00 EUR\n  Assets:CC  -3.00 EUR\n",
+    )
+    .expect("mars");
+    std::fs::write(
+        &main,
+        format!(
+            "option \"operating_currency\" \"EUR\"\ninclude  \"transactions/2026/*.beancount\"  ; années\n\n{OUVERTURES}"
+        ),
+    )
+    .expect("main");
+    let base = Snapshot::load(&main).expect("chargement");
+    let avant = std::fs::read_to_string(&main).expect("lecture");
+
+    let apres = append_transaction(&base, &courses("2026-04-10", dec!(9.00), "Avril formaté"))
+        .expect("l'include formaté différemment est reconnu");
+
+    assert!(apres.is_valid(), "{:?}", apres.errors());
+    assert_eq!(
+        std::fs::read_to_string(&main).expect("relecture"),
+        avant,
+        "aucun include dupliqué"
+    );
+    assert!(
+        apres
+            .transactions()
+            .iter()
+            .filter_map(|i| apres.transaction(*i))
+            .any(|t| t.narration.as_str() == "Avril formaté"),
+        "la transaction est relue"
+    );
+
+    common::cleanup(&root);
+}
+
+#[test]
+fn include_mensuel_explicite() {
+    // spec: garantir-integrite-ecritures/Écriture canonique et chirurgicale/Include mensuel explicite
+    let root = common::scratch_vide();
+    let main = root.join("main.beancount");
+    let janvier = root.join("transactions/2026/01.beancount");
+    std::fs::create_dir_all(janvier.parent().expect("répertoire")).expect("arborescence");
+    std::fs::write(
+        &janvier,
+        "2026-01-10 * \"Janvier\"\n  Expenses:X  4.00 EUR\n  Assets:CC  -4.00 EUR\n",
+    )
+    .expect("janvier");
+    std::fs::write(
+        &main,
+        format!(
+            "option \"operating_currency\" \"EUR\"\ninclude \"transactions/2026/01.beancount\"\n\n{OUVERTURES}"
+        ),
+    )
+    .expect("main");
+    let base = Snapshot::load(&main).expect("chargement");
+
+    let apres = append_transaction(
+        &base,
+        &courses("2026-02-05", dec!(6.00), "Février explicite"),
+    )
+    .expect("écriture dans un mois non couvert");
+
+    let texte = std::fs::read_to_string(&main).expect("main");
+    assert!(
+        texte.contains("include \"transactions/2026/02.beancount\""),
+        "include du mois cible ajouté : {texte}"
+    );
+    assert!(
+        !texte.contains("transactions/2026/*.beancount"),
+        "pas de glob qui chargerait janvier deux fois : {texte}"
+    );
+    assert_eq!(
+        apres
+            .transactions()
+            .iter()
+            .filter_map(|i| apres.transaction(*i))
+            .filter(|t| t.narration.as_str() == "Février explicite")
+            .count(),
+        1,
+        "transaction relue une seule fois"
+    );
+
+    common::cleanup(&root);
+}

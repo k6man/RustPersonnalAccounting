@@ -1,6 +1,8 @@
 //! [`Snapshot`] : une vue immuable du ledger chargé, prête à consommer par la GUI.
 
 use std::collections::BTreeMap;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 use rust_decimal::Decimal;
@@ -59,6 +61,10 @@ pub struct Snapshot {
     /// Chemin du `main.beancount` chargé.
     pub main: PathBuf,
     ledger: Ledger,
+    /// Empreinte du corps source de chaque directive, calculée sur les octets
+    /// **chargés** : les spans ne valent que pour eux. Toute réécriture la
+    /// vérifie avant de couper le fichier.
+    empreintes: Vec<Option<u64>>,
 }
 
 impl Snapshot {
@@ -74,16 +80,23 @@ impl Snapshot {
             ..rustledger_loader::LoadOptions::default()
         };
         let ledger = rustledger_loader::load(main, &options)?;
+        let empreintes = calculer_empreintes(main, &ledger);
         Ok(Self {
             main: main.to_path_buf(),
             ledger,
+            empreintes,
         })
     }
 
     /// Assembly depuis un [`Ledger`] déjà chargé (réutilisé par le writer).
     #[must_use]
     pub fn from_ledger(main: PathBuf, ledger: Ledger) -> Self {
-        Self { main, ledger }
+        let empreintes = calculer_empreintes(&main, &ledger);
+        Self {
+            main,
+            ledger,
+            empreintes,
+        }
     }
 
     /// Le main chargé (options, directives brutes, source map).
@@ -160,6 +173,13 @@ impl Snapshot {
             .get(index)
             .ok_or(CoreError::NoSource(index))?;
         Ok((spanned.file_id as usize, spanned.span))
+    }
+
+    /// Empreinte du bloc source de la directive `index`, enregistrée au
+    /// chargement. `None` quand la directive n'a pas de source.
+    #[must_use]
+    pub fn empreinte_of(&self, index: usize) -> Option<u64> {
+        self.empreintes.get(index).copied().flatten()
     }
 
     /// Index des transactions, ordre du ledger.
@@ -310,6 +330,40 @@ impl Snapshot {
             })
             .max()
     }
+}
+
+/// Empreinte du corps logique de chaque directive, sur les octets chargés.
+///
+/// Une seule lecture par fichier source ; un fichier illisible laisse les
+/// empreintes à `None` (le writer ne peut alors pas vérifier, la
+/// pré-vérification reste le filet de sécurité).
+fn calculer_empreintes(main: &Path, ledger: &Ledger) -> Vec<Option<u64>> {
+    let racine = main.parent().unwrap_or_else(|| Path::new("."));
+    let mut lus: BTreeMap<PathBuf, String> = BTreeMap::new();
+    ledger
+        .directives
+        .iter()
+        .map(|spanned| {
+            let source = ledger.source_map.get(spanned.file_id as usize)?;
+            let chemin = if source.path.is_absolute() {
+                source.path.clone()
+            } else {
+                racine.join(&source.path)
+            };
+            let texte = match lus.get(&chemin).cloned() {
+                Some(texte) => texte,
+                None => {
+                    let texte = std::fs::read_to_string(&chemin).ok()?;
+                    lus.insert(chemin, texte.clone());
+                    texte
+                }
+            };
+            let (_, corps, _) = crate::writer::split_directive_block(&texte, spanned.span);
+            let mut hash = DefaultHasher::new();
+            corps.hash(&mut hash);
+            Some(hash.finish())
+        })
+        .collect()
 }
 
 /// Fenêtre d'affichage des soldes relative à une date (sémantique v3).

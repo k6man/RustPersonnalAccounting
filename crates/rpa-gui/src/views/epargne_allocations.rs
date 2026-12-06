@@ -95,6 +95,21 @@ fn parse_montant_saisi(texte: &str) -> Result<Decimal, &'static str> {
     Ok(montant)
 }
 
+/// Borne la sélection sur la liste courante : après une suppression (ou un
+/// rechargement), jamais d'index hors liste, jamais de sélection sur une liste
+/// vide.
+pub fn borner_selection(state: &mut UiState, nombre: usize) {
+    let max = nombre.saturating_sub(1);
+    if state.selection > max {
+        state.selection = max;
+        state
+            .list_state
+            .select((nombre > 0).then_some(state.selection));
+    } else if nombre == 0 {
+        state.list_state.select(None);
+    }
+}
+
 /// Démarre la création d'une nouvelle enveloppe (touche N ou clic sur la ligne).
 pub fn demarrer_nouvelle_enveloppe(state: &mut UiState) {
     state.edition = Some((String::new(), usize::MAX)); // index MAX = nouvelle
@@ -113,6 +128,7 @@ pub fn render(
     allocations: Option<&AllocationsView>,
     zones_cliquables: &mut Vec<(Rect, ActionClique)>,
 ) {
+    borner_selection(state, allocations.map_or(0, |a| a.enveloppes.len()));
     let title = "Épargne / Allocations — Ctrl+9 / F9 | ↑↓: naviguer | Entrée: modifier | N: nouvelle | Suppr: supprimer | Échap: retour";
     let block = Block::default().title(title).borders(Borders::ALL);
     let inner = block.inner(area);
@@ -324,6 +340,8 @@ pub fn on_key(
 ) -> Option<Action> {
     use crossterm::event::KeyCode;
 
+    borner_selection(state, allocations.map_or(0, |a| a.enveloppes.len()));
+
     // Champ prérempli avec le montant courant : la première frappe repart de
     // zéro (sinon la saisie se colle à l'ancienne valeur).
     if state.remplacer_au_premier_char {
@@ -466,6 +484,25 @@ mod tests {
         assert!(state.edition.is_none());
         assert!(!state.edition_nom_phase);
         assert!(state.edition_input.value.is_empty());
+    }
+
+    #[test]
+    fn selection_bornee_apres_suppression() {
+        // spec: epargne-allocations/Suppression physique d'une enveloppe/Dernière enveloppe de la liste
+        let mut state = UiState::new();
+        state.selection = 5;
+        state.list_state.select(Some(5));
+
+        borner_selection(&mut state, 2);
+        assert_eq!(
+            state.selection, 1,
+            "sélection ramenée sur la dernière ligne"
+        );
+        assert_eq!(state.list_state.selected(), Some(1));
+
+        borner_selection(&mut state, 0);
+        assert_eq!(state.selection, 0, "liste vide : aucun index");
+        assert_eq!(state.list_state.selected(), None);
     }
 
     #[test]

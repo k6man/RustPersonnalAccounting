@@ -6,6 +6,9 @@
 //! - écriture atomique (temporaire + rename)
 //! - verrou `.write.lock`
 //! - réécriture triée par (date, nom)
+//! - cible = le fichier réellement inclus par `main.beancount`, y compris
+//!   dans un sous-répertoire ; une enveloppe déjà datée dans le futur reste
+//!   modifiable (la nouvelle ligne prend sa date et passe après elle)
 
 use std::path::{Path, PathBuf};
 
@@ -14,17 +17,29 @@ use rustledger_core::{Amount, Currency, Custom, Directive, MetaValue, NaiveDate}
 
 use crate::error::CoreError;
 use crate::snapshot::Snapshot;
-use crate::writer::{FileChange, canonical_directive_block, edit_ledger_file, edit_ledger_files};
+use crate::writer::{
+    FileChange, canonical_directive_block, edit_ledger_file, edit_ledger_files, include_cible,
+};
 
 /// Nom du fichier d'allocations (à la racine du ledger, même niveau que main.beancount).
 pub const ALLOCATIONS_FILE: &str = "allocations_epargnes.beancount";
 
-/// Chemin du fichier d'allocations résolu depuis le main.beancount.
+/// Chemin du fichier d'allocations résolu depuis le `main.beancount` : le
+/// fichier **réellement inclus**, y compris dans un sous-répertoire ; à la
+/// racine quand aucun include ne le désigne encore.
 #[must_use]
 pub fn allocations_file(main: &Path) -> PathBuf {
-    main.parent()
-        .unwrap_or_else(|| Path::new("."))
-        .join(ALLOCATIONS_FILE)
+    let racine = main.parent().unwrap_or_else(|| Path::new("."));
+    if let Ok(texte) = std::fs::read_to_string(main) {
+        for ligne in texte.lines() {
+            if let Some(chemin) = include_cible(ligne)
+                && cible_allocations(chemin)
+            {
+                return racine.join(chemin);
+            }
+        }
+    }
+    racine.join(ALLOCATIONS_FILE)
 }
 
 /// Ajoute ou met à jour une allocation (enveloppe) dans `allocations_epargnes.beancount`.
@@ -41,10 +56,6 @@ pub fn write_allocation(
     let main = snapshot.main.clone();
     let target = allocations_file(&main);
 
-    let directive = allocation_directive(date, nom, montant);
-    let block = canonical_directive_block(&directive);
-    let iso = date.to_string();
-
     // En-tête si fichier neuf
     let header = if !target.exists() {
         Some(
@@ -53,10 +64,20 @@ pub fn write_allocation(
     } else {
         None
     };
+    let nom = nom.to_string();
 
     let mut changes = vec![FileChange::new(target, move |old| {
+        // Une enveloppe déjà datée dans le futur garderait sinon sa valeur :
+        // la nouvelle ligne prend cette date et passe après elle, pour que la
+        // dernière valeur datée soit bien celle que l'utilisateur saisit.
+        let date = date_effective(old, &nom, date);
+        let directive = allocation_directive(date, &nom, montant);
+        let block = canonical_directive_block(&directive);
         Ok(Some(crate::writer::insert_sorted(
-            old, &block, &iso, header,
+            old,
+            &block,
+            &date.to_string(),
+            header,
         )))
     })];
 
@@ -70,15 +91,6 @@ pub fn write_allocation(
     }
 
     edit_ledger_files(&main, changes)
-}
-
-/// Chemin cible d'une ligne `include "…"` : espaces multiples, indentation et
-/// commentaire de fin de ligne tolérés.
-fn include_cible(line: &str) -> Option<&str> {
-    let reste = line.trim().strip_prefix("include")?.trim_start();
-    let reste = reste.strip_prefix('"')?;
-    let fin = reste.find('"')?;
-    Some(&reste[..fin])
 }
 
 /// Vrai si `chemin` désigne le fichier d'allocations (même nom, éventuellement
@@ -126,8 +138,11 @@ fn ensure_include(old: &str) -> String {
 }
 
 /// Nom d'enveloppe d'une ligne `DATE custom "allocation" "NOM" …`.
+///
+/// Analyse par tokens (date, mot-clé, chaîne de type, chaîne de nom) : une
+/// ligne écrite à la main avec un autre espacement reste reconnue, donc
+/// supprimable.
 fn nom_allocation(line: &str) -> Option<&str> {
-    const PREFIXE: &str = "custom \"allocation\" \"";
     let trimmed = line.trim();
     let octets = trimmed.as_bytes();
     // Une directive commence par une date ISO (chiffres et tirets).
@@ -138,9 +153,36 @@ fn nom_allocation(line: &str) -> Option<&str> {
     {
         return None;
     }
-    let debut = trimmed.find(PREFIXE)? + PREFIXE.len();
-    let fin = trimmed[debut..].find('"')? + debut;
-    Some(&trimmed[debut..fin])
+    let reste = trimmed[10..].trim_start();
+    let reste = reste.strip_prefix("custom")?;
+    if !reste.starts_with([' ', '\t']) {
+        return None;
+    }
+    let (type_, reste) = chaine_guillemets(reste.trim_start())?;
+    if type_ != "allocation" {
+        return None;
+    }
+    let (nom, _) = chaine_guillemets(reste.trim_start())?;
+    Some(nom)
+}
+
+/// Chaîne entre guillemets en tête de `texte` et le reste après.
+fn chaine_guillemets(texte: &str) -> Option<(&str, &str)> {
+    let reste = texte.strip_prefix('"')?;
+    let fin = reste.find('"')?;
+    Some((&reste[..fin], &reste[fin + 1..]))
+}
+
+/// Date de la nouvelle ligne : le jour, ou la dernière date de l'enveloppe
+/// quand celle-ci est postérieure (sinon la dernière valeur datée resterait
+/// l'ancienne et l'édition serait sans effet).
+fn date_effective(old: &str, nom: &str, date: NaiveDate) -> NaiveDate {
+    old.lines()
+        .filter(|ligne| nom_allocation(ligne) == Some(nom))
+        .filter_map(|ligne| ligne.trim().get(..10)?.parse::<NaiveDate>().ok())
+        .max()
+        .filter(|derniere| *derniere > date)
+        .unwrap_or(date)
 }
 
 /// Supprime physiquement une enveloppe d'allocation de `allocations_epargnes.beancount`.
@@ -489,5 +531,116 @@ mod tests {
         assert!(block.contains("Vacances"));
         assert!(block.contains("2400"));
         assert!(block.contains("EUR"));
+    }
+
+    #[test]
+    fn write_allocation_cible_le_fichier_inclus_dans_un_sous_repertoire() {
+        // spec: garantir-integrite-ecritures/Writer pour allocations_epargnes.beancount/Include dans un sous-répertoire
+        let main = scratch_brut(
+            "option \"operating_currency\" \"EUR\"\ninclude \"epargne/allocations_epargnes.beancount\"\n",
+            None,
+        );
+        let cible = main
+            .parent()
+            .expect("parent")
+            .join("epargne/allocations_epargnes.beancount");
+        std::fs::create_dir_all(cible.parent().expect("répertoire")).expect("arborescence");
+        std::fs::write(
+            &cible,
+            "2026-11-01 custom \"allocation\" \"Auto\" 1200 EUR\n",
+        )
+        .expect("fichier inclus");
+        let snapshot = Snapshot::load(&main).expect("chargement");
+        let date = NaiveDate::new(2026, 11, 22).expect("date");
+
+        let apres = write_allocation(&snapshot, date, "Voiture", dec!(15000)).expect("écriture");
+
+        assert!(
+            !main
+                .parent()
+                .expect("parent")
+                .join(ALLOCATIONS_FILE)
+                .exists(),
+            "aucun fichier créé à la racine"
+        );
+        let texte = std::fs::read_to_string(&cible).expect("fichier inclus");
+        assert!(texte.contains("Voiture"), "{texte}");
+        assert_eq!(parse_allocations(&apres).get("Voiture"), Some(&dec!(15000)));
+        assert_eq!(parse_allocations(&apres).get("Auto"), Some(&dec!(1200)));
+        nettoyer(&main);
+    }
+
+    #[test]
+    fn write_allocation_enveloppe_future_modifiable() {
+        // spec: epargne-allocations/Écriture d'une allocation (création ou mise à jour)/Enveloppe datée dans le futur
+        let main = scratch_ledger(
+            true,
+            Some("2027-01-01 custom \"allocation\" \"Travaux\" 1000 EUR\n"),
+        );
+        let snapshot = Snapshot::load(&main).expect("chargement");
+        let date = NaiveDate::new(2026, 11, 22).expect("date");
+
+        let apres = write_allocation(&snapshot, date, "Travaux", dec!(2000)).expect("édition");
+
+        assert_eq!(
+            parse_allocations(&apres).get("Travaux"),
+            Some(&dec!(2000)),
+            "l'édition prend effet malgré la ligne future"
+        );
+        let texte = std::fs::read_to_string(allocations_file(&main)).expect("fichier");
+        assert!(
+            texte.contains("2027-01-01"),
+            "date future conservée : {texte}"
+        );
+        assert!(
+            texte.find("2000").expect("nouvelle ligne") > texte.find("1000").expect("ancienne"),
+            "la nouvelle ligne suit l'ancienne : {texte}"
+        );
+        nettoyer(&main);
+    }
+
+    #[test]
+    fn allocation_devise_non_eur_ignoree() {
+        // spec: epargne-allocations/Lecture du fichier allocations/Devise autre que l'euro
+        let main = scratch_ledger(
+            true,
+            Some(
+                "2026-11-01 custom \"allocation\" \"Dollars\" 100 USD\n\
+                 2026-11-01 custom \"allocation\" \"Euros\" 50 EUR\n",
+            ),
+        );
+        let snapshot = Snapshot::load(&main).expect("chargement");
+
+        let allocations = parse_allocations(&snapshot);
+
+        assert_eq!(allocations.get("Euros"), Some(&dec!(50)));
+        assert!(
+            !allocations.contains_key("Dollars"),
+            "une devise non-EUR n'est pas comptée comme des euros : {allocations:?}"
+        );
+        nettoyer(&main);
+    }
+
+    #[test]
+    fn remove_allocation_espacement_manuel() {
+        // spec: garantir-integrite-ecritures/Writer pour allocations_epargnes.beancount/Enveloppe écrite à la main
+        let main = scratch_ledger(
+            true,
+            Some(
+                "2026-11-01  custom  \"allocation\"   \"Auto\"   1200 EUR\n\n\
+                 2026-11-02 custom \"allocation\" \"Vacances\" 2400 EUR\n",
+            ),
+        );
+        let snapshot = Snapshot::load(&main).expect("chargement");
+
+        remove_allocation(&snapshot, "Auto").expect("suppression");
+
+        let texte = std::fs::read_to_string(allocations_file(&main)).expect("fichier");
+        assert!(!texte.contains("Auto"), "ligne manuelle retirée : {texte}");
+        assert!(
+            texte.contains("Vacances"),
+            "autres enveloppes intactes : {texte}"
+        );
+        nettoyer(&main);
     }
 }

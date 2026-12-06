@@ -123,6 +123,11 @@ concurrente ne soit indexée sans validation.
 - **WHEN** l'utilisateur commite alors que le ledger a une erreur fatale
 - **THEN** le commit est refusé et une erreur est affichée
 
+#### Scenario: Ledger chargé mais invalide
+
+- **WHEN** le ledger se charge sans erreur de chargement mais contient une erreur fatale de validation (par exemple une assertion de solde fausse)
+- **THEN** le commit est refusé, le motif cite le code de l'erreur et aucun commit n'est créé
+
 #### Scenario: Identité absente
 
 - **WHEN** `user.name` ou `user.email` ne sont pas configurés

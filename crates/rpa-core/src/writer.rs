@@ -18,6 +18,12 @@
 //!   et le chargement complet doit être sans erreur ; sinon refus
 //!   (l'utilisateur n'a rien à défaire). Puis écriture réelle atomique
 //!   (temporaire + rename) et revalidation du ledger réel.
+//! - Les spans du [`Snapshot`] ne valent que pour les octets **chargés** :
+//!   chaque réécriture vérifie l'empreinte du bloc et refuse un fichier
+//!   modifié entre-temps (plutôt que de couper au mauvais octet).
+//! - Les mutations multi-fichiers sont tout-ou-rien : tous les temporaires
+//!   sont préparés avant le premier rename, les originaux sauvegardés, et
+//!   restaurés si un rename ou la revalidation échoue.
 //! - Une même cible ne reçoit qu'un patch par mutation : les patches qui
 //!   visent le même fichier sont composés, jamais appliqués au contenu disque
 //!   (sinon le second écrase le premier).
@@ -27,8 +33,10 @@
 //!   processus peut le reprendre.
 
 use std::collections::HashSet;
+use std::collections::hash_map::DefaultHasher;
 use std::fmt;
 use std::fs::{self, File};
+use std::hash::{Hash, Hasher};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -104,82 +112,128 @@ pub fn append_transactions(
         })
         .collect();
 
-    // Include de l'année : un fichier mensuel hors globs ne serait jamais relu
-    // (transaction annoncée écrite mais invisible et non validée). Le patch est
-    // sans effet quand l'année est déjà couverte.
-    let mut annees: Vec<i16> = txns.iter().map(|txn| txn.date.year()).collect();
-    annees.sort_unstable();
-    annees.dedup();
+    // Include des mois écrits : un fichier mensuel hors globs ne serait jamais
+    // relu (transaction annoncée écrite mais invisible et non validée). Le
+    // patch est sans effet quand le mois est déjà couvert.
+    let dates: Vec<NaiveDate> = txns.iter().map(|txn| txn.date).collect();
     changes.push(FileChange::new(main.clone(), move |ancien| {
-        Ok(Some(avec_includes_annees(ancien, &annees)))
+        Ok(Some(avec_includes_transactions(ancien, &dates)))
     }));
 
     edit_ledger_files(&main, changes)
 }
 
-/// Texte de `main.beancount` où chaque année de `annees` est incluse (aucun
-/// changement quand elle l'est déjà).
-fn avec_includes_annees(ancien: &str, annees: &[i16]) -> String {
+/// Texte de `main.beancount` où le mois de chaque date est inclus (aucun
+/// changement quand il l'est déjà).
+fn avec_includes_transactions(ancien: &str, dates: &[NaiveDate]) -> String {
     let mut texte = ancien.to_string();
-    for annee in annees {
-        if let Some(nouveau) = ensure_transactions_include(&texte, *annee) {
+    let mut vus: Vec<(i16, i8)> = Vec::new();
+    for date in dates {
+        let cle = (date.year(), date.month());
+        if vus.contains(&cle) {
+            continue;
+        }
+        vus.push(cle);
+        if let Some(nouveau) = ensure_transactions_include(&texte, cle.0, cle.1) {
             texte = nouveau;
         }
     }
     texte
 }
 
-/// Ligne d'include des transactions d'une année.
-fn transactions_include(annee: i16) -> String {
-    format!("include \"{TRANSACTIONS_DIR}/{annee}/*.beancount\"")
+/// Chemin entre guillemets d'une ligne `include "…"` : espaces multiples,
+/// indentation et commentaire de fin de ligne tolérés.
+pub(crate) fn include_cible(line: &str) -> Option<&str> {
+    let reste = line.trim().strip_prefix("include")?;
+    if !reste.starts_with([' ', '\t']) {
+        return None;
+    }
+    let reste = reste.trim_start().strip_prefix('"')?;
+    let fin = reste.find('"')?;
+    Some(&reste[..fin])
 }
 
-/// Chemin entre guillemets d'une ligne `include "…"`.
-fn include_path(line: &str) -> Option<&str> {
-    line.trim().strip_prefix("include \"")?.strip_suffix('"')
+/// Ce qu'un include de transactions couvre réellement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CouvertureTx {
+    /// `transactions/*/*.beancount`
+    ToutesAnnees,
+    /// `transactions/AAAA/*.beancount`
+    Annee(i16),
+    /// `transactions/AAAA/MM.beancount`
+    Mois(i16, i8),
 }
 
-/// Année couverte par un include de transactions : `Some(None)` pour un glob
-/// toutes années (`transactions/*/*.beancount`), `Some(Some(annee))` pour une
-/// année déjà mentionnée, `None` si l'include ne concerne pas les transactions.
-///
-/// Mentionner l'année suffit (glob ou fichier précis) : ajouter un glob
-/// par-dessus un fichier mensuel déjà inclus chargerait ses transactions deux
-/// fois, ce qui vaut mieux refuser par la pré-vérification que provoquer.
-fn annee_include(chemin: &str) -> Option<Option<i16>> {
+/// Couverture d'un include de transactions, `None` pour tout autre include.
+fn couverture_include(chemin: &str) -> Option<CouvertureTx> {
     let mut parties = chemin.split('/');
     if parties.next() != Some(TRANSACTIONS_DIR) {
         return None;
     }
     let annee = parties.next()?;
-    // `transactions/AAAA/…` : il faut un composant après l'année.
-    parties.next()?;
-    if annee == "*" {
-        return Some(None);
+    let fichier = parties.next()?;
+    if parties.next().is_some() {
+        return None;
     }
-    annee.parse().ok().map(Some)
+    if annee == "*" {
+        return (fichier == "*.beancount").then_some(CouvertureTx::ToutesAnnees);
+    }
+    let annee: i16 = annee.parse().ok()?;
+    if fichier == "*.beancount" {
+        return Some(CouvertureTx::Annee(annee));
+    }
+    let mois: i8 = fichier.strip_suffix(".beancount")?.parse().ok()?;
+    if !(1..=12).contains(&mois) {
+        return None;
+    }
+    Some(CouvertureTx::Mois(annee, mois))
 }
 
-/// Garantit `include "transactions/AAAA/*.beancount"` dans `main.beancount` :
-/// inséré trié par année parmi les includes de transactions, sinon après le
-/// dernier include. `None` si l'année est déjà couverte (include exact ou glob
-/// `transactions/*/*.beancount`), pour ne pas réécrire `main` inutilement.
-fn ensure_transactions_include(old: &str, annee: i16) -> Option<String> {
+/// Ligne d'include qui rend `AAAA/MM` lisible : le fichier mensuel exact quand
+/// l'année n'est couverte que par des includes de fichiers précis (un glob
+/// chargerait deux fois les mois déjà inclus), le glob d'année sinon.
+fn transactions_include(annee: i16, mois: Option<i8>) -> String {
+    match mois {
+        Some(mois) => format!("include \"{TRANSACTIONS_DIR}/{annee}/{mois:02}.beancount\""),
+        None => format!("include \"{TRANSACTIONS_DIR}/{annee}/*.beancount\""),
+    }
+}
+
+/// Garantit que `AAAA/MM` est lisible par `main.beancount` : `None` quand un
+/// include le couvre déjà (fichier exact, glob d'année ou glob toutes années),
+/// sinon la ligne d'include à insérer (triée parmi les includes de
+/// transactions).
+fn ensure_transactions_include(old: &str, annee: i16, mois: i8) -> Option<String> {
     let mut includes: Vec<(usize, i16)> = Vec::new();
+    let mut mois_explicites = false;
     let mut dernier_include = None;
     for (index, line) in old.lines().enumerate() {
-        let Some(chemin) = include_path(line) else {
+        let Some(chemin) = include_cible(line) else {
             continue;
         };
         dernier_include = Some(index);
-        match annee_include(chemin) {
-            Some(None) => return None,
-            Some(Some(annee_incluse)) if annee_incluse == annee => return None,
-            Some(Some(annee_incluse)) => includes.push((index, annee_incluse)),
+        match couverture_include(chemin) {
             None => {}
+            Some(CouvertureTx::ToutesAnnees) => return None,
+            Some(CouvertureTx::Annee(annee_incluse)) => {
+                if annee_incluse == annee {
+                    return None;
+                }
+                includes.push((index, annee_incluse));
+            }
+            Some(CouvertureTx::Mois(annee_incluse, mois_inclus)) => {
+                if annee_incluse == annee && mois_inclus == mois {
+                    return None;
+                }
+                if annee_incluse == annee {
+                    mois_explicites = true;
+                }
+                includes.push((index, annee_incluse));
+            }
         }
     }
 
+    let ligne = transactions_include(annee, mois_explicites.then_some(mois));
     let position = includes
         .iter()
         .find(|(_, incluse)| *incluse > annee)
@@ -187,7 +241,7 @@ fn ensure_transactions_include(old: &str, annee: i16) -> Option<String> {
         .or_else(|| includes.last().map(|(index, _)| index + 1))
         .or_else(|| dernier_include.map(|index| index + 1))
         .unwrap_or_else(|| old.lines().count());
-    Some(insert_line(old, position, &transactions_include(annee)))
+    Some(insert_line(old, position, &ligne))
 }
 
 /// Insère `ligne` à `position` (index de ligne) en conservant le newline final.
@@ -227,11 +281,17 @@ pub fn replace_transaction(
         let (_, span) = snapshot.span_of(index)?;
         let source = snapshot.source_of(index)?;
         let target = source.file;
+        let fichier = target.clone();
+        let empreinte = snapshot.empreinte_of(index);
         let block = canonical_block(new_txn);
-        mutate(&main, target, |old_text| {
-            Ok(Some(rewrite_span(old_text, span, |_, _old, after| {
-                format!("{block}\n{after}")
-            })))
+        mutate(&main, target, move |old_text| {
+            Ok(Some(rewrite_span(
+                old_text,
+                span,
+                empreinte,
+                &fichier,
+                |_, _old, after| format!("{block}\n{after}"),
+            )?))
         })
     } else {
         // Changement de date : l'ordre de tri doit être rétabli.
@@ -252,8 +312,12 @@ pub fn replace_transaction(
         if canonize(&cible_ancienne) == canonize(&cible_nouvelle) {
             // Changement de jour dans le même mois : un seul patch composé
             // (retrait du bloc puis insertion à la nouvelle place).
+            let fichier = cible_ancienne.clone();
+            let empreinte = snapshot.empreinte_of(index);
             mutate(&main, cible_ancienne, move |old_text| {
-                let retire = rewrite_span(old_text, span, |_, _, after| after.to_string());
+                let retire = rewrite_span(old_text, span, empreinte, &fichier, |_, _, after| {
+                    after.to_string()
+                })?;
                 Ok(Some(insert_sorted(
                     &retire,
                     &bloc_nouveau,
@@ -266,12 +330,18 @@ pub fn replace_transaction(
             // ensemble (`edit_ledger_files` — cibles distinctes, patches
             // indépendants appliqués sous le même verrou). L'include de la
             // nouvelle année fait partie de la même mutation.
-            let annee = new_txn.date.year();
+            let date_nouvelle = new_txn.date;
+            let empreinte = snapshot.empreinte_of(index);
+            let cible_ancienne_message = cible_ancienne.clone();
             let mut changes = vec![
                 FileChange::new(cible_ancienne, move |old_text| {
-                    Ok(Some(rewrite_span(old_text, span, |_, _, after| {
-                        after.to_string()
-                    })))
+                    Ok(Some(rewrite_span(
+                        old_text,
+                        span,
+                        empreinte,
+                        &cible_ancienne_message,
+                        |_, _, after| after.to_string(),
+                    )?))
                 }),
                 FileChange::new(cible_nouvelle, move |old_text| {
                     Ok(Some(insert_sorted(
@@ -283,7 +353,7 @@ pub fn replace_transaction(
                 }),
             ];
             changes.push(FileChange::new(main.clone(), move |ancien| {
-                Ok(Some(avec_includes_annees(ancien, &[annee])))
+                Ok(Some(avec_includes_transactions(ancien, &[date_nouvelle])))
             }));
             edit_ledger_files(&main, changes)
         }
@@ -297,10 +367,16 @@ pub fn remove_transaction(snapshot: &Snapshot, index: usize) -> Result<Snapshot,
     let (_, span) = snapshot.span_of(index)?;
     let source = snapshot.source_of(index)?;
     let target = source.file;
-    mutate(&main, target, |old_text| {
-        Ok(Some(rewrite_span(old_text, span, |_, _, after| {
-            after.to_string()
-        })))
+    let fichier = target.clone();
+    let empreinte = snapshot.empreinte_of(index);
+    mutate(&main, target, move |old_text| {
+        Ok(Some(rewrite_span(
+            old_text,
+            span,
+            empreinte,
+            &fichier,
+            |_, _, after| after.to_string(),
+        )?))
     })
 }
 
@@ -329,17 +405,6 @@ pub fn edit_ledger_file(
     patch: impl FnOnce(&str) -> Result<Option<String>, CoreError>,
 ) -> Result<Snapshot, CoreError> {
     mutate(main, target, patch)
-}
-
-/// Remplace le bloc couvert par `span` (édition chirurgicale hors writer) :
-/// `f` reçoit (début du bloc, corps, suite) et renvoie le nouveau texte de
-/// `corps + suite`. Public pour les writers spécialisés.
-pub fn rewrite_span_block(
-    old: &str,
-    span: rustledger_parser::Span,
-    f: impl FnOnce(usize, &str, &str) -> String,
-) -> String {
-    rewrite_span(old, span, f)
 }
 
 /// Insère `block` (texte déjà canonique) dans `old` avant la première ligne
@@ -502,17 +567,34 @@ pub fn split_directive_block(old: &str, span: rustledger_parser::Span) -> (usize
     (start, &old[start..end], &old[end..])
 }
 
-/// Remplace un bloc de directive défini par son `span` d'octets : `f` reçoit
-/// (début du bloc, corps logique, suite) et renvoie le nouveau texte de
-/// `corps + suite` ; le texte **avant** le bloc est conservé tel quel.
+/// Remplace le bloc couvert par `span` : `f` reçoit (début du bloc, corps
+/// logique du bloc, suite) et renvoie le nouveau texte de `corps + suite` ; le
+/// texte **avant** le bloc est conservé tel quel.
+///
+/// L'empreinte enregistrée au chargement est vérifiée avant de couper : les
+/// offsets du `Snapshot` ne valent que pour les octets lus. Un fichier modifié
+/// entre-temps (éditeur, `git checkout`, watcher en retard) est refusé, jamais
+/// mutilé au mauvais endroit.
 fn rewrite_span(
     old: &str,
     span: rustledger_parser::Span,
+    empreinte: Option<u64>,
+    fichier: &Path,
     f: impl FnOnce(usize, &str, &str) -> String,
-) -> String {
+) -> Result<String, CoreError> {
     let (start, body, after) = split_directive_block(old, span);
+    if let Some(attendue) = empreinte {
+        let mut hash = DefaultHasher::new();
+        body.hash(&mut hash);
+        if hash.finish() != attendue {
+            return Err(CoreError::Writer(format!(
+                "{} a changé depuis le chargement — rechargez avant d'écrire",
+                fichier.display()
+            )));
+        }
+    }
     let result = f(start, body, after);
-    collapse_blank_runs(&format!("{}{result}", &old[..start]))
+    Ok(collapse_blank_runs(&format!("{}{result}", &old[..start])))
 }
 
 /// Réduit les triplets+ de lignes vides à une seule ligne vide (post-removal).
@@ -602,22 +684,61 @@ pub fn edit_ledger_files(main: &Path, changes: Vec<FileChange<'_>>) -> Result<Sn
             .collect();
 
         // 1. Pré-vérification sur copie scratch : l'écriture ne se joue que
-        //    si le ledger est valide *avec* toutes les mutations.
-        precheck_with(main, &updated)?;
+        //    si le ledger est valide *avec* toutes les mutations. Seules les
+        //    erreurs fatales *nouvelles* comptent (un diagnostic préexistant
+        //    ne verrouille pas le ledger).
+        let (racine, baseline_fatal) = precheck_with(main, &updated)?;
 
-        // 2. Écritures réelles, atomiques (temporaire + rename).
+        // 2. Écritures réelles : tous les temporaires d'abord (un refus de
+        //    permission n'a encore touché aucun fichier), puis renommage
+        //    groupé, avec sauvegarde des originaux pour revenir en arrière.
+        let mut prepares: Vec<(PathBuf, PathBuf, Option<PathBuf>)> =
+            Vec::with_capacity(updated.len());
         for (target, content) in &updated {
-            atomic_write(target, content.as_bytes())?;
+            match preparer_ecriture(target, content.as_bytes()) {
+                Ok((tmp, sauvegarde)) => prepares.push((target.clone(), tmp, sauvegarde)),
+                Err(e) => {
+                    for (_, tmp, sauvegarde) in &prepares {
+                        let _ = fs::remove_file(tmp);
+                        if let Some(bak) = sauvegarde {
+                            let _ = fs::remove_file(bak);
+                        }
+                    }
+                    return Err(e);
+                }
+            }
         }
+        renommer_tout(&prepares)?;
 
-        // 3. Revalidation réelle et état frais.
-        let replay = Snapshot::load(main)?;
-        if !replay.is_valid() {
+        // 3. Revalidation réelle : une erreur fatale *nouvelle* annule tout
+        //    et restaure les fichiers déjà remplacés.
+        let replay = match Snapshot::load(main) {
+            Ok(snapshot) => snapshot,
+            Err(e) => {
+                restaurer(&prepares);
+                return Err(e);
+            }
+        };
+        let replay_fatal: HashSet<CleDiagnostic> = replay
+            .errors()
+            .iter()
+            .filter(|e| e.severity == ErrorSeverity::Error)
+            .map(|e| CleDiagnostic::new(e, &racine))
+            .collect();
+        let nouveaux: Vec<CleDiagnostic> =
+            replay_fatal.difference(&baseline_fatal).cloned().collect();
+        if !nouveaux.is_empty() {
+            restaurer(&prepares);
             return Err(CoreError::Writer(format!(
                 "ledger invalide après écriture : {}",
-                summarize_errors(&replay.ledger().errors)
+                nouveaux
+                    .iter()
+                    .map(|c| c.to_string())
+                    .collect::<Vec<_>>()
+                    .join(" | ")
             )));
         }
+        nettoyer_sauvegardes(&prepares);
         Ok(replay)
     })
 }
@@ -680,14 +801,33 @@ struct CleDiagnostic {
     message: String,
 }
 
-impl From<&LedgerError> for CleDiagnostic {
-    fn from(e: &LedgerError) -> Self {
+impl CleDiagnostic {
+    /// Diagnostic comparable entre le ledger réel et sa copie scratch : le
+    /// fichier est exprimé **relativement à la racine du ledger** (jamais le
+    /// chemin du scratch, qui empêcherait tout diagnostic préexistant de
+    /// s'annuler).
+    fn new(e: &LedgerError, racine: &Path) -> Self {
         Self {
             code: e.code.clone(),
-            fichier: e.location.as_ref().map(|l| l.file.display().to_string()),
+            fichier: e.location.as_ref().map(|l| chemin_relatif(&l.file, racine)),
             message: e.message.clone(),
         }
     }
+}
+
+/// Chemin relatif à la racine du ledger, séparateurs normalisés ; le chemin
+/// absolu reste utilisé pour un fichier hors racine.
+fn chemin_relatif(fichier: &Path, racine: &Path) -> String {
+    let racine_canonique = racine
+        .canonicalize()
+        .unwrap_or_else(|_| racine.to_path_buf());
+    let fichier_canonique = fichier
+        .canonicalize()
+        .unwrap_or_else(|_| fichier.to_path_buf());
+    fichier_canonique
+        .strip_prefix(&racine_canonique)
+        .map(|relatif| relatif.to_string_lossy().replace('\\', "/"))
+        .unwrap_or_else(|_| fichier.display().to_string())
 }
 
 impl fmt::Display for CleDiagnostic {
@@ -708,7 +848,10 @@ impl fmt::Display for CleDiagnostic {
 /// ledger réel) ne bloque pas la mutation : seules les erreurs fatales qui
 /// apparaissent à la suite de l'écriture sont rédhibitoires. Cela évite qu'un
 /// warning sans rapport avec l'écriture ne verrouille définitivement le ledger.
-fn precheck_with(main: &Path, updated: &[(PathBuf, String)]) -> Result<(), CoreError> {
+fn precheck_with(
+    main: &Path,
+    updated: &[(PathBuf, String)],
+) -> Result<(PathBuf, HashSet<CleDiagnostic>), CoreError> {
     // Canonisation (macOS : /var est un symlink vers /private/var, le loader
     // peut stocker les chemins canoniques) — sans canonisation, strip_prefix
     // échoue sur des chemins équivalents écrits différemment.
@@ -719,7 +862,7 @@ fn precheck_with(main: &Path, updated: &[(PathBuf, String)]) -> Result<(), CoreE
         .to_path_buf();
     let scratch = temp_dir("rpa-precheck");
     fs::create_dir_all(&scratch)?;
-    let outcome = (|| -> Result<(), CoreError> {
+    let outcome = (|| -> Result<(PathBuf, HashSet<CleDiagnostic>), CoreError> {
         // Baseline du ledger avant mutation : seules les erreurs fatales
         // préexistantes sont tolérées par la suite.
         let baseline = Snapshot::load(&main)?;
@@ -727,26 +870,26 @@ fn precheck_with(main: &Path, updated: &[(PathBuf, String)]) -> Result<(), CoreE
             .errors()
             .iter()
             .filter(|e| e.severity == ErrorSeverity::Error)
-            .map(CleDiagnostic::from)
+            .map(|e| CleDiagnostic::new(e, &root))
             .collect();
 
-        copy_tree(&root, &scratch.join("ledger"))?;
+        let copy_root = scratch.join("ledger");
+        copy_tree(&root, &copy_root)?;
         for (target, content) in updated {
             let target = canonize(target);
             let rel = target
                 .strip_prefix(&root)
                 .map_err(|e| CoreError::Writer(format!("cible hors ledger : {e}")))?;
-            let scratch_target = scratch.join("ledger").join(rel);
+            let scratch_target = copy_root.join(rel);
             if let Some(parent) = scratch_target.parent() {
                 fs::create_dir_all(parent)?;
             }
-            if content.is_empty() {
-                let _ = fs::remove_file(&scratch_target);
-            } else {
-                fs::write(&scratch_target, content)?;
-            }
+            // Un contenu vide laisse un fichier vide, comme l'écriture réelle
+            // (supprimer le fichier du scratch ferait échouer un include
+            // explicite qui, lui, continuera de le trouver vide sur disque).
+            fs::write(&scratch_target, content)?;
         }
-        let copy_main = scratch.join("ledger").join(
+        let copy_main = copy_root.join(
             main.file_name()
                 .ok_or_else(|| CoreError::Writer("main sans nom".to_string()))?,
         );
@@ -755,7 +898,7 @@ fn precheck_with(main: &Path, updated: &[(PathBuf, String)]) -> Result<(), CoreE
             .errors()
             .iter()
             .filter(|e| e.severity == ErrorSeverity::Error)
-            .map(CleDiagnostic::from)
+            .map(|e| CleDiagnostic::new(e, &copy_root))
             .collect();
         let nouveaux: Vec<CleDiagnostic> =
             copy_fatal.difference(&baseline_fatal).cloned().collect();
@@ -769,7 +912,7 @@ fn precheck_with(main: &Path, updated: &[(PathBuf, String)]) -> Result<(), CoreE
                     .join(" | ")
             )));
         }
-        Ok(())
+        Ok((root, baseline_fatal))
     })();
     let _ = fs::remove_dir_all(&scratch);
     outcome
@@ -817,26 +960,79 @@ fn fichier_du_ledger(nom: &str) -> bool {
     }
 }
 
-/// Écriture atomique : fichier temporaire caché (hors permutation des globs
-/// `*.beancount`) + `rename`. `sync_all` avant le rename.
-fn atomic_write(target: &Path, bytes: &[u8]) -> Result<(), CoreError> {
+/// Prépare l'écriture d'un fichier sans toucher la cible : temporaire
+/// synchronisé dans le répertoire cible + sauvegarde de l'original (lien dur,
+/// sinon copie). Tous les temporaires sont préparés avant le premier rename,
+/// pour qu'un refus de permission n'ait encore modifié aucun fichier.
+fn preparer_ecriture(target: &Path, bytes: &[u8]) -> Result<(PathBuf, Option<PathBuf>), CoreError> {
     let dir = target.parent().unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(dir)?;
-    let tmp = dir.join(format!(
-        ".{}.tmp-{}",
-        target
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("ledger"),
-        nanos()
-    ));
+    let nom = target
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("ledger");
+    let tmp = dir.join(format!(".{nom}.tmp-{}", nanos()));
     {
         let mut file = File::create(&tmp)?;
         file.write_all(bytes)?;
         file.sync_all()?;
     }
-    fs::rename(&tmp, target)?;
+    let sauvegarde = if target.exists() {
+        let bak = dir.join(format!(".{nom}.bak-{}", nanos()));
+        if fs::hard_link(target, &bak).is_err()
+            && let Err(e) = fs::copy(target, &bak)
+        {
+            let _ = fs::remove_file(&tmp);
+            return Err(CoreError::Io(e));
+        }
+        Some(bak)
+    } else {
+        None
+    };
+    Ok((tmp, sauvegarde))
+}
+
+/// Renomme tous les temporaires préparés ; en cas d'échec, restaure les cibles
+/// déjà remplacées et supprime les temporaires restants.
+fn renommer_tout(prepares: &[(PathBuf, PathBuf, Option<PathBuf>)]) -> Result<(), CoreError> {
+    for (index, (target, tmp, _)) in prepares.iter().enumerate() {
+        if let Err(e) = fs::rename(tmp, target) {
+            restaurer(&prepares[..index]);
+            for (_, tmp, sauvegarde) in &prepares[index..] {
+                let _ = fs::remove_file(tmp);
+                if let Some(bak) = sauvegarde {
+                    let _ = fs::remove_file(bak);
+                }
+            }
+            return Err(CoreError::Io(e));
+        }
+    }
     Ok(())
+}
+
+/// Remet les cibles dans leur état d'avant la mutation.
+fn restaurer(prepares: &[(PathBuf, PathBuf, Option<PathBuf>)]) {
+    for (target, _, sauvegarde) in prepares.iter().rev() {
+        match sauvegarde {
+            Some(bak) => {
+                let _ = fs::remove_file(target);
+                let _ = fs::rename(bak, target);
+            }
+            None => {
+                let _ = fs::remove_file(target);
+            }
+        }
+    }
+}
+
+/// Retire temporaires et sauvegardes après une mutation réussie.
+fn nettoyer_sauvegardes(prepares: &[(PathBuf, PathBuf, Option<PathBuf>)]) {
+    for (_, tmp, sauvegarde) in prepares {
+        let _ = fs::remove_file(tmp);
+        if let Some(bak) = sauvegarde {
+            let _ = fs::remove_file(bak);
+        }
+    }
 }
 
 /// Garde du verrou d'ecriture : supprime le fichier `.write.lock` a la drop,
@@ -938,29 +1134,6 @@ fn reprendre_verrou_perime(lock_path: &Path) {
     let _ = fs::remove_file(&poubelle);
 }
 
-fn summarize_errors(errors: &[LedgerError]) -> String {
-    let mut out = errors
-        .iter()
-        .take(5)
-        .map(|e| match &e.location {
-            Some(loc) => format!(
-                "[{} @ {}:{}{}] {}",
-                e.code,
-                loc.file.display(),
-                loc.line,
-                loc.column,
-                e.message
-            ),
-            None => format!("[{}] {}", e.code, e.message),
-        })
-        .collect::<Vec<_>>()
-        .join(" | ");
-    if errors.len() > 5 {
-        out.push_str(&format!(" … ({} erreurs au total)", errors.len()));
-    }
-    out
-}
-
 fn nanos() -> u128 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -997,7 +1170,7 @@ mod tests {
             "include \"transactions/2026/*.beancount\"\n",
         );
 
-        let ajoute = ensure_transactions_include(main, 2024).expect("include ajouté");
+        let ajoute = ensure_transactions_include(main, 2024, 1).expect("include ajouté");
         assert!(
             ajoute.find("transactions/2024/*").expect("2024 présent")
                 < ajoute.find("transactions/2025/*").expect("2025 présent"),
@@ -1009,7 +1182,7 @@ mod tests {
             "un seul include : {ajoute}"
         );
 
-        let ajoute = ensure_transactions_include(main, 2027).expect("include ajouté");
+        let ajoute = ensure_transactions_include(main, 2027, 1).expect("include ajouté");
         assert!(
             ajoute.find("transactions/2027/*").expect("2027 présent")
                 > ajoute.find("transactions/2026/*").expect("2026 présent"),
@@ -1025,17 +1198,23 @@ mod tests {
         );
 
         assert!(
-            ensure_transactions_include(&ajoute, 2027).is_none(),
+            ensure_transactions_include(&ajoute, 2027, 1).is_none(),
             "pas de doublon pour une année déjà incluse"
         );
         assert!(
-            ensure_transactions_include("include \"transactions/*/*.beancount\"\n", 2028).is_none(),
+            ensure_transactions_include("include \"transactions/*/*.beancount\"\n", 2028, 1)
+                .is_none(),
             "un glob toutes années couvre l'année"
         );
         assert!(
-            ensure_transactions_include("include \"transactions/2027/01.beancount\"\n", 2027)
+            ensure_transactions_include("include \"transactions/2027/01.beancount\"\n", 2027, 1)
                 .is_none(),
-            "une année déjà mentionnée n'est pas réincluse"
+            "le fichier mensuel exact couvre ce mois"
+        );
+        assert!(
+            ensure_transactions_include("include \"transactions/2027/01.beancount\"\n", 2027, 2)
+                .is_some_and(|texte| texte.contains("transactions/2027/02.beancount")),
+            "un autre mois inclus explicitement ne couvre pas le mois cible"
         );
     }
 

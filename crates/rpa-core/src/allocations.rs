@@ -72,6 +72,11 @@ pub fn parse_allocations(snapshot: &Snapshot) -> BTreeMap<String, Decimal> {
         else {
             continue;
         };
+        // Les totaux de la vue sont en euros : une enveloppe dans une autre
+        // devise n'est pas comptée comme des euros (pas de taux ici).
+        if amt.currency.as_str() != "EUR" {
+            continue;
+        }
         let key = (custom.date, nom.as_str().to_string());
         // On garde la plus récente : `>=` pour que, à date égale, la ligne
         // rencontrée en dernier (donc la plus récemment écrite) fasse foi.

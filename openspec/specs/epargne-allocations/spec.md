@@ -7,7 +7,7 @@ Gère les enveloppes d'allocations (vacances, auto, travaux, études…) sur l'�
 ## Requirements
 
 ### Requirement: Lecture du fichier allocations
-Le système SHALL lire le fichier `allocations_epargnes.beancount` (inclus dans `main.beancount`) et extraire la dernière valeur datée de chaque enveloppe via les directives `custom "allocation" "Nom" montant devise`.
+Le système SHALL lire le fichier `allocations_epargnes.beancount` (inclus dans `main.beancount`) et extraire la dernière valeur datée de chaque enveloppe via les directives `custom "allocation" "Nom" montant devise`. Les directives dont la devise n'est pas l'euro MUST NOT être comptées comme des euros.
 
 #### Scenario: Fichier allocations présent avec plusieurs enveloppes
 - **WHEN** le ledger contient un include `allocations_epargnes.beancount` avec plusieurs directives allocation datées
@@ -20,6 +20,10 @@ Le système SHALL lire le fichier `allocations_epargnes.beancount` (inclus dans 
 #### Scenario: Enveloppe à zéro
 - **WHEN** une directive allocation a un montant `0.00 EUR`
 - **THEN** l'enveloppe est présente dans le dictionnaire avec valeur zéro
+
+#### Scenario: Devise autre que l'euro
+- **WHEN** une directive allocation porte `100 USD`
+- **THEN** elle n'est pas comptée dans le dictionnaire des enveloppes en euros
 
 ### Requirement: Calcul de l'épargne disponible non bloquée
 Le système SHALL calculer l'épargne disponible comme la somme des soldes des comptes `Assets:Epargne:*` **hors** `Assets:Epargne:Bloque:*`.
@@ -44,7 +48,7 @@ Le système SHALL calculer le total alloué comme la somme des montants de toute
 - **THEN** total alloué = 6 000 € et non alloué = −1 000 € (négatif signalé)
 
 ### Requirement: Écriture d'une allocation (création ou mise à jour)
-Le système SHALL ajouter une ligne `custom "allocation" "Nom" montant devise` datée du jour dans `allocations_epargnes.beancount`, triée par (date, nom), sans modifier les lignes historiques. Le montant saisi MUST accepter la virgule décimale et les espaces de milliers, et un montant négatif MUST être refusé sans écriture.
+Le système SHALL ajouter une ligne `custom "allocation" "Nom" montant devise` datée du jour dans `allocations_epargnes.beancount`, triée par (date, nom), sans modifier les lignes historiques. Si l'enveloppe a déjà une ligne postérieure au jour, la nouvelle ligne MUST porter cette date et être insérée après elle. Le montant saisi MUST accepter la virgule décimale et les espaces de milliers, et un montant négatif MUST être refusé sans écriture.
 
 #### Scenario: Nouvelle enveloppe
 - **WHEN** l'utilisateur crée l'enveloppe "Voiture" à 15 000 €
@@ -53,6 +57,10 @@ Le système SHALL ajouter une ligne `custom "allocation" "Nom" montant devise` d
 #### Scenario: Mise à jour enveloppe existante
 - **WHEN** l'utilisateur change "Vacances" de 2 400 € à 3 000 €
 - **THEN** une nouvelle ligne datée du jour avec 3 000 € est ajoutée, l'ancienne ligne reste dans l'historique
+
+#### Scenario: Enveloppe datée dans le futur
+- **WHEN** l'enveloppe "Travaux" a une ligne datée après aujourd'hui et que l'utilisateur saisit un nouveau montant
+- **THEN** la nouvelle ligne prend la dernière date de l'enveloppe et la valeur relue est le nouveau montant
 
 #### Scenario: Montant à zéro (suppression logique)
 - **WHEN** l'utilisateur met "Études" à 0 €
@@ -67,11 +75,15 @@ Le système SHALL ajouter une ligne `custom "allocation" "Nom" montant devise` d
 - **THEN** aucune écriture n'est demandée, le champ reste en édition et un motif est affiché
 
 ### Requirement: Suppression physique d'une enveloppe
-Le système SHALL, sur demande explicite, réécrire `allocations_epargnes.beancount` en ne conservant que la dernière ligne de chaque enveloppe **sauf** celle à supprimer (toutes ses lignes historiques sont retirées).
+Le système SHALL, sur demande explicite, réécrire `allocations_epargnes.beancount` en ne conservant que la dernière ligne de chaque enveloppe **sauf** celle à supprimer (toutes ses lignes historiques sont retirées). La suppression MUST reconnaître les lignes d'enveloppe quel que soit leur espacement, et la sélection de l'écran MUST rester dans les bornes de la liste après la suppression.
 
 #### Scenario: Suppression d'une enveloppe
 - **WHEN** l'utilisateur supprime l'enveloppe "Voiture"
 - **THEN** le fichier ne contient plus aucune ligne pour "Voiture", les autres enveloppes conservent leur dernière valeur
+
+#### Scenario: Dernière enveloppe de la liste
+- **WHEN** l'utilisateur supprime la dernière enveloppe affichée
+- **THEN** la sélection se porte sur la nouvelle dernière ligne, ou sur aucune si la liste est vide
 
 ### Requirement: Calcul de l'épargne bloquée
 Le système SHALL calculer l'épargne bloquée comme la somme des soldes des comptes `Assets:Epargne:Bloque:*`.

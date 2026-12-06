@@ -781,9 +781,27 @@ fn git_resultat(main: &Path, message: Option<&str>) -> LoadOutcome {
                 }
             }
             // 2. Validation du ledger (comme le hook pre-commit, mais côté app).
-            if let Err(e) = rpa_core::Snapshot::load(main) {
+            //    Un ledger qui *se charge* mais dont la validation échoue
+            //    (assertion fausse, compte jamais ouvert) reste invalide : le
+            //    commit doit être refusé, pas seulement l'échec de chargement.
+            let snapshot = match rpa_core::Snapshot::load(main) {
+                Ok(snapshot) => snapshot,
+                Err(e) => {
+                    return LoadOutcome::Refuse(format!(
+                        "ledger invalide — commit refusé : {e}  |  corrigez avant de commiter"
+                    ));
+                }
+            };
+            if !snapshot.is_valid() {
+                let details = snapshot
+                    .errors()
+                    .iter()
+                    .take(5)
+                    .map(|e| format!("[{}] {}", e.code, e.message))
+                    .collect::<Vec<_>>()
+                    .join(" | ");
                 return LoadOutcome::Refuse(format!(
-                    "ledger invalide — commit refusé : {e}  |  corrigez avant de commiter"
+                    "ledger invalide — commit refusé : {details}  |  corrigez avant de commiter"
                 ));
             }
             // 3. Index + commit.
@@ -1392,5 +1410,60 @@ fn extraire_tiers_libelle(narration: &str) -> (Option<String>, String) {
         (Some(tiers), libelle)
     } else {
         (None, narration.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn commit_refuse_un_ledger_charge_mais_invalide() {
+        // spec: valider-et-versionner/Commit validé/Ledger chargé mais invalide
+        let root = std::env::temp_dir().join(format!(
+            "rpa-commit-invalide-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default()
+        ));
+        std::fs::create_dir_all(&root).expect("scratch");
+        git2::Repository::init(&root).expect("dépôt de test");
+        let main = root.join("main.beancount");
+        std::fs::write(
+            &main,
+            concat!(
+                "option \"operating_currency\" \"EUR\"\n\n",
+                "2026-01-01 open Assets:CC\n",
+                "2026-01-01 open Expenses:X\n\n",
+                "2026-01-10 * \"Amorce\"\n",
+                "  Expenses:X  10.00 EUR\n",
+                "  Assets:CC  -10.00 EUR\n\n",
+                "2026-02-01 balance Assets:CC 999.00 EUR\n",
+            ),
+        )
+        .expect("ledger de test");
+
+        let chargement = rpa_core::Snapshot::load(&main).expect("le ledger se charge");
+        assert!(
+            !chargement.is_valid(),
+            "une assertion fausse rend le ledger invalide"
+        );
+
+        match git_resultat(&main, Some("test")) {
+            LoadOutcome::Refuse(motif) => {
+                assert!(motif.contains("commit refusé"), "motif : {motif}");
+                assert!(
+                    motif.contains("E") && motif.contains("corrigez"),
+                    "les diagnostics sont cités : {motif}"
+                );
+            }
+            _ => panic!("le commit d'un ledger invalide doit être refusé"),
+        }
+
+        let repo = git2::Repository::open(&root).expect("dépôt");
+        assert!(repo.head().is_err(), "aucun commit créé");
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -1434,6 +1434,7 @@ name = "rpa-gui"
 version = "0.2.2"
 dependencies = [
  "crossterm",
+ "git2",
  "jiff",
  "notify",
  "ratatui",
