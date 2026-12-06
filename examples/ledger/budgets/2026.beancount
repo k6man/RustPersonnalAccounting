@@ -1,10 +1,10 @@
 # Ledger d'exemple — données fictives (recette).
 # Budget 2026 — SEULE SOURCE DE VÉRITÉ budgétaire du foyer.
-#
+
 # Format (convention Fava, supportée nativement par rustledger-budget) :
-#
+
 #   AAAA-MM-JJ custom "budget" <compte> "monthly" <montant> EUR
-#
+
 # - Une directive s'applique À PARTIR de sa date (supersession) : pour varier
 #   mensuellement, une directive par mois, `0.00 EUR` pour remettre à zéro.
 # - Postes épargne : budgétés sur le COMPTE ACTIF DÉSIGNÉ  (Assets:Epargne:*).

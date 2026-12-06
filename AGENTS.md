@@ -146,6 +146,11 @@ de dépendance sans effet de comportement. **En cas de doute, ouvrez un change.*
   → `Result<Option>` côté git2). En cas de doute, lisez les sources dans
   `~/.cargo/registry/src/…/rustledger-*-0.24.0/`, pas la doc du dépôt. Écarts
   documentés dans `docs/rustledger-0.24.md` ; ne `cargo update` pas sans lecture du CHANGELOG.
+  Le CLI `rledger` de la CI est épinglé sur la **même** version que les
+  bibliothèques (`cargo binstall rustledger@0.24.0`) : non épinglé, il suit les
+  publications amont et casse `rledger check` sans qu'aucune ligne du dépôt n'ait
+  bougé. Depuis la 0.25.0, une ligne `#` seule est une erreur de parse : écrire
+  `# ` (avec l'espace) ou une ligne vide.
 
 ## Architecture (ce que les noms de fichiers ne disent pas)
 
