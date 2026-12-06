@@ -1391,7 +1391,7 @@ dependencies = [
 
 [[package]]
 name = "rpa-budget"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "jiff",
  "rpa-core",
@@ -1404,7 +1404,7 @@ dependencies = [
 
 [[package]]
 name = "rpa-core"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "jiff",
  "rust_decimal",
@@ -1421,7 +1421,7 @@ dependencies = [
 
 [[package]]
 name = "rpa-git"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "git2",
  "jiff",
@@ -1431,7 +1431,7 @@ dependencies = [
 
 [[package]]
 name = "rpa-gui"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "crossterm",
  "jiff",

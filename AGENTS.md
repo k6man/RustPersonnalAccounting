@@ -223,7 +223,7 @@ de dépendance sans effet de comportement. **En cas de doute, ouvrez un change.*
 - Branche de travail : `develop` (le travail courant est committé là, specs et
   `tasks.md` à jour dans le même commit) ; `develop` reste la branche d'intégration, les
   releases partent de `main`.
-- Release (dernier exemple : `v0.2.1`) :
+- Release (dernier exemple : `v0.2.2`) :
   1. bump de version — `[workspace.package] version` dans `Cargo.toml` (les crates héritent),
      `Cargo.lock`, et section `## [x.y.z] — AAAA-MM-JJ` du `CHANGELOG.md` avec ses liens de
      comparaison ; `just check` vert ; commit sur `develop` ;

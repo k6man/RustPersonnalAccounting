@@ -4,11 +4,20 @@ Ce fichier est rédigé selon le **Keep a Changelog** en français. Chaque versi
 est claire et concrète : grands changements d'architecture, pas de
 mises à jour des dépendances.
 
-> **Versionnement** : version **0.2.1** au `Cargo.toml` (`[workspace.package]`),
+> **Versionnement** : version **0.2.2** au `Cargo.toml` (`[workspace.package]`),
 > **non publiée** sur crates.io (pas de metadata de publication dans ce dépôt).
 > La licence est GPL‑3.0‑only (ADR‑001).
 
 ## [Unreleased]
+
+## [0.2.2] — 2026-12-06
+
+### Changed
+
+- **Moteur beancount** : passage à rustledger 0.25.0, bibliothèques et CLI
+  `rledger` épinglés sur la même version (`jiff` suit en 1.x). Effet sur les
+  ledgers : une ligne `#` seule n'est plus un commentaire mais une erreur de
+  parse — écrire `# ` (avec l'espace) ou une ligne vide.
 
 ## [0.2.1] — 2026-12-05
 
@@ -104,7 +113,8 @@ mises à jour des dépendances.
 - **Documentation publique** : README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY,
   THIRD_PARTY_LICENSES.
 
-[Unreleased]: https://github.com/k6man/RustPersonnalAccounting/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/k6man/RustPersonnalAccounting/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/k6man/RustPersonnalAccounting/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/k6man/RustPersonnalAccounting/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/k6man/RustPersonnalAccounting/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/k6man/RustPersonnalAccounting/releases/tag/v0.1.0

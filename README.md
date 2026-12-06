@@ -27,7 +27,7 @@ la licence, les licences tierces et ce README :
 tar -xzf rpa-<version>-<plateforme>.tar.gz
 sudo install -m 755 rpa-<version>-<plateforme>/rpa \
                      rpa-<version>-<plateforme>/rpa-tui /usr/local/bin/
-rpa --version        # ex. « rpa 0.2.1 »
+rpa --version        # ex. « rpa 0.2.2 »
 ```
 
 Les sommes de contrôle sont dans `SHA256SUMS` (`shasum -a 256 -c SHA256SUMS`).
