@@ -16,8 +16,19 @@ consulter-tableau-de-bord/Jauges de plafond à trois états/Remplissage borné
 consulter-tableau-de-bord/Jauges de plafond à trois états/Seuil d'alerte
 consulter-tableau-de-bord/Patrimoine net/Equity d'ouverture
 consulter-tableau-de-bord/Soldes des comptes clés/Ledger d'exemple
+epargne-allocations/Lecture du fichier allocations/Devise autre que l'euro
+epargne-allocations/Suppression physique d'une enveloppe/Dernière enveloppe de la liste
+epargne-allocations/Écriture d'une allocation (création ou mise à jour)/Enveloppe datée dans le futur
+garantir-integrite-ecritures/Atomicité et revalidation/Fichier refusé en cours de mutation
+garantir-integrite-ecritures/Pré-vérification sur copie scratch/Erreur fatale préexistante
 garantir-integrite-ecritures/Pré-vérification sur copie scratch/Écriture introduisant une erreur
+garantir-integrite-ecritures/Suppression par span/Dernière transaction d'un fichier
+garantir-integrite-ecritures/Suppression par span/Fichier modifié depuis le chargement
 garantir-integrite-ecritures/Verrou d'écriture/Écritures concurrentes
+garantir-integrite-ecritures/Writer pour allocations_epargnes.beancount/Enveloppe écrite à la main
+garantir-integrite-ecritures/Writer pour allocations_epargnes.beancount/Include dans un sous-répertoire
+garantir-integrite-ecritures/Écriture canonique et chirurgicale/Include d'année formaté différemment
+garantir-integrite-ecritures/Écriture canonique et chirurgicale/Include mensuel explicite
 importer-releve/Détection des doublons/Réimport du même relevé
 importer-releve/Profil d'import par défaut configurable/Aucun profil par défaut configuré
 importer-releve/Profil d'import par défaut configurable/Profil par défaut absent de la liste
@@ -80,6 +91,7 @@ saisir-transaction/Validation de forme/Ligne entièrement vide
 valider-et-versionner/Commit validé/Avertissements seuls
 valider-et-versionner/Commit validé/Conflit non résolu
 valider-et-versionner/Commit validé/Identité absente
+valider-et-versionner/Commit validé/Ledger chargé mais invalide
 valider-et-versionner/Commit validé/Ledger invalide
 valider-et-versionner/Historique et résumé de diff/Dépôt introuvable
 valider-et-versionner/Hook pre-commit/Avertissements seuls
