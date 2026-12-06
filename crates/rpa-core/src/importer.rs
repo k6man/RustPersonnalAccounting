@@ -81,7 +81,7 @@ pub struct ImporterProfile {
     #[serde(default)]
     pub currency: Option<String>,
     /// Options CSV — toutes au niveau de la table (aplaties via `flatten`).
-    /// Valeurs TOML typées : `rledger` 0.24 refuse `skip_header = "false"`
+    /// Valeurs TOML typées : `rledger` 0.25 refuse `skip_header = "false"`
     /// (booléen attendu) et accepte `skip_rows = 0` ou `mappings = []` :
     /// une map de chaînes faisait échouer la désérialisation du fichier
     /// entier, donc perdre tous les profils.

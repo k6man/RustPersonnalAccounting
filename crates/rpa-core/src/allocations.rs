@@ -63,7 +63,7 @@ pub fn parse_allocations(snapshot: &Snapshot) -> BTreeMap<String, Decimal> {
         if custom.custom_type != "allocation" {
             continue;
         }
-        // rustledger 0.24 : `custom_type` porte "allocation", `values` = [String(nom), Amount(montant, devise)]
+        // rustledger 0.25 : `custom_type` porte "allocation", `values` = [String(nom), Amount(montant, devise)]
         if custom.values.len() < 2 {
             continue;
         }

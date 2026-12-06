@@ -255,7 +255,7 @@ dependencies = [
  "crossterm_winapi",
  "libc",
  "mio 0.8.11",
- "parking_lot",
+ "parking_lot 0.12.5",
  "signal-hook",
  "signal-hook-mio",
  "winapi",
@@ -531,9 +531,9 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "jiff"
-version = "0.2.46"
+version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "175dc66334db3b9ab9985bf8b61cfed50dc16d20964bb47f9e479adcae984a7f"
+checksum = "379ed44bd4e16d3926160e2b3a78b79ca0952ef5c037f124f554842ba272ef92"
 dependencies = [
  "jiff-core",
  "jiff-static",
@@ -549,36 +549,36 @@ dependencies = [
 
 [[package]]
 name = "jiff-core"
-version = "0.1.8"
+version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e599b80292e597019b8b3e392de3f4bea2959ddfb8c7dff60e035e9e311a2c1b"
+checksum = "0df46fc314b4f458aee614afcd8676ed6cb3637413aa359d47d2646cbc038b79"
 dependencies = [
  "log",
 ]
 
 [[package]]
 name = "jiff-static"
-version = "0.2.46"
+version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c7b1af7547d47354bc438d797e3854601bde8f8d185780c5ba4ab27afa54f1ba"
+checksum = "27b729c549d3efb5855b3c80b0ee8ee1850d56330a127382fe2760965741c1f3"
 dependencies = [
  "jiff-core",
  "proc-macro2",
  "quote",
- "syn 2.0.119",
+ "syn 3.0.10",
 ]
 
 [[package]]
 name = "jiff-tzdb"
-version = "0.1.10"
+version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0980fca2cc272465bd60e82397607ba9f33add9e48defd77923301bbd03808f2"
+checksum = "12e71a1b68a875a44a33bb7a1dd84392cb77145a3367a552a3cfe6a4f5cf3afc"
 
 [[package]]
 name = "jiff-tzdb-platform"
-version = "0.1.3"
+version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "875a5a69ac2bab1a891711cf5eccbec1ce0341ea805560dcd90b7a2e925132e8"
+checksum = "dc65b284afcfa8f6cf189c7274c805505314a7ab975c60e1f548bff56525420e"
 dependencies = [
  "jiff-tzdb",
 ]
@@ -681,6 +681,15 @@ name = "lock_api"
 version = "0.4.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "224399e74b87b5f3557511d98dff8b14089b3dadafcab6bb93eab67d3aace965"
+dependencies = [
+ "scopeguard",
+]
+
+[[package]]
+name = "lock_api"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "65d91b22da179613dcf4d6ec8349563f52a363f6849e03b00dd0a185ec4a59af"
 dependencies = [
  "scopeguard",
 ]
@@ -940,8 +949,18 @@ version = "0.12.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a"
 dependencies = [
- "lock_api",
- "parking_lot_core",
+ "lock_api 0.4.14",
+ "parking_lot_core 0.9.12",
+]
+
+[[package]]
+name = "parking_lot"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a9cf937ca4e1d0b7578784559063422fc39ae7c5a00f02471f2614d5486fd226"
+dependencies = [
+ "lock_api 0.5.0",
+ "parking_lot_core 0.10.0",
 ]
 
 [[package]]
@@ -952,7 +971,19 @@ checksum = "2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1"
 dependencies = [
  "cfg-if",
  "libc",
- "redox_syscall",
+ "redox_syscall 0.5.18",
+ "smallvec",
+ "windows-link",
+]
+
+[[package]]
+name = "parking_lot_core"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9cfff060068cc18aa7815010fcaf80c68c7fb9e85fc7f5c0f9bf142c21d19826"
+dependencies = [
+ "libc",
+ "redox_syscall 0.9.5",
  "smallvec",
  "windows-link",
 ]
@@ -1173,7 +1204,7 @@ dependencies = [
  "strum",
  "unicode-segmentation",
  "unicode-truncate",
- "unicode-width",
+ "unicode-width 0.1.14",
 ]
 
 [[package]]
@@ -1218,6 +1249,15 @@ name = "redox_syscall"
 version = "0.5.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed2bf2547551a7053d6fdfafda3f938979645c44812fbfcda098faae3f1a362d"
+dependencies = [
+ "bitflags",
+]
+
+[[package]]
+name = "redox_syscall"
+version = "0.9.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "580c875845b41ecb1564ad1ae4703044cef774145e3d7a94dc2b3fa7c97868fd"
 dependencies = [
  "bitflags",
 ]
@@ -1409,7 +1449,7 @@ dependencies = [
  "serde",
  "tokio",
  "toml",
- "unicode-width",
+ "unicode-width 0.1.14",
 ]
 
 [[package]]
@@ -1466,9 +1506,9 @@ dependencies = [
 
 [[package]]
 name = "rustledger-booking"
-version = "0.24.0"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ade7392c59734ad1e8694a7fdc8450f7760fa81f2e80b04f494af065abd94fdd"
+checksum = "c26f2673d3784cbd64decfb0ec977c8927e3fb58062fdad62c024032eb888a5b"
 dependencies = [
  "bigdecimal",
  "rust_decimal",
@@ -1481,9 +1521,9 @@ dependencies = [
 
 [[package]]
 name = "rustledger-budget"
-version = "0.24.0"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4fbd02499d593b0bb765363a656bc53bdcf64e3db235d98200a72bc7c7cb863b"
+checksum = "c1e615298c9943427833d603355e344507754a2012c6a04a43e0ac4c6bf777d3"
 dependencies = [
  "jiff",
  "rust_decimal",
@@ -1494,12 +1534,14 @@ dependencies = [
 
 [[package]]
 name = "rustledger-core"
-version = "0.24.0"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0e46c4751f67b269255aa8afcb904f42edd58e514e021aa420ce2c260bc16424"
+checksum = "6dfe0b71ffd76e8e64330c22f1d51bb42b513c6e56a9a1144c4b8d5a420a9425"
 dependencies = [
+ "bigdecimal",
  "imbl",
  "jiff",
+ "regex",
  "rkyv",
  "rust_decimal",
  "rust_decimal_macros",
@@ -1511,13 +1553,15 @@ dependencies = [
 
 [[package]]
 name = "rustledger-loader"
-version = "0.24.0"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a1f2fe7681be2f7ff1ed3a241c491781a01b33a8f88fd8ac641b10f0df681ecd"
+checksum = "bbd93a3db158f5472be86e35e4fe0381473066e1c6706eb57a8352364282d8c0"
 dependencies = [
  "blake3",
+ "bytemuck",
  "glob",
  "jiff",
+ "parking_lot 0.13.0",
  "rayon",
  "rkyv",
  "rust_decimal",
@@ -1532,68 +1576,81 @@ dependencies = [
 
 [[package]]
 name = "rustledger-ops"
-version = "0.24.0"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a184a7dfc364e11f8820b351982fe7130ba2db7fe0a6281303637294e6e68fa2"
+checksum = "9ef002b9e5454c30651b4dc64b76e531c59c8f55dc5ec05e7ae062a8bdad5385"
 dependencies = [
  "blake3",
  "jiff",
  "regex",
  "rust_decimal",
+ "rustc-hash 2.1.3",
+ "rustledger-booking",
  "rustledger-core",
  "rustledger-plugin-types",
+ "unicode-normalization",
 ]
 
 [[package]]
 name = "rustledger-parser"
-version = "0.24.0"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0582a41798556e898854ea6cfe8c10efa3aa2e7f45e4e07320ac50df5b313264"
+checksum = "f52318653540750445f1697a544728dc5a819f719fb6625ba8e4d59202ec9e1c"
 dependencies = [
  "logos",
+ "memchr",
  "num_enum",
+ "parking_lot 0.13.0",
+ "rayon",
  "rkyv",
  "rowan",
  "rust_decimal",
+ "rustc-hash 2.1.3",
  "rustledger-core",
  "serde",
  "serde_json",
+ "smallvec",
+ "unicode-width 0.2.3",
 ]
 
 [[package]]
 name = "rustledger-plugin"
-version = "0.24.0"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "152e00e8fe15fbd129d475aadce99778f19a2b747528f3c9167a7e593981b468"
+checksum = "3b8fb655c41ce86458dc88ce93dde77fd8ac7b99acfaee39c116e93fdb009ade"
 dependencies = [
  "anyhow",
+ "bigdecimal",
  "jiff",
  "regex",
  "rmp-serde",
  "rust_decimal",
+ "rustc-hash 2.1.3",
  "rustledger-booking",
  "rustledger-core",
  "rustledger-ops",
+ "rustledger-parser",
  "rustledger-plugin-types",
  "serde",
  "serde_json",
  "thiserror",
+ "unicode-normalization",
 ]
 
 [[package]]
 name = "rustledger-plugin-types"
-version = "0.24.0"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8b1fba63caa267081383767cb36c98421bafc58186f1c5a058055a7fc425b7d3"
+checksum = "b85e9e2c4afc8c6ab938b0f5f7672b8a33540b55e30e084af801406e6cf87bf5"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "rustledger-validate"
-version = "0.24.0"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5b19ce4362cfaad2a36bc68f32a6289df90ba30ea89dc1c13bd55fc339d9c56d"
+checksum = "2d226e2d31e3b64c17cc539dbb070fe2246ee06aaa43e13486f1272e6367c718"
 dependencies = [
  "bigdecimal",
  "jiff",
@@ -1604,6 +1661,7 @@ dependencies = [
  "rustledger-budget",
  "rustledger-core",
  "rustledger-parser",
+ "smallvec",
  "thiserror",
 ]
 
@@ -1943,6 +2001,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
+name = "unicode-normalization"
+version = "0.1.26"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
+dependencies = [
+ "tinyvec",
+]
+
+[[package]]
 name = "unicode-segmentation"
 version = "1.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1956,7 +2023,7 @@ checksum = "b3644627a5af5fa321c95b9b235a72fd24cd29c648c2c379431e6628655627bf"
 dependencies = [
  "itertools 0.13.0",
  "unicode-segmentation",
- "unicode-width",
+ "unicode-width 0.1.14",
 ]
 
 [[package]]
@@ -1964,6 +2031,12 @@ name = "unicode-width"
 version = "0.1.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7dd6e30e90baa6f72411720665d41d89b9a3d039dc45b8faea1ddd07f617f6af"
+
+[[package]]
+name = "unicode-width"
+version = "0.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
 
 [[package]]
 name = "uuid"

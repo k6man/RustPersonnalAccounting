@@ -177,7 +177,7 @@ validation obligatoire, décisions d'architecture consignées.
 - [`openspec/`](openspec/) : comportements attendus, spec par parcours utilisateur et
   changes en cours.
 - [`docs/`](docs/) : décisions d'architecture (ADR) et notes techniques, dont
-  [`docs/rustledger-0.24.md`](docs/rustledger-0.24.md) sur le moteur.
+  [`docs/rustledger-0.25.md`](docs/rustledger-0.25.md) sur le moteur.
 
 ## Licence
 

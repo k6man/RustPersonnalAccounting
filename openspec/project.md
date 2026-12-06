@@ -8,7 +8,7 @@ Comptabilité personnelle de foyer (couple + 2 enfants, EUR) fondée sur **Beanc
 ## Stack
 - Rust, édition 2024, workspace de 4 crates : `rpa-core`, `rpa-budget`,
   `rpa-git`, `rpa-gui`.
-- Moteur : `rustledger-* = "=0.24.0"` (épinglé exactement, API instable).
+- Moteur : `rustledger-* = "=0.25.0"` (épinglé exactement, API instable).
 - UI : `ratatui 0.26` + `crossterm 0.27`. Git : `git2` (libgit2, pas de binaire git).
 - Licence : GPL-3.0-only (ADR-001).
 

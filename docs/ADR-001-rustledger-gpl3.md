@@ -14,7 +14,7 @@ pre-commit, CI).
 
 ## Décision
 
-- **Moteur** : rustledger, épinglé exact (`rustledger-* = "0.24.0"`).
+- **Moteur** : rustledger, épinglé exact (`rustledger-* = "0.25.0"`).
 - **Interface** : les crates `rpa-*` dépendent des crates publics
   `rustledger-core`, `rustledger-loader`, `rustledger-budget` ; la CLI
   `rledger` (binaire installé) est réservée à la validation scriptée.
@@ -27,7 +27,7 @@ pre-commit, CI).
 - Pas d'usage de `f64` sur les montants : les types du moteur (Decimal) sont
   propagés de bout en bout.
 - Les écarts d'API entre le dépôt `main` de rustledger et la version publiée
-  sont documentés dans `docs/rustledger-0.24.md` : la
+  sont documentés dans `docs/rustledger-0.25.md` : la
   source de vérité est la documentation des sources publiées.
 - le hook pre-commit appelle `rledger check` ; la CI l'exécute aussi
   (`cargo binstall rustledger`).

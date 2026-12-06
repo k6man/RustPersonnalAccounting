@@ -97,7 +97,7 @@ fn dossier_scratch(nom: &str) -> PathBuf {
 // spec: importer-releve/Import de relevé/Posting élidé de la contrepartie
 #[test]
 fn posting_elide_conserve_la_contrepartie() {
-    // Sortie réelle de `rledger extract` 0.24 : la contrepartie n'a pas de
+    // Sortie réelle de `rledger extract` 0.25 : la contrepartie n'a pas de
     // montant.
     let sortie = concat!(
         "2026-04-10 * \"Supermarche\" \"CB SUPERMARCHE\"\n",

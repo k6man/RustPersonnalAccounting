@@ -12,7 +12,7 @@ Référence `Cargo.toml` (workspace dependencies). La liste exacte, avec l'état
 
 | Créateur / crate | Licence (SPDX) | Note |
 |---|---|---|
-| `rustledger-core`, `rustledger-parser`, `rustledger-loader`, `rustledger-booking`, `rustledger-validate`, `rustledger-budget` (épinglé `=0.24.0`) | **GPL-3.0** | Moteur beancount. Correspond à la licence du dépôt (`LICENSE`, GPL‑3.0‑only). |
+| `rustledger-core`, `rustledger-parser`, `rustledger-loader`, `rustledger-booking`, `rustledger-validate`, `rustledger-budget` (épinglé `=0.25.0`) | **GPL-3.0** | Moteur beancount. Correspond à la licence du dépôt (`LICENSE`, GPL‑3.0‑only). |
 | `eframe`, `egui`, `egui_plot`, `egui_extras` | MIT | GUI egui/eframe. |
 | `rust_decimal`, `rust_decimal_macros` | MIT | Types de montants `Decimal`. |
 | `jiff` | MIT | Dates (`NaiveDate`). |

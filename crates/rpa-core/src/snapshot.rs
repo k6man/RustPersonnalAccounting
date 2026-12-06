@@ -2,7 +2,6 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::str::FromStr as _;
 
 use rust_decimal::Decimal;
 use rustledger_booking::BookingEngine;
@@ -132,7 +131,7 @@ impl Snapshot {
             .source_map
             .get(spanned.file_id as usize)
             .ok_or(CoreError::NoSource(index))?;
-        let (line, _col) = file.line_col(spanned.span.start);
+        let (line, _col) = file.line_col(spanned.span.start());
         Ok(SourceRef {
             file: self.resolve_source(&file.path),
             line,
@@ -243,13 +242,11 @@ impl Snapshot {
         through: Through,
     ) -> Result<Vec<AccountBalance>, CoreError> {
         let view = self.ledger.balance_view();
-        // En 0.24.0, `options.booking_method` est la chaîne d'option beancount
-        // ("STRICT", "FIFO"…). Le loader a déjà bouqué une fois ; on rejoue la
-        // même méthode sur la vue pure pour agréger les soldes.
-        let method =
-            rustledger_core::BookingMethod::from_str(self.ledger.options.booking_method.as_str())
-                .unwrap_or(rustledger_core::BookingMethod::Strict);
-        let mut engine = BookingEngine::with_method(method);
+        // `Ledger::booking_method` (public depuis 0.25) porte la méthode
+        // effective — l'option du fichier, sinon celle des `LoadOptions`. Le
+        // loader a déjà bouqué une fois ; on rejoue la même méthode sur la vue
+        // pure pour agréger les soldes.
+        let mut engine = BookingEngine::with_method(self.ledger.booking_method);
         engine.register_account_methods(view.iter());
         for directive in &view {
             if let Directive::Transaction(txn) = directive {

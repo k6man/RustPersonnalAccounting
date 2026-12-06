@@ -421,7 +421,7 @@ pub fn build(snapshot: &Snapshot, aujourdhui: NaiveDate) -> Result<UiData, Strin
 
     // Commentaires de lignes budgétaires : lecture directe des fichiers
     // `budgets/AAAA.beancount` (les lignes `;` ne sont pas exposées par le
-    // snapshot rustledger =0.24.0). Lecture seule, sans blocage.
+    // snapshot rustledger =0.25.0). Lecture seule, sans blocage.
     let mut commentaires_budget = BTreeMap::new();
     for annee_budget in &annees {
         let chemin = rpa_budget::budget_file(&snapshot.main, *annee_budget);
@@ -873,7 +873,9 @@ pub fn mois_suivant_1er(annee: i16, mois: u8) -> Option<NaiveDate> {
 }
 
 fn horodatage() -> String {
-    jiff::Zoned::now().strftime("%Y-%m-%d %H:%M:%S").to_string()
+    jiff::ZonedDateTime::now()
+        .strftime("%Y-%m-%d %H:%M:%S")
+        .to_string()
 }
 
 /// Les transactions du ledger, prêtes pour le journal.
@@ -923,9 +925,13 @@ fn lignes_journal(snapshot: &Snapshot) -> Result<Vec<LigneJournal>, String> {
             libelle: t.narration.as_str().to_string(),
             lignes_posting: postings,
             categories: postings_categoriees(&t.postings, &types),
-            tags: t.tags.iter().map(|tag| tag.as_str().to_string()).collect(),
+            tags: t
+                .tags()
+                .iter()
+                .map(|tag| tag.as_str().to_string())
+                .collect(),
             liens: t
-                .links
+                .links()
                 .iter()
                 .map(|lien| lien.as_str().to_string())
                 .collect(),

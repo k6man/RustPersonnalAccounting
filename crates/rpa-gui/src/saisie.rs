@@ -232,14 +232,18 @@ impl Brouillon {
         for posting in postings {
             transaction = transaction.with_synthesized_posting(posting);
         }
-        transaction.tags = parse_symboles(&self.tags, '#')
-            .into_iter()
-            .map(rustledger_core::Tag::from)
-            .collect();
-        transaction.links = parse_symboles(&self.liens, '^')
-            .into_iter()
-            .map(rustledger_core::Link::from)
-            .collect();
+        transaction.set_tags(
+            parse_symboles(&self.tags, '#')
+                .into_iter()
+                .map(rustledger_core::Tag::from)
+                .collect(),
+        );
+        transaction.set_links(
+            parse_symboles(&self.liens, '^')
+                .into_iter()
+                .map(rustledger_core::Link::from)
+                .collect(),
+        );
         Ok(transaction)
     }
 }

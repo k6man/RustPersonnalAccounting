@@ -311,7 +311,7 @@ pub fn historique(
         let time = commit.time();
         // Horodatage UTC, format « 2026-10-29 14:32 ».
         let date = jiff::Timestamp::from_second(time.seconds())
-            .map(|t| t.to_zoned(jiff::tz::TimeZone::UTC))
+            .map(|t| t.to_zoned_datetime(jiff::tz::TimeZone::UTC))
             .map(|z| z.strftime("%Y-%m-%d %H:%M").to_string())
             .unwrap_or_default();
         out.push(CommitInfo {

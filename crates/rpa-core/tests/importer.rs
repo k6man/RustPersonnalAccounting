@@ -1,6 +1,6 @@
 //! Configuration `importers.toml` : options typées, diagnostic d'une
 //! configuration illisible et compatibilité du fichier d'exemple avec le
-//! moteur d'extraction épinglé (`rledger` 0.24).
+//! moteur d'extraction épinglé (`rledger` 0.25).
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};

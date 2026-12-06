@@ -2,7 +2,7 @@
 
 Point d'entrée « reprise à froid » : **ce fichier**, puis `openspec/project.md` (contexte, carte des
 capabilities) et `openspec list` (changes ouverts et avancement de leurs `tasks.md`). Décisions
-d'architecture : `docs/ADR-00*.md` ; notes techniques sur rustledger : `docs/rustledger-0.24.md`.
+d'architecture : `docs/ADR-00*.md` ; notes techniques sur rustledger : `docs/rustledger-0.25.md`.
 Comportements attendus du logiciel : **`openspec/`** (specs par parcours utilisateur et
 changes en cours) — voir la section « OpenSpec » plus bas. Ordre de reprise à froid :
 `openspec list` (changes ouverts), puis la spec de la capability concernée.
@@ -141,16 +141,19 @@ de dépendance sans effet de comportement. **En cas de doute, ouvrez un change.*
 - **Dates** : `rustledger_core::NaiveDate` (jiff) — pas de chrono.
 - **Langue** : code, commentaires, UI, comptes en français, sans accents dans les
   identifiants (`Expenses:Alimentation:Courses`).
-- **rustledger épinglé exactement `=0.24.0`** : l'API publiée diverge du dépôt `main`
-  (ex. `BookingEngine::apply`, `Open.meta` = `Metadata` FxHashMap, `Commit::summary()`
+- **rustledger épinglé exactement `=0.25.0`** : l'API publiée diverge du dépôt `main`
+  (ex. `BookingEngine::apply`, `Span` aux champs privés → `start()`/`end()`,
+  `Transaction::tags()`/`set_tags` au lieu de champs, `Commit::summary()`
   → `Result<Option>` côté git2). En cas de doute, lisez les sources dans
-  `~/.cargo/registry/src/…/rustledger-*-0.24.0/`, pas la doc du dépôt. Écarts
-  documentés dans `docs/rustledger-0.24.md` ; ne `cargo update` pas sans lecture du CHANGELOG.
+  `~/.cargo/registry/src/…/rustledger-*-0.25.0/`, pas la doc du dépôt. Écarts
+  documentés dans `docs/rustledger-0.25.md` ; ne `cargo update` pas sans lecture du CHANGELOG.
   Le CLI `rledger` de la CI est épinglé sur la **même** version que les
-  bibliothèques (`cargo binstall rustledger@0.24.0`) : non épinglé, il suit les
+  bibliothèques (`cargo binstall rustledger@0.25.0`) : non épinglé, il suit les
   publications amont et casse `rledger check` sans qu'aucune ligne du dépôt n'ait
   bougé. Depuis la 0.25.0, une ligne `#` seule est une erreur de parse : écrire
-  `# ` (avec l'espace) ou une ligne vide.
+  `# ` (avec l'espace) ou une ligne vide. Ces crates imposent **jiff 1.x** (le
+  workspace suit, sinon deux jiff dans l'arbre désaccordent les types de date) :
+  `jiff::Zoned` y devient `ZonedDateTime`.
 
 ## Architecture (ce que les noms de fichiers ne disent pas)
 

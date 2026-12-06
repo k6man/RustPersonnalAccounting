@@ -900,7 +900,7 @@ pub fn demarrer_watcher(main: &Path, cmd_tx: Sender<Command>) -> notify::Recomme
 /// Date du jour (injectée dans le view-model pour la testabilité).
 #[must_use]
 pub fn aujourd_hui() -> NaiveDate {
-    jiff::Zoned::now().date()
+    jiff::ZonedDateTime::now().date()
 }
 
 /// Import bancaire : lance `rledger extract` et parse la sortie beancount.

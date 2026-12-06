@@ -77,8 +77,8 @@ mentionnée au `CHANGELOG.md` si vous le souhaitez.
 
 - La CI exécute `cargo audit` (avis de sécurité) et `cargo deny` (avis, licences,
   bans, sources) à chaque push sur `main` et `develop`.
-- `rustledger` est épinglé exactement (`=0.24.0`) et l'API publiée diverge du dépôt
-  amont ; les écarts connus sont consignés dans `docs/rustledger-0.24.md`. Ne
+- `rustledger` est épinglé exactement (`=0.25.0`) et l'API publiée diverge du dépôt
+  amont ; les écarts connus sont consignés dans `docs/rustledger-0.25.md`. Ne
   mettez pas à jour cette dépendance sans lire son CHANGELOG.
 - Licence **GPL-3.0-only** (ADR-001). Ajouter une dépendance GPL-incompatible est un
   défaut de conformité : signalez-le par une issue.

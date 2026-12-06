@@ -38,7 +38,7 @@
 #   use_merchant_dict = true            # catégoriser via dictionnaire marchands
 #   filename_pattern = "*.csv"          # choisir ce profil sans --importer
 #
-# Seules ces clés sont acceptées par rledger 0.24 (une clé inconnue, un
+# Seules ces clés sont acceptées par rledger 0.25 (une clé inconnue, un
 # booléen quoté ou une option de la ligne de commande comme `auto` ou
 # `include_zero_amounts` font refuser le fichier entier).
 #   default_expense  = "Expenses:Unknown" # compte de dépense par défaut

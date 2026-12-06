@@ -64,7 +64,7 @@ jobs:
         # Épinglé sur la version des bibliothèques (`Cargo.toml`) : non épinglé,
         # `cargo binstall` suit les publications amont et casse la validation du
         # ledger sans qu'aucune ligne du dépôt n'ait bougé (0.25.0 refuse `#` seul).
-        run: cargo binstall -y rustledger@0.24.0
+        run: cargo binstall -y rustledger@0.25.0
       - name: Valider le ledger
         run: rledger check examples/ledger/main.beancount
 

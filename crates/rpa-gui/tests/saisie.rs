@@ -69,7 +69,7 @@ fn brouillon_valide_se_convertit_en_transaction_equilibree() {
     assert_eq!(transaction.narration.as_str(), "Courses de la semaine");
     assert_eq!(
         transaction
-            .tags
+            .tags()
             .iter()
             .map(|t| t.as_str())
             .collect::<Vec<_>>(),
@@ -77,7 +77,7 @@ fn brouillon_valide_se_convertit_en_transaction_equilibree() {
     );
     assert_eq!(
         transaction
-            .links
+            .links()
             .iter()
             .map(|l| l.as_str())
             .collect::<Vec<_>>(),

@@ -470,7 +470,7 @@ fn line_iso(line: &[u8]) -> Option<&str> {
 /// Les commentaires de queue restent dans la suite — jamais perdus.
 pub fn split_directive_block(old: &str, span: rustledger_parser::Span) -> (usize, &str, &str) {
     let bytes = old.as_bytes();
-    let start = span.start.min(bytes.len());
+    let start = span.start().min(bytes.len());
     let first_nl = old[start..]
         .find('\n')
         .map_or(bytes.len(), |i| start + i + 1);
