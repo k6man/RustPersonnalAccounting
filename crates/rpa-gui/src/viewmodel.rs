@@ -791,7 +791,9 @@ fn courbe_patrimoine(snapshot: &Snapshot, types: &AccountTypes) -> Vec<(String, 
         return Vec::new();
     };
 
-    // Dates de fin de mois entre premier et dernier (max 48 pour le garde-fou).
+    // Dates de fin de mois entre le premier et le dernier mois transactionné.
+    // Aucune borne ici : les 24 derniers points sont sélectionnés à la fin,
+    // sinon un historique long afficherait les 24 mois d'une fenêtre ancienne.
     let mut dates_fin_mois: Vec<NaiveDate> = Vec::new();
     let mut annee = premier.year();
     let mut mois = u8::try_from(premier.month()).unwrap_or(1);
@@ -806,9 +808,6 @@ fn courbe_patrimoine(snapshot: &Snapshot, types: &AccountTypes) -> Vec<(String, 
             mois = 1;
         } else {
             mois += 1;
-        }
-        if dates_fin_mois.len() > 48 {
-            break;
         }
     }
 

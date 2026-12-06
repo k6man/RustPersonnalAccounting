@@ -37,6 +37,10 @@ pub struct UiState {
     pub message: TextInput,
     /// Champ actuellement sélectionné (message ou bouton commit).
     pub champ_actif: ChampGit,
+    /// Ligne sélectionnée dans le tableau des fichiers.
+    pub selection: usize,
+    /// Première ligne visible du tableau des fichiers.
+    pub defilement: usize,
 }
 
 /// Champ actuellement sélectionné dans l'écran Git.
@@ -72,6 +76,22 @@ impl UiState {
         Self {
             message: TextInput::new().label("Message de commit").max_width(80),
             champ_actif: ChampGit::Message,
+            selection: 0,
+            defilement: 0,
+        }
+    }
+
+    /// Borne la sélection et le défilement à `nb` fichiers (après un
+    /// rechargement, une suppression ou un renommage).
+    pub fn borner_selection(&mut self, nb: usize) {
+        if nb == 0 {
+            self.selection = 0;
+            self.defilement = 0;
+        } else if self.selection >= nb {
+            self.selection = nb - 1;
+        }
+        if self.defilement > self.selection {
+            self.defilement = self.selection;
         }
     }
 
@@ -96,6 +116,7 @@ pub fn afficher(
         .direction(Direction::Vertical)
         .constraints([
             Constraint::Length(4), // résumé du diff
+            Constraint::Length(8), // statut des fichiers
             Constraint::Length(6), // message de commit
             Constraint::Length(3), // bouton commit
             Constraint::Min(0),    // historique
@@ -126,7 +147,66 @@ pub fn afficher(
         .style(Style::default().fg(Color::White));
     f.render_widget(resume_texte, chunks[0]);
 
-    // 2. Zone de saisie du message de commit (focus + caret synchronisés au
+    // 2. Statut des fichiers (index + arborescence), y compris renommages.
+    etat.borner_selection(git.fichiers.len());
+    let visibles = chunks[1].height.saturating_sub(3).max(1) as usize;
+    if etat.selection < etat.defilement {
+        etat.defilement = etat.selection;
+    } else if etat.selection >= etat.defilement + visibles {
+        etat.defilement = etat.selection + 1 - visibles;
+    }
+    if git.fichiers.is_empty() {
+        let vide = Paragraph::new("Aucun fichier modifié.")
+            .block(
+                Block::default()
+                    .borders(Borders::ALL)
+                    .title(" Statut des fichiers "),
+            )
+            .style(Style::default().fg(Color::Gray));
+        f.render_widget(vide, chunks[1]);
+    } else {
+        let rows: Vec<Row> = git
+            .fichiers
+            .iter()
+            .skip(etat.defilement)
+            .take(visibles)
+            .enumerate()
+            .map(|(rang, fichier)| {
+                let libelle = fichier
+                    .etats
+                    .iter()
+                    .map(|e| e.libelle())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let chemin = match &fichier.origine {
+                    Some(origine) => format!("{origine} → {}", fichier.chemin),
+                    None => fichier.chemin.clone(),
+                };
+                let style = if fichier.etats.contains(&EtatFichier::Conflit) {
+                    Style::default().fg(Color::Red)
+                } else if etat.defilement + rang == etat.selection {
+                    Style::default().bg(Color::Blue).fg(Color::White)
+                } else {
+                    Style::default()
+                };
+                Row::new(vec![libelle, chemin]).style(style)
+            })
+            .collect();
+        let tableau = Table::new(rows, [Constraint::Length(20), Constraint::Min(20)])
+            .header(
+                Row::new(vec!["État", "Fichier"])
+                    .style(Style::default().add_modifier(Modifier::BOLD)),
+            )
+            .block(
+                Block::default()
+                    .borders(Borders::ALL)
+                    .title(format!(" Statut des fichiers ({}) ", git.fichiers.len())),
+            )
+            .column_spacing(1);
+        f.render_widget(tableau, chunks[1]);
+    }
+
+    // 3. Zone de saisie du message de commit (focus + caret synchronisés au
     // rendu : `champ_actif` reste la seule source de vérité).
     etat.message
         .set_focused(etat.champ_actif == ChampGit::Message);
@@ -141,9 +221,9 @@ pub fn afficher(
     let message_paragraph = Paragraph::new(etat.message.ligne_avec_curseur())
         .block(message_block)
         .style(style_message);
-    f.render_widget(message_paragraph, chunks[1]);
+    f.render_widget(message_paragraph, chunks[2]);
 
-    // 3. Bouton commit — refusé tant qu'un conflit n'est pas résolu.
+    // 4. Bouton commit — refusé tant qu'un conflit n'est pas résolu.
     let commit_disponible = resume.fichiers > 0 && conflits.is_empty();
     let message_saisi = !etat.message.value.trim().is_empty();
     let commit_style = if etat.champ_actif == ChampGit::Commit && commit_disponible {
@@ -168,15 +248,15 @@ pub fn afficher(
     ))
     .block(Block::default().borders(Borders::ALL).title(" Action "))
     .style(commit_style);
-    f.render_widget(bouton_commit, chunks[2]);
+    f.render_widget(bouton_commit, chunks[3]);
 
     // Zone cliquable du bouton : l'action capture le message affiché (les
     // zones sont reconstruites à chaque frame, donc toujours à jour).
     if commit_disponible && message_saisi {
         let zone = Rect::new(
-            chunks[2].left() + 1,
-            chunks[2].top() + 1,
-            chunks[2].width.saturating_sub(2),
+            chunks[3].left() + 1,
+            chunks[3].top() + 1,
+            chunks[3].width.saturating_sub(2),
             1,
         );
         zones_cliquables.push((
@@ -219,19 +299,19 @@ pub fn afficher(
                 .title(" Historique (15 derniers) "),
         )
         .column_spacing(1);
-        f.render_widget(tableau, chunks[3]);
+        f.render_widget(tableau, chunks[4]);
     } else if git.disponible {
         let vide = Paragraph::new("Aucun commit dans l'historique du ledger.")
             .block(Block::default().borders(Borders::ALL).title(" Historique "))
             .style(Style::default().fg(Color::Gray));
-        f.render_widget(vide, chunks[3]);
+        f.render_widget(vide, chunks[4]);
     }
 
     None
 }
 
 /// Gère un événement clavier pour le Git.
-pub fn on_key(key: KeyEvent, etat: &mut UiState) -> Option<ActionGit> {
+pub fn on_key(key: KeyEvent, etat: &mut UiState, nb_fichiers: usize) -> Option<ActionGit> {
     use crossterm::event::KeyCode;
 
     // Délégation au TextInput si le champ message est actif : la touche
@@ -241,7 +321,28 @@ pub fn on_key(key: KeyEvent, etat: &mut UiState) -> Option<ActionGit> {
         return Some(ActionGit::Aucun);
     }
 
+    etat.borner_selection(nb_fichiers);
     match key.code {
+        KeyCode::Up => {
+            etat.selection = etat.selection.saturating_sub(1);
+            Some(ActionGit::Aucun)
+        }
+        KeyCode::Down => {
+            if nb_fichiers > 0 {
+                etat.selection = (etat.selection + 1).min(nb_fichiers - 1);
+            }
+            Some(ActionGit::Aucun)
+        }
+        KeyCode::PageUp => {
+            etat.selection = etat.selection.saturating_sub(5);
+            Some(ActionGit::Aucun)
+        }
+        KeyCode::PageDown => {
+            if nb_fichiers > 0 {
+                etat.selection = (etat.selection + 5).min(nb_fichiers - 1);
+            }
+            Some(ActionGit::Aucun)
+        }
         KeyCode::Tab => {
             etat.champ_actif = etat.champ_actif.suivant();
             Some(ActionGit::Aucun)

@@ -62,6 +62,8 @@ impl EtatFichier {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FichierStatut {
     pub chemin: String,
+    /// Chemin d'origine quand l'entrée est un renommage.
+    pub origine: Option<String>,
     pub etats: Vec<EtatFichier>,
 }
 
@@ -105,13 +107,20 @@ pub fn decouvrir(chemin: &Path) -> Result<Repository, GitErreur> {
 /// Propage les erreurs libgit2.
 pub fn statut(repo: &Repository) -> Result<Vec<FichierStatut>, GitErreur> {
     let mut options = git2::StatusOptions::new();
-    options.include_untracked(true).recurse_untracked_dirs(true);
+    options
+        .include_untracked(true)
+        .recurse_untracked_dirs(true)
+        // Sans ces deux options, libgit2 ne renseigne jamais WT_RENAMED /
+        // INDEX_RENAMED : un renommage sort en « supprimé » + « nouveau ».
+        .renames_head_to_index(true)
+        .renames_index_to_workdir(true);
     let statuses = repo.statuses(Some(&mut options))?;
     let mut out = Vec::new();
     for entree in statuses.iter() {
         let Some(chemin) = entree.path().ok() else {
             continue;
         };
+        let mut chemin = chemin.to_string();
         let s = entree.status();
         let mut etats = Vec::new();
         if s.intersects(Status::WT_NEW | Status::INDEX_NEW) {
@@ -140,11 +149,27 @@ pub fn statut(repo: &Repository) -> Result<Vec<FichierStatut>, GitErreur> {
         if etats.is_empty() {
             continue;
         }
+        // Pour un renommage, libgit2 expose l'ancien chemin dans l'entrée de
+        // statut : le nouveau vient du delta, l'origine de son `old_file`.
+        let mut origine = None;
+        if etats.contains(&EtatFichier::Renomme)
+            && let Some(delta) = entree.head_to_index().or_else(|| entree.index_to_workdir())
+        {
+            if let Some(nouveau) = delta.new_file().path() {
+                chemin = nouveau.to_string_lossy().into_owned();
+            }
+            if let Some(ancien) = delta.old_file().path() {
+                origine = Some(ancien.to_string_lossy().into_owned());
+            }
+        }
         out.push(FichierStatut {
-            chemin: chemin.to_string(),
+            chemin,
+            origine,
             etats,
         });
     }
+    // Rendu déterministe (l'ordre de libgit2 dépend de l'index).
+    out.sort_by(|a, b| a.chemin.cmp(&b.chemin));
     Ok(out)
 }
 
@@ -382,7 +407,9 @@ pub fn resume_diff(repo: &Repository) -> Result<ResumeDiff, GitErreur> {
         .include_untracked(true)
         .recurse_untracked_dirs(true)
         .show_untracked_content(true);
-    let diff = repo.diff_tree_to_workdir_with_index(head_arbre.as_ref(), Some(&mut options))?;
+    let mut diff = repo.diff_tree_to_workdir_with_index(head_arbre.as_ref(), Some(&mut options))?;
+    // Un renommage doit compter un fichier, pas une suppression + un ajout.
+    diff.find_similar(None)?;
     let stats = diff.stats()?;
     Ok(ResumeDiff {
         fichiers: stats.files_changed(),

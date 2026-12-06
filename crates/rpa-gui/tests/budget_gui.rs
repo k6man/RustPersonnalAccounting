@@ -256,7 +256,7 @@ fn edition_d_un_parent_pre_remplit_et_ecrit_sa_part_propre() {
         Some(&grille),
         &[],
         &commentaires_vide(),
-        &|_| false,
+        2026,
     );
     assert!(action.is_none(), "'e' ouvre seulement l'éditeur");
     let edition = etat.edition.as_ref().expect("édition ouverte");
@@ -279,7 +279,7 @@ fn edition_d_un_parent_pre_remplit_et_ecrit_sa_part_propre() {
         Some(&grille),
         &vues,
         &commentaires_vide(),
-        &|_| false,
+        2026,
     );
     assert!(
         action.is_none(),
@@ -302,7 +302,7 @@ fn edition_d_un_parent_pre_remplit_et_ecrit_sa_part_propre() {
         Some(&grille),
         &vues,
         &commentaires_vide(),
-        &|_| false,
+        2026,
     );
     assert!(etat.confirmation.is_none(), "la confirmation est consommée");
     let Some(budget::ActionBudget::Cellule {
@@ -339,7 +339,7 @@ fn mois_mixte_demande_une_confirmation_avant_ecriture() {
         Some(&grille),
         &[],
         &commentaires_vide(),
-        &|_| false,
+        2026,
     );
     assert!(action.is_none());
     assert_eq!(
@@ -356,7 +356,7 @@ fn mois_mixte_demande_une_confirmation_avant_ecriture() {
         Some(&grille),
         &[],
         &commentaires_vide(),
-        &|_| false,
+        2026,
     );
     assert!(action.is_none(), "rien n'est envoyé avant confirmation");
     let edition = etat.edition.as_ref().expect("édition toujours ouverte");
@@ -371,7 +371,7 @@ fn mois_mixte_demande_une_confirmation_avant_ecriture() {
         Some(&grille),
         &[],
         &commentaires_vide(),
-        &|_| false,
+        2026,
     );
     assert!(action.is_none(), "le diff s'affiche avant l'envoi");
     assert!(
@@ -386,7 +386,7 @@ fn mois_mixte_demande_une_confirmation_avant_ecriture() {
         Some(&grille),
         &[],
         &commentaires_vide(),
-        &|_| false,
+        2026,
     );
     let Some(budget::ActionBudget::Cellule { montant, date, .. }) = action else {
         panic!("la confirmation envoie l'écriture : {action:?}");
@@ -530,7 +530,7 @@ fn le_diff_de_confirmation_s_annule_par_esc_sans_ecrire() {
         Some(&grille),
         &vues,
         &commentaires_vide(),
-        &|_| false,
+        2026,
     );
     etat.edition.as_mut().expect("édition").input.value = "40".to_string();
     let action = budget::on_key(
@@ -539,7 +539,7 @@ fn le_diff_de_confirmation_s_annule_par_esc_sans_ecrire() {
         Some(&grille),
         &vues,
         &commentaires_vide(),
-        &|_| false,
+        2026,
     );
     assert!(action.is_none(), "aucune écriture avant confirmation");
     assert!(etat.confirmation.is_some(), "le diff est en attente");
@@ -550,7 +550,7 @@ fn le_diff_de_confirmation_s_annule_par_esc_sans_ecrire() {
         Some(&grille),
         &vues,
         &commentaires_vide(),
-        &|_| false,
+        2026,
     );
     assert!(action.is_none(), "Esc n'écrit rien");
     assert!(etat.confirmation.is_none(), "le diff est abandonné");
@@ -577,7 +577,7 @@ fn valider_sans_changer_le_montant_n_ouvre_aucun_diff() {
         Some(&grille),
         &vues,
         &commentaires_vide(),
-        &|_| false,
+        2026,
     );
     let action = budget::on_key(
         touche(KeyCode::Enter),
@@ -585,7 +585,7 @@ fn valider_sans_changer_le_montant_n_ouvre_aucun_diff() {
         Some(&grille),
         &vues,
         &commentaires_vide(),
-        &|_| false,
+        2026,
     );
     assert!(action.is_none(), "montant inchangé : rien à écrire");
     assert!(
@@ -593,4 +593,397 @@ fn valider_sans_changer_le_montant_n_ouvre_aucun_diff() {
         "aucun diff quand le fichier resterait identique"
     );
     assert!(etat.edition.is_none(), "l'édition est refermée");
+}
+
+// ------------------------------------ année : navigation et duplication ---
+
+fn grille_minimale() -> BudgetGrid {
+    BudgetGrid::avec_lignes(
+        2026,
+        vec![rpa_budget::GridRow {
+            account: "Expenses:Alimentation:Courses".to_string(),
+            currency: "EUR".to_string(),
+            cells: [rpa_budget::GridCell {
+                budgeted: dec!(850.00),
+                actual: Decimal::ZERO,
+            }; 12],
+        }],
+    )
+}
+
+#[test]
+// spec: piloter-budget/Navigation entre les années budgétaires/Année suivante
+// spec: piloter-budget/Navigation entre les années budgétaires/Bornes de la navigation
+fn navigation_annee_bornee_aux_annees_proposees() {
+    let directives = vec![directive_apercu(
+        "2026-01-01",
+        "Expenses:Alimentation:Courses",
+        dec!(850.00),
+    )];
+    let grille = grille_minimale();
+    let mut etat = budget::UiState::nouveau(2026);
+
+    let suivant = |etat: &mut budget::UiState| {
+        budget::on_key(
+            touche(KeyCode::Char(']')),
+            etat,
+            Some(&grille),
+            &directives,
+            &commentaires_vide(),
+            2026,
+        );
+    };
+    let precedent = |etat: &mut budget::UiState| {
+        budget::on_key(
+            touche(KeyCode::Char('[')),
+            etat,
+            Some(&grille),
+            &directives,
+            &commentaires_vide(),
+            2026,
+        );
+    };
+
+    suivant(&mut etat);
+    assert_eq!(etat.annee, 2027, "année civile + 1 proposée");
+    suivant(&mut etat);
+    assert_eq!(etat.annee, 2027, "borne haute");
+
+    precedent(&mut etat);
+    assert_eq!(etat.annee, 2026);
+    precedent(&mut etat);
+    assert_eq!(etat.annee, 2026, "borne basse");
+}
+
+#[test]
+// spec: piloter-budget/Duplication depuis l'écran Budget/Génération réussie
+fn duplication_valide_envoie_la_commande_avec_les_parametres() {
+    let grille = grille_minimale();
+    let mut etat = budget::UiState::nouveau(2026);
+    assert!(
+        budget::on_key(
+            touche(KeyCode::Char('g')),
+            &mut etat,
+            Some(&grille),
+            &[],
+            &commentaires_vide(),
+            2026,
+        )
+        .is_none()
+    );
+    let duplication = etat.duplication.as_mut().expect("modale ouverte");
+    duplication.pourcent = rpa_gui::widgets::text_input::TextInput::with_value("2,5");
+    duplication.pas = rpa_gui::widgets::text_input::TextInput::with_value("0.50");
+
+    let action = budget::on_key(
+        touche(KeyCode::Enter),
+        &mut etat,
+        Some(&grille),
+        &[],
+        &commentaires_vide(),
+        2026,
+    );
+    assert_eq!(
+        action,
+        Some(budget::ActionBudget::GenererAnnee {
+            source: 2026,
+            cible: 2027,
+            pourcent: dec!(2.5),
+            pas: dec!(0.50),
+        }),
+        "virgule décimale acceptée, cible = année + 1"
+    );
+    assert!(etat.duplication.is_none(), "modale fermée après validation");
+}
+
+#[test]
+// spec: piloter-budget/Duplication depuis l'écran Budget/Pas d'arrondi invalide
+fn duplication_refuse_un_pas_nul_sans_envoyer_de_commande() {
+    let grille = grille_minimale();
+    let mut etat = budget::UiState::nouveau(2026);
+    budget::on_key(
+        touche(KeyCode::Char('g')),
+        &mut etat,
+        Some(&grille),
+        &[],
+        &commentaires_vide(),
+        2026,
+    );
+    etat.duplication.as_mut().expect("modale").pas =
+        rpa_gui::widgets::text_input::TextInput::with_value("0");
+
+    let action = budget::on_key(
+        touche(KeyCode::Enter),
+        &mut etat,
+        Some(&grille),
+        &[],
+        &commentaires_vide(),
+        2026,
+    );
+    assert!(action.is_none(), "aucune génération pour un pas nul");
+    let duplication = etat.duplication.as_ref().expect("modale toujours ouverte");
+    assert!(duplication.erreur.is_some(), "motif affiché");
+}
+
+#[test]
+// spec: piloter-budget/Duplication depuis l'écran Budget/Année cible déjà budgétée
+fn duplication_refusee_si_annee_cible_deja_budgatee_affiche_le_motif() {
+    let directives = vec![
+        directive_budget("2026-01-01", "Expenses:Test", dec!(100.00)),
+        directive_budget("2027-01-01", "Expenses:Test", dec!(110.00)),
+    ];
+    let apercu = vec![
+        directive_apercu("2026-01-01", "Expenses:Test", dec!(100.00)),
+        directive_apercu("2027-01-01", "Expenses:Test", dec!(110.00)),
+    ];
+    let grille = BudgetGrid::build(&directives, &AccountTypes::default(), 2026);
+    let mut etat = budget::UiState::nouveau(2026);
+    budget::on_key(
+        touche(KeyCode::Char('g')),
+        &mut etat,
+        Some(&grille),
+        &apercu,
+        &commentaires_vide(),
+        2026,
+    );
+    let action = budget::on_key(
+        touche(KeyCode::Enter),
+        &mut etat,
+        Some(&grille),
+        &apercu,
+        &commentaires_vide(),
+        2026,
+    );
+    assert!(
+        action.is_none(),
+        "aucune écriture vers une année déjà budgétée"
+    );
+    let duplication = etat.duplication.as_ref().expect("modale toujours ouverte");
+    let motif = duplication.erreur.as_deref().expect("motif affiché");
+    assert!(motif.contains("déjà"), "motif explicite : {motif}");
+}
+
+#[test]
+// spec: piloter-budget/Duplication depuis l'écran Budget/Annulation
+fn duplication_annulee_sans_commande() {
+    let grille = grille_minimale();
+    let mut etat = budget::UiState::nouveau(2026);
+    budget::on_key(
+        touche(KeyCode::Char('g')),
+        &mut etat,
+        Some(&grille),
+        &[],
+        &commentaires_vide(),
+        2026,
+    );
+    let action = budget::on_key(
+        touche(KeyCode::Esc),
+        &mut etat,
+        Some(&grille),
+        &[],
+        &commentaires_vide(),
+        2026,
+    );
+    assert!(action.is_none());
+    assert!(etat.duplication.is_none(), "modale fermée");
+}
+
+#[test]
+// spec: piloter-budget/Rollover affiché et basculable/Activation du rollover
+fn rollover_bascule_la_famille_de_la_ligne_selectionnee() {
+    let grille = grille_minimale();
+    let mut etat = budget::UiState::nouveau(2026);
+    etat.ligne_selectionne = 0;
+    let action = budget::on_key(
+        touche(KeyCode::Char('R')),
+        &mut etat,
+        Some(&grille),
+        &[],
+        &commentaires_vide(),
+        2026,
+    );
+    assert_eq!(
+        action,
+        Some(budget::ActionBudget::BasculerRollover(
+            "Expenses:Alimentation".to_string()
+        )),
+        "la préférence vit par famille (deux segments)"
+    );
+}
+
+#[test]
+// spec: piloter-budget/Navigation entre les années budgétaires/Année sans budget
+fn annee_sans_budget_affiche_un_etat_explicite() {
+    let mut etat = budget::UiState::nouveau(2027);
+    let backend = TestBackend::new(100, 20);
+    let mut terminal = Terminal::new(backend).expect("terminal de test");
+    let mut zones: Vec<(ratatui::layout::Rect, ActionClique)> = Vec::new();
+    terminal
+        .draw(|f| {
+            budget::afficher(
+                f,
+                f.size(),
+                None,
+                &mut etat,
+                &commentaires_vide(),
+                &|_| false,
+                &mut zones,
+            );
+        })
+        .expect("rendu sans grille");
+    let texte: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|c| c.symbol())
+        .collect();
+    assert!(
+        texte.contains("Aucun budget pour 2027"),
+        "état explicite au lieu d'un écran vide : {texte:?}"
+    );
+}
+
+#[test]
+// spec: piloter-budget/Rollover affiché et basculable/Désactivation du rollover
+fn rollover_desactive_fait_disparaitre_la_marque_au_rendu_suivant() {
+    let grille = grille_minimale();
+    let mut etat = budget::UiState::nouveau(2026);
+    etat.ligne_selectionne = 0;
+
+    let mut rendu = |actif: bool| {
+        let backend = TestBackend::new(120, 24);
+        let mut terminal = Terminal::new(backend).expect("terminal de test");
+        terminal
+            .draw(|f| {
+                budget::afficher(
+                    f,
+                    f.size(),
+                    Some(&grille),
+                    &mut etat,
+                    &commentaires_vide(),
+                    &|_| actif,
+                    &mut Vec::new(),
+                );
+            })
+            .expect("rendu");
+        terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol())
+            .collect::<String>()
+    };
+    assert!(
+        rendu(true).contains('↻'),
+        "marque quand la famille est active"
+    );
+    assert!(
+        !rendu(false).contains('↻'),
+        "la marque disparaît quand la famille est désactivée"
+    );
+}
+
+#[test]
+// spec: piloter-budget/Rollover affiché et basculable/Affichage du disponible
+fn rendu_marque_et_affiche_le_disponible_du_rollover() {
+    let grille = grille_minimale();
+    let mut etat = budget::UiState::nouveau(2026);
+    etat.ligne_selectionne = 0;
+    etat.mois_selectionne = 2;
+    let backend = TestBackend::new(120, 24);
+    let mut terminal = Terminal::new(backend).expect("terminal de test");
+    let mut zones: Vec<(ratatui::layout::Rect, ActionClique)> = Vec::new();
+    terminal
+        .draw(|f| {
+            budget::afficher(
+                f,
+                f.size(),
+                Some(&grille),
+                &mut etat,
+                &commentaires_vide(),
+                &|famille| famille == "Expenses:Alimentation",
+                &mut zones,
+            );
+        })
+        .expect("rendu");
+    let texte: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|c| c.symbol())
+        .collect();
+    assert!(
+        texte.contains('↻'),
+        "marque de la famille active : {texte:?}"
+    );
+    assert!(
+        texte.contains("disponible Mar"),
+        "disponible du mois sélectionné : {texte:?}"
+    );
+}
+
+#[test]
+fn l_annee_reste_stable_pendant_l_edition() {
+    let directives = vec![
+        directive_budget("2026-01-01", "Expenses:Alimentation:Courses", dec!(850.00)),
+        directive_budget("2027-01-01", "Expenses:Alimentation:Courses", dec!(900.00)),
+    ];
+    let apercu = vec![
+        directive_apercu("2026-01-01", "Expenses:Alimentation:Courses", dec!(850.00)),
+        directive_apercu("2027-01-01", "Expenses:Alimentation:Courses", dec!(900.00)),
+    ];
+    let grille = BudgetGrid::build(&directives, &AccountTypes::default(), 2026);
+    let mut etat = budget::UiState::nouveau(2026);
+    etat.ligne_selectionne = 0;
+    etat.mois_selectionne = 2;
+
+    // Édition d'une cellule : `]` va au champ, pas à la navigation d'année.
+    budget::on_key(
+        touche(KeyCode::Char('e')),
+        &mut etat,
+        Some(&grille),
+        &apercu,
+        &commentaires_vide(),
+        2026,
+    );
+    assert!(etat.edition.is_some(), "édition ouverte");
+    budget::on_key(
+        touche(KeyCode::Char(']')),
+        &mut etat,
+        Some(&grille),
+        &apercu,
+        &commentaires_vide(),
+        2026,
+    );
+    assert_eq!(etat.annee, 2026, "année stable pendant l'édition");
+
+    // Édition d'un commentaire : même garantie.
+    budget::on_key(
+        touche(KeyCode::Esc),
+        &mut etat,
+        Some(&grille),
+        &apercu,
+        &commentaires_vide(),
+        2026,
+    );
+    budget::on_key(
+        touche(KeyCode::Char('c')),
+        &mut etat,
+        Some(&grille),
+        &apercu,
+        &commentaires_vide(),
+        2026,
+    );
+    budget::on_key(
+        touche(KeyCode::Char(']')),
+        &mut etat,
+        Some(&grille),
+        &apercu,
+        &commentaires_vide(),
+        2026,
+    );
+    assert_eq!(etat.annee, 2026, "année stable pendant le commentaire");
 }

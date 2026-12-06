@@ -90,10 +90,10 @@ seuls MUST NOT bloquer le commit.
 ### Requirement: Statut par fichier
 
 Le système SHALL lister les fichiers modifiés avec leurs états (nouveau, modifié, supprimé, renommé,
-en conflit, changement de type), index et arborescence pouvant se cumuler, et les chemins relatifs à
-la racine du dépôt. Un fichier en conflit de fusion MUST rester visible avec un état dédié et MUST
-empêcher le commit tant qu'il n'est pas résolu ; un changement de type MUST être signalé comme une
-modification.
+en conflit, changement de type), index et arborescence cumulables, chemins relatifs à la racine. Un
+renommage MUST apparaître comme une entrée unique avec son chemin d'origine. Un conflit MUST rester
+visible et bloquer le commit tant qu'il n'est pas résolu ; un changement de type MUST être signalé
+comme une modification.
 
 #### Scenario: Fichier modifié et indexé
 
@@ -109,6 +109,16 @@ modification.
 
 - **WHEN** un fichier est remplacé par un répertoire (ou l'inverse)
 - **THEN** il apparaît comme modifié au lieu de disparaître du statut
+
+#### Scenario: Renommage
+
+- **WHEN** un fichier est renommé, que le renommage soit indexé ou non
+- **THEN** une seule entrée « renommé » indique l'ancien et le nouveau chemin
+
+#### Scenario: Statut affiché à l'écran
+
+- **WHEN** l'écran Git est ouvert avec des fichiers modifiés
+- **THEN** chaque fichier apparaît avec son état et son chemin relatif à la racine du dépôt
 
 ### Requirement: Commit validé
 
@@ -175,8 +185,9 @@ silencieux.
 
 Le système SHALL fournir l'historique (du plus récent) filtrable par les chemins du ledger résolu
 (`main.beancount`, `transactions/`, `budgets/`), sans chemin codé en dur, et un résumé du diff
-(fichiers, insertions, suppressions) qui compte le contenu des fichiers non suivis. Un dépôt sans
-aucun commit MUST produire un historique vide et un écran informatif, jamais une erreur.
+(fichiers, insertions, suppressions) qui compte le contenu des fichiers non suivis et compte un
+renommage pour un seul fichier. Un dépôt sans aucun commit MUST produire un historique vide et un
+écran informatif, jamais une erreur.
 
 #### Scenario: Dépôt introuvable
 
@@ -197,6 +208,11 @@ aucun commit MUST produire un historique vide et un écran informatif, jamais un
 
 - **WHEN** un fichier `transactions/AAAA/MM.beancount` non suivi est présent dans l'arborescence
 - **THEN** le résumé du diff compte ses insertions
+
+#### Scenario: Renommage compté une fois
+
+- **WHEN** un fichier est renommé entre HEAD et l'arborescence
+- **THEN** le résumé du diff le compte comme un seul fichier, pas comme une suppression et un ajout
 
 ### Requirement: Séparation des dépôts
 Le système MUST NOT créer de lien de versionnement entre le dépôt logiciel et le dépôt du vrai ledger.

@@ -349,8 +349,99 @@ fn changement_de_type_signale_comme_modifie() {
 fn etat(chemin: &str) -> FichierStatut {
     FichierStatut {
         chemin: chemin.to_string(),
+        origine: None,
         etats: vec![EtatFichier::Modifie],
     }
+}
+
+// spec: valider-et-versionner/Statut par fichier/Renommage
+#[test]
+fn renommage_indexe_une_seule_entree_avec_origine() {
+    let repo_dir = scratch_racine();
+    let repo = rpa_git::decouvrir(&repo_dir).expect("dépôt");
+    let contenu = "2026-06-01 * \"Test\"\n  Assets:Banque  -12.00 EUR\n  Expenses:Divers\n";
+    ecrire(&repo_dir, "transactions/2026/06.beancount", contenu);
+    rpa_git::tout_indexer(&repo).expect("indexation");
+    rpa_git::commit(&repo, "ledger: 2026-06").expect("commit");
+
+    // Renommage indexé : une seule entrée, chemin d'origine renseigné.
+    std::fs::rename(
+        repo_dir.join("transactions/2026/06.beancount"),
+        repo_dir.join("transactions/2026/07.beancount"),
+    )
+    .expect("rename");
+    rpa_git::tout_indexer(&repo).expect("indexation du renommage");
+    let statuts = rpa_git::statut(&repo).expect("statut");
+    assert_eq!(statuts.len(), 1, "statuts = {statuts:?}");
+    let entree = &statuts[0];
+    assert_eq!(entree.chemin, "transactions/2026/07.beancount");
+    assert!(
+        entree.etats.contains(&EtatFichier::Renomme),
+        "états = {:?}",
+        entree.etats
+    );
+    assert_eq!(
+        entree.origine.as_deref(),
+        Some("transactions/2026/06.beancount"),
+        "chemin d'origine"
+    );
+    let _ = fs::remove_dir_all(&repo_dir);
+}
+
+// spec: valider-et-versionner/Statut par fichier/Renommage
+#[test]
+fn renommage_non_indexe_detecte_dans_l_arborescence() {
+    let repo_dir = scratch_racine();
+    let repo = rpa_git::decouvrir(&repo_dir).expect("dépôt");
+    ecrire(
+        &repo_dir,
+        "budgets/2026.beancount",
+        "2026-01-01 open Assets:Test\n",
+    );
+    rpa_git::tout_indexer(&repo).expect("indexation");
+    rpa_git::commit(&repo, "ledger: budgets").expect("commit");
+
+    std::fs::rename(
+        repo_dir.join("budgets/2026.beancount"),
+        repo_dir.join("budgets/2027.beancount"),
+    )
+    .expect("rename");
+    let statuts = rpa_git::statut(&repo).expect("statut");
+    let entree = statuts
+        .iter()
+        .find(|f| f.chemin == "budgets/2027.beancount")
+        .unwrap_or_else(|| panic!("renommage visible : {statuts:?}"));
+    assert!(
+        entree.etats.contains(&EtatFichier::Renomme),
+        "états = {:?}",
+        entree.etats
+    );
+    assert_eq!(entree.origine.as_deref(), Some("budgets/2026.beancount"));
+    let _ = fs::remove_dir_all(&repo_dir);
+}
+
+// spec: valider-et-versionner/Historique et résumé de diff/Renommage compté une fois
+#[test]
+fn resume_diff_compte_un_renommage_pour_un_fichier() {
+    let repo_dir = scratch_racine();
+    let repo = rpa_git::decouvrir(&repo_dir).expect("dépôt");
+    ecrire(
+        &repo_dir,
+        "transactions/2026/06.beancount",
+        "2026-06-01 * \"Test\"\n  Assets:Banque  -12.00 EUR\n  Expenses:Divers\n",
+    );
+    rpa_git::tout_indexer(&repo).expect("indexation");
+    rpa_git::commit(&repo, "ledger: 2026-06").expect("commit");
+
+    std::fs::rename(
+        repo_dir.join("transactions/2026/06.beancount"),
+        repo_dir.join("transactions/2026/07.beancount"),
+    )
+    .expect("rename");
+    rpa_git::tout_indexer(&repo).expect("indexation du renommage");
+    let diff = rpa_git::resume_diff(&repo).expect("diff");
+    assert_eq!(diff.fichiers, 1, "un renommage = un fichier : {diff:?}");
+    let _ = fs::remove_dir_all(&repo_dir);
 }
 
 // spec: valider-et-versionner/Message suggéré/Nom de fichier non ASCII

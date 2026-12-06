@@ -15,12 +15,14 @@ use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Cell, Paragraph, Row, Table},
+    widgets::{Block, Borders, Cell, Clear, List, ListItem, Paragraph, Row, Table},
 };
 
 use crate::app::ActionClique;
 use crate::fmt::{eur, nombre};
-use crate::saisie::{Brouillon, Empreinte, LigneBrouillon, parse_montant};
+use crate::saisie::{
+    Brouillon, Empreinte, LigneBrouillon, completer_comptes, completer_payees, parse_montant,
+};
 use crate::viewmodel::{InfoCompte, LigneJournal};
 use crate::widgets::text_input::TextInput;
 
@@ -126,6 +128,24 @@ pub struct EditionPosting {
     pub compte_edite: String,
 }
 
+/// Champ auquel s'applique la liste de suggestions ouverte.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CibleCompletion {
+    /// Champ Tiers (tiers triés par fréquence).
+    Tiers,
+    /// Compte de la ligne de posting éditée (`index` dans le brouillon).
+    Posting(usize),
+}
+
+/// Liste de suggestions ouverte sous le champ actif : elle n'écrit rien,
+/// l'insertion se fait par Tab ou Entrée.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Completion {
+    pub cible: CibleCompletion,
+    pub candidats: Vec<String>,
+    pub selection: usize,
+}
+
 /// État de l'écran saisie.
 #[derive(Debug, Clone, Default)]
 pub struct UiState {
@@ -137,6 +157,8 @@ pub struct UiState {
     pub posting_selectionne: usize,
     /// Édition d'une ligne de posting en cours (`None` hors édition).
     pub edition_posting: Option<EditionPosting>,
+    /// Suggestions d'autocomplétion ouvertes (`None` = liste fermée).
+    pub completion: Option<Completion>,
     /// TextInputs pour les champs texte.
     input_date: TextInput,
     input_tiers: TextInput,
@@ -191,6 +213,80 @@ impl UiState {
     }
 
     /// Synchronise les TextInputs vers le brouillon.
+    /// Recalcule les suggestions du champ actif (Tiers ou compte d'un
+    /// posting) d'après la saisie courante et la date du brouillon.
+    fn maj_completion(&mut self, comptes: &[InfoCompte], payees: &[(String, usize)]) {
+        let (cible, saisi) = if let Some(edition) = &self.edition_posting {
+            if edition.champ != ChampPosting::Compte {
+                self.completion = None;
+                return;
+            }
+            (
+                CibleCompletion::Posting(edition.index),
+                edition.input.value.clone(),
+            )
+        } else if self.champ_actif == Champ::Tiers {
+            (CibleCompletion::Tiers, self.input_tiers.value.clone())
+        } else {
+            self.completion = None;
+            return;
+        };
+        if saisi.trim().is_empty() {
+            self.completion = None;
+            return;
+        }
+        let candidats = match cible {
+            CibleCompletion::Tiers => completer_payees(payees, &saisi, 8),
+            CibleCompletion::Posting(_) => {
+                let date = self
+                    .brouillon
+                    .date
+                    .parse()
+                    .unwrap_or_else(|_| crate::worker::aujourd_hui());
+                completer_comptes(comptes, &saisi, date, 8)
+            }
+        };
+        if candidats.is_empty() {
+            self.completion = None;
+            return;
+        }
+        let selection = self.completion.as_ref().map_or(0, |completion| {
+            completion.selection.min(candidats.len() - 1)
+        });
+        self.completion = Some(Completion {
+            cible,
+            candidats,
+            selection,
+        });
+    }
+
+    /// Insère la suggestion sélectionnée à la place du champ actif.
+    fn inserer_completion(&mut self) {
+        let Some(completion) = self.completion.take() else {
+            return;
+        };
+        let Some(candidat) = completion.candidats.get(completion.selection).cloned() else {
+            return;
+        };
+        match completion.cible {
+            CibleCompletion::Tiers => {
+                self.input_tiers = TextInput::with_value(candidat);
+                self.input_tiers.set_focused(true);
+                self.input_tiers.cursor = self.input_tiers.value.len();
+                self.sync_inputs_to_brouillon();
+            }
+            CibleCompletion::Posting(index) => {
+                if let Some(edition) = self.edition_posting.as_mut()
+                    && edition.index == index
+                {
+                    edition.input = TextInput::with_value(candidat);
+                    edition.input.set_focused(true);
+                    edition.input.cursor = edition.input.value.len();
+                }
+            }
+        }
+    }
+
     fn sync_inputs_to_brouillon(&mut self) {
         self.brouillon.date = self.input_date.value.clone();
         self.brouillon.tiers = self.input_tiers.value.clone();
@@ -242,17 +338,52 @@ impl UiState {
     pub fn on_key(
         &mut self,
         key: KeyEvent,
-        _comptes: &[InfoCompte],
-        _payees: &[(String, usize)],
+        comptes: &[InfoCompte],
+        payees: &[(String, usize)],
     ) -> Option<Action> {
+        // Liste de suggestions ouverte : ↑/↓ parcourent, Tab/Entrée insèrent
+        // (remplacement complet, curseur en fin), Échap ferme la liste sans
+        // annuler le brouillon ni changer d'écran.
+        if self.completion.is_some() {
+            match key.code {
+                KeyCode::Esc => {
+                    self.completion = None;
+                    return None;
+                }
+                KeyCode::Up | KeyCode::Down => {
+                    if let Some(completion) = self.completion.as_mut() {
+                        let dernier = completion.candidats.len().saturating_sub(1);
+                        completion.selection = if key.code == KeyCode::Up {
+                            completion.selection.saturating_sub(1)
+                        } else {
+                            (completion.selection + 1).min(dernier)
+                        };
+                    }
+                    return None;
+                }
+                KeyCode::Tab | KeyCode::Enter => {
+                    self.inserer_completion();
+                    return None;
+                }
+                _ => {}
+            }
+        }
+
         // Édition d'une ligne de posting : toutes les touches y vont (un
         // compte ou un montant peut contenir r, l, x…). Tab/Entrée passe du
         // compte au montant (Entrée sur le montant valide) ; Esc annule sans
         // écrire ; un montant invalide garde l'édition ouverte.
-        if let Some(edition) = &mut self.edition_posting {
-            if edition.input.on_key(key) {
+        if self.edition_posting.is_some() {
+            let consomme = self
+                .edition_posting
+                .as_mut()
+                .is_some_and(|edition| edition.input.on_key(key));
+            if consomme {
+                self.maj_completion(comptes, payees);
                 return None;
             }
+        }
+        if let Some(edition) = &mut self.edition_posting {
             match key.code {
                 KeyCode::Tab | KeyCode::Enter => {
                     if edition.champ == ChampPosting::Compte {
@@ -289,6 +420,7 @@ impl UiState {
                 }
                 _ => {}
             }
+            self.completion = None;
             return None;
         }
 
@@ -308,8 +440,12 @@ impl UiState {
         };
         if input_consomme {
             self.sync_inputs_to_brouillon();
+            self.maj_completion(comptes, payees);
             return None;
         }
+
+        // Toute autre touche quitte le champ de saisie : la liste ferme.
+        self.completion = None;
 
         match key.code {
             KeyCode::Tab => {
@@ -618,6 +754,35 @@ pub fn afficher(
     let avis = Paragraph::new(vec![Line::from(reste), Line::from(forme)])
         .block(Block::default().borders(Borders::ALL).title(" Avis "));
     f.render_widget(avis, chunks[2]);
+
+    // 4. Suggestions d'autocomplétion, superposées sous le formulaire.
+    if let Some(completion) = &etat.completion {
+        let hauteur = u16::try_from(completion.candidats.len().min(6)).unwrap_or(0) + 2;
+        let largeur = 48.min(area.width).max(16);
+        let x = area.x + 2;
+        let y = (area.y + 9).min(area.bottom().saturating_sub(hauteur));
+        let zone = Rect::new(x, y, largeur, hauteur);
+        f.render_widget(Clear, zone);
+        let items: Vec<ListItem> = completion
+            .candidats
+            .iter()
+            .enumerate()
+            .map(|(i, candidat)| {
+                let style = if i == completion.selection {
+                    Style::default().bg(Color::Blue).fg(Color::White)
+                } else {
+                    Style::default()
+                };
+                ListItem::new(format!(" {candidat}")).style(style)
+            })
+            .collect();
+        let liste = List::new(items).block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(" Suggestions — Tab : insérer "),
+        );
+        f.render_widget(liste, zone);
+    }
 
     None
 }

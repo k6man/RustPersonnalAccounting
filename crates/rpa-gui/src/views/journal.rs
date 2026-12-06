@@ -17,7 +17,8 @@ use crate::viewmodel::JournalData;
 pub enum ActionJournal {
     /// Aucune action.
     Aucun,
-    /// Modifier la transaction à l'index donné.
+    /// Modifier la transaction d'index `index` **du ledger** (pas la position
+    /// dans la liste filtrée).
     Modifier(usize),
     /// Supprimer la transaction d'index `index` **du ledger** (pas la
     /// position dans la liste filtrée : l'application résout par cet index).
@@ -199,16 +200,55 @@ pub fn afficher(
     } else {
         ""
     };
-    let info_texte = format!(
-        " {} transaction(s) ({} affichées, page {}/{}){} — / pour filtrer, Tab navigue, Entrée modifie, Suppr supprime",
-        lignes_filtrees.len(),
-        lignes_page.len(),
-        etat.pagination.page + 1,
-        etat.pagination.pages(lignes_filtrees.len()),
-        filtre_actif
-    );
+    // Total filtré **et** total général (nombre de transactions, pas une
+    // somme : chaque transaction a deux pattes et le montant affiché est une
+    // valeur absolue).
+    let total = donnees.lignes.len();
+    let info_texte = if lignes_filtrees.len() == total {
+        format!(
+            " {total} transaction(s) — page {}/{}{filtre_actif} — / pour filtrer",
+            etat.pagination.page + 1,
+            etat.pagination.pages(lignes_filtrees.len()),
+        )
+    } else {
+        format!(
+            " {} / {total} transaction(s) — page {}/{}{filtre_actif} — / pour filtrer",
+            lignes_filtrees.len(),
+            etat.pagination.page + 1,
+            etat.pagination.pages(lignes_filtrees.len()),
+        )
+    };
+    let barre = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([
+            Constraint::Min(0),
+            Constraint::Length(14),
+            Constraint::Length(15),
+        ])
+        .split(chunks[1]);
     let info = Paragraph::new(info_texte).block(Block::default().borders(Borders::ALL));
-    f.render_widget(info, chunks[1]);
+    f.render_widget(info, barre[0]);
+
+    // Barre d'action sur la transaction sélectionnée (modale de confirmation
+    // réutilisée pour la suppression).
+    let selection_page = etat.selection_index(lignes_page.len());
+    let transaction_selectionnee = lignes_page.get(selection_page).map(|ligne| ligne.index);
+    let mut boutons: Vec<(Rect, ActionClique)> = Vec::new();
+    if let Some(index) = transaction_selectionnee {
+        for (i, (libelle, action)) in [
+            ("[ Modifier ]", ActionClique::JournalModifier(index)),
+            ("[ Supprimer ]", ActionClique::JournalSupprimer(index)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let bouton = Paragraph::new(format!(" {libelle} "))
+                .block(Block::default().borders(Borders::ALL))
+                .style(Style::default().add_modifier(Modifier::BOLD));
+            f.render_widget(bouton, barre[i + 1]);
+            boutons.push((barre[i + 1], action));
+        }
+    }
 
     // 2. Tableau des transactions (page courante).
     let rows: Vec<Row> = lignes_page
@@ -246,7 +286,7 @@ pub fn afficher(
     }
 
     let nb_lignes = rows.len();
-    let selected = etat.selection_index(nb_lignes);
+    let selected = selection_page;
     etat.table_state.select(Some(selected));
 
     let tableau = Table::new(
@@ -299,6 +339,9 @@ pub fn afficher(
             ActionClique::JournalLigne(ligne.index),
         ));
     }
+    // Boutons après les lignes : le premier `contains` gagne, ils ne
+    // chevauchent jamais une zone de ligne.
+    zones_cliquables.extend(boutons);
 
     None
 }
@@ -432,13 +475,11 @@ pub fn on_key(
         }
         crossterm::event::KeyCode::Enter => {
             let actuel = etat.selection_index(nb_lignes_page);
-            if actuel < nb_lignes_page {
-                // Convertir l'index de page en index global dans lignes_filtrees.
-                let index_global = debut + actuel;
-                Some(ActionJournal::Modifier(index_global))
-            } else {
-                None
-            }
+            // Index du ledger, comme Supprimer : un filtre actif décale la
+            // position dans la liste filtrée.
+            lignes_filtrees
+                .get(debut + actuel)
+                .map(|ligne| ActionJournal::Modifier(ligne.index))
         }
         crossterm::event::KeyCode::Delete | crossterm::event::KeyCode::Backspace => {
             let actuel = etat.selection_index(nb_lignes_page);

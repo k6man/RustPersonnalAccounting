@@ -720,7 +720,7 @@ fn generer_annee(
     let nombre_postes = dupliquees.len();
     match rpa_budget::writer::write_year(&snapshot, cible, &dupliquees) {
         Ok(nouveau) => match donnees_fraiches(&nouveau) {
-            Ok(donnees) => LoadOutcome::Ecrit {
+            Ok(donnees) => LoadOutcome::EcritBudget {
                 donnees,
                 message: format!("année {cible} générée ({nombre_postes} postes)"),
             },

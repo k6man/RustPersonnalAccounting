@@ -22,7 +22,7 @@ use rpa_gui::viewmodel::{
     BudgetVsReel, CascadeAnnee, GraphesData, LigneJournal, PostingVue, RapportsData, UiData,
 };
 use rpa_gui::views::{
-    budget, dashboard, epargne_allocations, git, graphiques, import, journal, saisie,
+    budget, dashboard, epargne_allocations, git, graphiques, import, journal, rapports, saisie,
 };
 use rpa_gui::widgets::text_input::TextInput;
 use rpa_gui::worker::GitDonnees;
@@ -150,6 +150,7 @@ fn donnees_git_test() -> GitDonnees {
         disponible: true,
         fichiers: vec![FichierStatut {
             chemin: "transactions/2026/03.beancount".to_string(),
+            origine: None,
             etats: vec![EtatFichier::Modifie],
         }],
         resume: ResumeDiff {
@@ -397,8 +398,12 @@ fn journal_zones_lignes_apres_en_tete() {
         journal::afficher(frame, area, &donnees.journal, &mut etat, &mut zones);
     });
 
-    // 7 champs de filtre + 2 lignes de transactions = 9 zones.
-    assert_eq!(zones.len(), 9, "7 filtres + 2 lignes : {zones:?}");
+    // 7 champs de filtre + 2 lignes + 2 boutons (Modifier, Supprimer).
+    assert_eq!(
+        zones.len(),
+        11,
+        "7 filtres + 2 lignes + 2 boutons : {zones:?}"
+    );
 
     // Les 7 premières zones sont les champs de filtre (ligne y=0, hauteur 5).
     for (i, zone) in zones.iter().take(7).enumerate() {
@@ -412,6 +417,10 @@ fn journal_zones_lignes_apres_en_tete() {
     // Les zones portent les index de transaction, pas les positions.
     assert_eq!(zones[7].1, rpa_gui::app::ActionClique::JournalLigne(0));
     assert_eq!(zones[8].1, rpa_gui::app::ActionClique::JournalLigne(1));
+    // Les boutons viennent après les lignes (le premier `contains` gagne) et
+    // visent la transaction sélectionnée.
+    assert_eq!(zones[9].1, rpa_gui::app::ActionClique::JournalModifier(0));
+    assert_eq!(zones[10].1, rpa_gui::app::ActionClique::JournalSupprimer(0));
 }
 
 /// Journal synthétique de `nb` transactions (pagination, défilement).
@@ -507,9 +516,9 @@ fn journal_zones_cliquables_suivent_le_defilement() {
     let indices: Vec<usize> = zones
         .iter()
         .skip(7)
-        .map(|(_, action)| match action {
-            ActionClique::JournalLigne(index) => *index,
-            autre => panic!("ligne attendue, obtenu {autre:?}"),
+        .filter_map(|(_, action)| match action {
+            ActionClique::JournalLigne(index) => Some(*index),
+            _ => None,
         })
         .collect();
     assert!(indices[0] > 0, "le tableau a défilé : {indices:?}");
@@ -518,6 +527,148 @@ fn journal_zones_cliquables_suivent_le_defilement() {
         "la ligne sélectionnée reste cliquable : {indices:?}"
     );
     assert_eq!(zones[7].0.y, area.y + 11, "première ligne affichée");
+}
+
+// spec: parcourir-journal/Liste des transactions/Totaux affichés
+#[test]
+fn journal_affiche_le_total_filtre_et_le_total_general() {
+    let donnees = donnees_test();
+    let total = donnees.journal.lignes.len();
+    assert_eq!(total, 2, "fixture : deux transactions");
+
+    let texte_rendu = |etat: &mut journal::UiState| {
+        let area = buffer_rect();
+        let backend = TestBackend::new(area.width, area.height);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                journal::afficher(frame, area, &donnees.journal, etat, &mut Vec::new());
+            })
+            .unwrap();
+        terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol())
+            .collect::<String>()
+    };
+
+    let mut sans_filtre = journal::UiState::new();
+    let texte = texte_rendu(&mut sans_filtre);
+    assert!(
+        texte.contains("2 transaction(s) —"),
+        "total général sans filtre : {texte:?}"
+    );
+
+    let mut filtre = journal::UiState::new();
+    filtre.filtre.texte = "zzz-introuvable".to_string();
+    let texte = texte_rendu(&mut filtre);
+    assert!(
+        texte.contains("0 / 2 transaction(s)"),
+        "total filtré / total général : {texte:?}"
+    );
+}
+
+// spec: analyser-annee/Écran Rapports/Données présentes
+#[test]
+fn rapports_affichent_heatmap_et_comparaison() {
+    let mut rapport = RapportsData {
+        annee: 2026,
+        depenses_categories: BTreeMap::from([
+            (
+                "Alimentation".to_string(),
+                [
+                    Decimal::new(12000, 2),
+                    Decimal::ZERO,
+                    Decimal::new(9000, 2),
+                    Decimal::ZERO,
+                    Decimal::ZERO,
+                    Decimal::ZERO,
+                    Decimal::new(15000, 2),
+                    Decimal::ZERO,
+                    Decimal::ZERO,
+                    Decimal::ZERO,
+                    Decimal::ZERO,
+                    Decimal::ZERO,
+                ],
+            ),
+            (
+                "Logement".to_string(),
+                [
+                    Decimal::new(105000, 2),
+                    Decimal::new(105000, 2),
+                    Decimal::new(105000, 2),
+                    Decimal::ZERO,
+                    Decimal::ZERO,
+                    Decimal::ZERO,
+                    Decimal::ZERO,
+                    Decimal::ZERO,
+                    Decimal::ZERO,
+                    Decimal::ZERO,
+                    Decimal::ZERO,
+                    Decimal::ZERO,
+                ],
+            ),
+        ]),
+        depenses_mois: {
+            let mut mois = [Decimal::ZERO; 12];
+            mois[0] = Decimal::new(117000, 2);
+            mois[2] = Decimal::new(114000, 2);
+            mois
+        },
+        depenses_annee_precedente: Some({
+            let mut mois = [Decimal::ZERO; 12];
+            mois[0] = Decimal::new(100000, 2);
+            mois[2] = Decimal::new(114000, 2);
+            mois
+        }),
+        revenus_mois: [Decimal::ZERO; 12],
+        epargne_mois: [Decimal::ZERO; 12],
+    };
+
+    let rendu = |rapport: &RapportsData| {
+        let area = buffer_rect();
+        let backend = TestBackend::new(area.width, area.height);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                rapports::afficher(frame, area, rapport, &mut Vec::new());
+            })
+            .unwrap();
+        terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol().to_string())
+            .collect::<Vec<_>>()
+            .join("")
+    };
+
+    let texte = rendu(&rapport);
+    assert!(
+        texte.contains("Dépenses par catégorie — 2026"),
+        "heatmap : {texte:?}"
+    );
+    assert!(texte.contains("Logement"), "catégorie : {texte:?}");
+    assert!(
+        texte.contains("Juil"),
+        "en-tête de mois complet : {texte:?}"
+    );
+    assert!(
+        texte.contains("2026 vs 2025"),
+        "comparaison N vs N−1 : {texte:?}"
+    );
+    assert!(texte.contains("N−1"), "colonne N−1 : {texte:?}");
+
+    // Année précédente absente : message explicite, pas de tableau vide.
+    rapport.depenses_annee_precedente = None;
+    let texte = rendu(&rapport);
+    assert!(
+        texte.contains("Aucune dépense en 2025"),
+        "comparaison absente signalée : {texte:?}"
+    );
 }
 
 // ----------------------------------------------------------------- Saisie ---
@@ -1440,6 +1591,54 @@ fn dashboard_solde_previsionnel_negatif_en_rouge() {
 }
 
 #[test]
+fn dashboard_affiche_la_courbe_du_patrimoine() {
+    // Bloc rendu sur un terminal assez haut, masqué en dessous de 34 lignes
+    // pour laisser la table budget vs réel.
+    let mut donnees = (*donnees_test()).clone();
+    donnees.tableau_de_bord.courbe = vec![
+        ("2026-01".to_string(), Decimal::new(300000, 2)),
+        ("2026-02".to_string(), Decimal::new(310000, 2)),
+        ("2026-03".to_string(), Decimal::new(305000, 2)),
+    ];
+    let rendu = |donnees: &UiData| {
+        let area = Rect::new(0, 0, 120, 40);
+        let backend = TestBackend::new(area.width, area.height);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        let mut etat = dashboard::UiState::default();
+        terminal
+            .draw(|frame| {
+                dashboard::afficher(
+                    frame,
+                    area,
+                    &donnees.tableau_de_bord,
+                    &mut etat,
+                    &mut Vec::new(),
+                );
+            })
+            .unwrap();
+        terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol().to_string())
+            .collect::<Vec<_>>()
+            .join("")
+    };
+    let texte = rendu(&donnees);
+    assert!(
+        texte.contains("Courbe du patrimoine — 2026-01 → 2026-03"),
+        "titre avec premier et dernier mois : {texte:?}"
+    );
+    donnees.tableau_de_bord.courbe.clear();
+    let texte = rendu(&donnees);
+    assert!(
+        texte.contains("Aucune donnée"),
+        "série vide signalée : {texte:?}"
+    );
+}
+
+#[test]
 fn dashboard_defilement_borne_et_indicateur_de_titre() {
     // Le tableau « Budget vs réel » défile : fenêtre de lignes, indicateur
     // dans le titre, ligne TOTAL toujours visible, bornes respectées.
@@ -1540,7 +1739,7 @@ fn budget_action_edition_cellule_retourne_none_si_grille_vide() {
         grille,
         &[],
         &commentaires_vide(),
-        &|_| false,
+        2026,
     );
     // Avec une grille vide, on_key retourne None (pas de ligne).
     assert!(action.is_none());
@@ -1578,7 +1777,7 @@ fn budget_e_ouvre_l_edition_pre_remplie_sans_ecrire() {
         Some(&grille),
         &[],
         &commentaires_vide(),
-        &|_| false,
+        2026,
     );
 
     // Régression : 'e' n'écrit rien tout seul (l'ancien comportement
@@ -1601,7 +1800,7 @@ fn budget_edition_entree_valide_avec_montant_saisi() {
         Some(&grille),
         &[],
         &commentaires_vide(),
-        &|_| false,
+        2026,
     );
     assert!(action.is_none());
 
@@ -1614,7 +1813,7 @@ fn budget_edition_entree_valide_avec_montant_saisi() {
         Some(&grille),
         &[],
         &commentaires_vide(),
-        &|_| false,
+        2026,
     );
     assert!(action.is_none(), "aucune commande avant confirmation");
     assert!(
@@ -1629,7 +1828,7 @@ fn budget_edition_entree_valide_avec_montant_saisi() {
         Some(&grille),
         &[],
         &commentaires_vide(),
-        &|_| false,
+        2026,
     );
 
     let Some(budget::ActionBudget::Cellule {
@@ -1660,7 +1859,7 @@ fn budget_edition_esc_annule_sans_ecrire() {
         Some(&grille),
         &[],
         &commentaires_vide(),
-        &|_| false,
+        2026,
     );
     etat.edition.as_mut().unwrap().input.value = "42".to_string();
 
@@ -1670,7 +1869,7 @@ fn budget_edition_esc_annule_sans_ecrire() {
         Some(&grille),
         &[],
         &commentaires_vide(),
-        &|_| false,
+        2026,
     );
 
     assert!(action.is_none(), "Esc ne produit aucune écriture");
@@ -1687,7 +1886,7 @@ fn budget_edition_montant_invalide_garde_ouverte() {
         Some(&grille),
         &[],
         &commentaires_vide(),
-        &|_| false,
+        2026,
     );
     etat.edition.as_mut().unwrap().input.value = "abc".to_string();
 
@@ -1697,7 +1896,7 @@ fn budget_edition_montant_invalide_garde_ouverte() {
         Some(&grille),
         &[],
         &commentaires_vide(),
-        &|_| false,
+        2026,
     );
 
     assert!(action.is_none(), "montant invalide : aucune écriture");
@@ -1717,7 +1916,7 @@ fn budget_edition_consomme_les_lettres_comme_du_texte() {
         Some(&grille),
         &[],
         &commentaires_vide(),
-        &|_| false,
+        2026,
     );
 
     // Pendant l'édition, r/l/x… sont du texte de montant, pas des commandes.
@@ -1727,7 +1926,7 @@ fn budget_edition_consomme_les_lettres_comme_du_texte() {
         Some(&grille),
         &[],
         &commentaires_vide(),
-        &|_| false,
+        2026,
     );
     assert!(action.is_none());
     assert_eq!(
@@ -1747,7 +1946,7 @@ fn budget_rendu_en_edition_ne_panique_pas() {
         Some(&grille),
         &[],
         &commentaires_vide(),
-        &|_| false,
+        2026,
     );
 
     render_safe(buffer_rect(), |frame| {
@@ -1782,7 +1981,7 @@ fn budget_c_ouvre_le_commentaire_pre_rempli_du_ledger() {
         Some(&grille),
         &[],
         &commentaires,
-        &|_| false,
+        2026,
     );
 
     assert!(action.is_none(), "'c' doit seulement ouvrir l'éditeur");
@@ -1810,7 +2009,7 @@ fn budget_commentaire_esc_annule_et_entree_produit_l_action() {
         Some(&grille),
         &[],
         &commentaires,
-        &|_| false,
+        2026,
     );
     etat.edition_commentaire.as_mut().unwrap().input.value = "  ;  note du foyer ".to_string();
 
@@ -1821,7 +2020,7 @@ fn budget_commentaire_esc_annule_et_entree_produit_l_action() {
         Some(&grille),
         &[],
         &commentaires,
-        &|_| false,
+        2026,
     );
     assert!(action.is_none(), "Esc annule sans écrire");
     assert!(etat.edition_commentaire.is_none());
@@ -1833,7 +2032,7 @@ fn budget_commentaire_esc_annule_et_entree_produit_l_action() {
         Some(&grille),
         &[],
         &commentaires,
-        &|_| false,
+        2026,
     );
     etat.edition_commentaire.as_mut().unwrap().input.value = "note du foyer".to_string();
     let action = budget::on_key(
@@ -1842,7 +2041,7 @@ fn budget_commentaire_esc_annule_et_entree_produit_l_action() {
         Some(&grille),
         &[],
         &commentaires,
-        &|_| false,
+        2026,
     );
     let Some(budget::ActionBudget::Commentaire {
         annee,
@@ -1868,7 +2067,7 @@ fn budget_commentaire_esc_annule_et_entree_produit_l_action() {
         Some(&grille),
         &[],
         &commentaires,
-        &|_| false,
+        2026,
     );
     etat.edition_commentaire.as_mut().unwrap().input.value = "   ".to_string();
     let action = budget::on_key(
@@ -1877,7 +2076,7 @@ fn budget_commentaire_esc_annule_et_entree_produit_l_action() {
         Some(&grille),
         &[],
         &commentaires,
-        &|_| false,
+        2026,
     );
     assert_eq!(
         action,
@@ -1904,7 +2103,7 @@ fn budget_commentaire_consomme_les_lettres_comme_du_texte() {
         Some(&grille),
         &[],
         &commentaires,
-        &|_| false,
+        2026,
     );
     let action = budget::on_key(
         key(KeyCode::Char('r'), KeyModifiers::NONE),
@@ -1912,7 +2111,7 @@ fn budget_commentaire_consomme_les_lettres_comme_du_texte() {
         Some(&grille),
         &[],
         &commentaires,
-        &|_| false,
+        2026,
     );
     assert!(action.is_none());
     assert_eq!(
@@ -1974,7 +2173,7 @@ fn budget_bande_de_commentaire_rendue_sous_la_grille() {
         Some(&grille),
         &[],
         &commentaires,
-        &|_| false,
+        2026,
     );
     let texte = rendu(&mut etat);
     assert!(
@@ -2068,7 +2267,7 @@ fn git_edite_message_et_commite() {
 
     // Tape dans le message de commit (champ Message actif) : la frappe est
     // consommée (Aucun), jamais relâchée vers les commandes globales.
-    let action = git::on_key(key(KeyCode::Char('M'), KeyModifiers::NONE), &mut etat);
+    let action = git::on_key(key(KeyCode::Char('M'), KeyModifiers::NONE), &mut etat, 1);
     assert!(
         matches!(action, Some(git::ActionGit::Aucun)),
         "frappe dans le message consommée : {action:?}"
@@ -2077,7 +2276,7 @@ fn git_edite_message_et_commite() {
 
     // Entrée sur le champ Commit retourne Commit.
     etat.champ_actif = git::ChampGit::Commit;
-    let action = git::on_key(key(KeyCode::Enter, KeyModifiers::NONE), &mut etat);
+    let action = git::on_key(key(KeyCode::Enter, KeyModifiers::NONE), &mut etat, 1);
     assert!(
         matches!(action, Some(git::ActionGit::Commit(ref m)) if m == "M"),
         "Entrée sur Commit retourne Commit : {action:?}"
@@ -2107,6 +2306,65 @@ fn git_render_ne_panique_pas() {
     render_safe(buffer_rect(), |frame| {
         git::afficher(frame, buffer_rect(), &git, &mut etat, &mut Vec::new());
     });
+}
+
+// spec: valider-et-versionner/Statut par fichier/Statut affiché à l'écran
+#[test]
+fn git_affiche_le_statut_des_fichiers_et_les_renommages() {
+    let mut git = donnees_git_test();
+    git.fichiers = vec![
+        FichierStatut {
+            chemin: "transactions/2026/07.beancount".to_string(),
+            origine: Some("transactions/2026/06.beancount".to_string()),
+            etats: vec![EtatFichier::Renomme],
+        },
+        FichierStatut {
+            chemin: "budgets/2026.beancount".to_string(),
+            origine: None,
+            etats: vec![EtatFichier::Modifie, EtatFichier::Conflit],
+        },
+    ];
+    let backend = TestBackend::new(120, 40);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    let mut etat = git::UiState::nouveau();
+    terminal
+        .draw(|frame| {
+            git::afficher(frame, buffer_rect(), &git, &mut etat, &mut Vec::new());
+        })
+        .unwrap();
+    let texte: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|c| c.symbol())
+        .collect();
+    assert!(
+        texte.contains("Statut des fichiers (2)"),
+        "titre : {texte:?}"
+    );
+    assert!(
+        texte.contains("06.beancount → transactions/2026/07.beancount"),
+        "renommage affiché ancien → nouveau : {texte:?}"
+    );
+    assert!(texte.contains("renommé"), "état renommé : {texte:?}");
+    assert!(
+        texte.contains("modifié, conflit"),
+        "états cumulés : {texte:?}"
+    );
+}
+
+#[test]
+fn git_selection_bornee_et_defilement() {
+    let mut etat = git::UiState::nouveau();
+    for _ in 0..10 {
+        git::on_key(key(KeyCode::Down, KeyModifiers::NONE), &mut etat, 3);
+    }
+    assert_eq!(etat.selection, 2, "bornée au dernier fichier");
+    git::on_key(key(KeyCode::PageUp, KeyModifiers::NONE), &mut etat, 3);
+    assert_eq!(etat.selection, 0);
+    etat.borner_selection(0);
+    assert_eq!((etat.selection, etat.defilement), (0, 0));
 }
 
 // ------------------------------------------------- Cohérence clic / rendu ---
@@ -2921,4 +3179,160 @@ fn epargne_crud() {
     assert!(!texte.contains("Voiture"), "{texte}");
 
     common::cleanup(scratch);
+}
+
+// spec: saisir-transaction/Autocomplétion/Tiers par fréquence
+// spec: saisir-transaction/Autocomplétion/Insertion d'une suggestion
+#[test]
+fn saisie_completion_tiers_filtre_et_insere() {
+    let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
+    etat.champ_actif = saisie::Champ::Tiers;
+    let payees = vec![
+        ("Carrefour".to_string(), 5),
+        ("Boulangerie".to_string(), 2),
+        ("Carrefour City".to_string(), 1),
+    ];
+    for lettre in ['C', 'a', 'r'] {
+        etat.on_key(key(KeyCode::Char(lettre), KeyModifiers::NONE), &[], &payees);
+    }
+    let completion = etat.completion.as_ref().expect("liste ouverte");
+    assert!(
+        completion.candidats.iter().all(|c| c.contains("Car")),
+        "candidats filtrés : {completion:?}"
+    );
+    assert_eq!(
+        completion.candidats.first().map(String::as_str),
+        Some("Carrefour"),
+        "le plus fréquent d'abord"
+    );
+
+    // Tab insère le candidat sélectionné et ferme la liste.
+    etat.on_key(key(KeyCode::Tab, KeyModifiers::NONE), &[], &payees);
+    assert_eq!(etat.brouillon.tiers, "Carrefour");
+    assert!(etat.completion.is_none(), "liste fermée après insertion");
+}
+
+// spec: saisir-transaction/Autocomplétion/Compte d'un posting à la date du brouillon
+// spec: saisir-transaction/Autocomplétion/Compte fermé
+#[test]
+fn saisie_completion_compte_respecte_la_date_du_brouillon() {
+    let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
+    etat.edition_posting = Some(saisie::EditionPosting {
+        index: 0,
+        champ: saisie::ChampPosting::Compte,
+        input: TextInput::with_value("Li"),
+        compte_edite: String::new(),
+    });
+    let comptes = vec![
+        rpa_gui::viewmodel::InfoCompte {
+            nom: "Assets:Epargne:LivretA".to_string(),
+            ouverture: "2024-01-01".parse().unwrap(),
+            fermeture: None,
+        },
+        rpa_gui::viewmodel::InfoCompte {
+            nom: "Assets:Epargne:LivretAncien".to_string(),
+            ouverture: "2018-01-01".parse().unwrap(),
+            fermeture: Some("2025-12-31".parse().unwrap()),
+        },
+    ];
+    etat.on_key(key(KeyCode::Char('v'), KeyModifiers::NONE), &comptes, &[]);
+    let completion = etat.completion.as_ref().expect("liste ouverte");
+    let candidats: Vec<&str> = completion.candidats.iter().map(String::as_str).collect();
+    assert!(candidats.contains(&"Assets:Epargne:LivretA"));
+    assert!(
+        !candidats.contains(&"Assets:Epargne:LivretAncien"),
+        "compte fermé avant la date du brouillon : {candidats:?}"
+    );
+
+    // Entrée insère dans le champ Compte sans passer au montant.
+    etat.on_key(key(KeyCode::Enter, KeyModifiers::NONE), &comptes, &[]);
+    let edition = etat
+        .edition_posting
+        .as_ref()
+        .expect("édition toujours ouverte");
+    assert_eq!(edition.champ, saisie::ChampPosting::Compte);
+    assert_eq!(edition.input.value, "Assets:Epargne:LivretA");
+    assert!(etat.completion.is_none());
+}
+
+// spec: saisir-transaction/Autocomplétion/Navigation dans la liste
+#[test]
+fn saisie_completion_fleches_parcourent_sans_changer_de_champ() {
+    let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
+    etat.champ_actif = saisie::Champ::Tiers;
+    let payees = vec![
+        ("Carrefour".to_string(), 5),
+        ("Carrefour City".to_string(), 2),
+        ("Carrefour Market".to_string(), 1),
+    ];
+    for lettre in ['C', 'a', 'r'] {
+        etat.on_key(key(KeyCode::Char(lettre), KeyModifiers::NONE), &[], &payees);
+    }
+    assert_eq!(etat.completion.as_ref().unwrap().selection, 0);
+
+    etat.on_key(key(KeyCode::Down, KeyModifiers::NONE), &[], &payees);
+    assert_eq!(etat.completion.as_ref().unwrap().selection, 1, "↓ avance");
+    assert_eq!(etat.champ_actif, saisie::Champ::Tiers, "champ inchangé");
+
+    etat.on_key(key(KeyCode::Up, KeyModifiers::NONE), &[], &payees);
+    assert_eq!(etat.completion.as_ref().unwrap().selection, 0, "↑ recule");
+    assert_eq!(etat.champ_actif, saisie::Champ::Tiers, "champ inchangé");
+
+    // Bornée : ↓ au-delà de la dernière suggestion ne déborde pas.
+    for _ in 0..5 {
+        etat.on_key(key(KeyCode::Down, KeyModifiers::NONE), &[], &payees);
+    }
+    assert_eq!(etat.completion.as_ref().unwrap().selection, 2);
+    assert_eq!(etat.champ_actif, saisie::Champ::Tiers);
+}
+
+// spec: saisir-transaction/Autocomplétion/Fermeture par Échap
+#[test]
+fn saisie_completion_echappe_ferme_sans_annuler() {
+    let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
+    etat.champ_actif = saisie::Champ::Tiers;
+    let payees = vec![("Carrefour".to_string(), 3)];
+    etat.on_key(key(KeyCode::Char('C'), KeyModifiers::NONE), &[], &payees);
+    assert!(etat.completion.is_some());
+    let avant = etat.brouillon.clone();
+
+    let action = etat.on_key(key(KeyCode::Esc, KeyModifiers::NONE), &[], &payees);
+    assert!(matches!(action, None | Some(saisie::Action::Aucun)));
+    assert!(etat.completion.is_none(), "liste fermée");
+    assert_eq!(etat.brouillon, avant, "brouillon intact");
+    assert_eq!(
+        etat.champ_actif,
+        saisie::Champ::Tiers,
+        "aucun changement d'écran"
+    );
+}
+
+#[test]
+fn saisie_rendu_liste_de_suggestions() {
+    let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
+    etat.completion = Some(saisie::Completion {
+        cible: saisie::CibleCompletion::Tiers,
+        candidats: vec!["Carrefour".to_string(), "Carrefour City".to_string()],
+        selection: 0,
+    });
+    let area = buffer_rect();
+    let backend = TestBackend::new(area.width, area.height);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal
+        .draw(|frame| {
+            saisie::afficher(frame, area, &mut etat, &[], &[], &mut Vec::new());
+        })
+        .unwrap();
+    let texte: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|c| c.symbol())
+        .collect();
+    assert!(texte.contains("Suggestions"), "popup rendu : {texte:?}");
+    assert!(
+        texte.contains("Carrefour City"),
+        "candidat visible : {texte:?}"
+    );
 }

@@ -9,9 +9,7 @@ analyser-annee/Cascade annuelle/Pas de double compte
 analyser-annee/Mini-onglets des graphiques/Onglet suivant
 analyser-annee/Répartition des dépenses/Plus de huit catégories
 analyser-annee/Taux d'épargne/Aucun revenu
-analyser-annee/Écran Rapports/Données présentes
 consulter-tableau-de-bord/Budget vs réel du mois courant/Poste en dépassement
-consulter-tableau-de-bord/Courbe du patrimoine/Historique long
 consulter-tableau-de-bord/Jauges de plafond à trois états/Remplissage borné
 consulter-tableau-de-bord/Jauges de plafond à trois états/Seuil d'alerte
 consulter-tableau-de-bord/Patrimoine net/Equity d'ouverture
@@ -52,42 +50,23 @@ ouvrir-ledger/Worker unique et rechargement automatique/Modification externe du 
 ouvrir-ledger/Worker unique et rechargement automatique/Répertoire du ledger absent
 parcourir-journal/Liste des transactions/Plus de 100 transactions
 parcourir-journal/Liste des transactions/Plus de 50 transactions
-parcourir-journal/Liste des transactions/Totaux affichés
-parcourir-journal/Modification par empreinte/Bouton Modifier
 parcourir-journal/Modification par empreinte/Directives avant les transactions
 parcourir-journal/Modification par empreinte/Empreinte introuvable
 parcourir-journal/Navigation clavier et molette/Molette
 parcourir-journal/Pagination du journal/Filtre réduisant le total
 parcourir-journal/Suppression avec confirmation/Annulation
-parcourir-journal/Suppression avec confirmation/Suppression depuis la barre d'action
 piloter-budget/Budget d'épargne/Compte d'épargne budgété
 piloter-budget/Calendrier sûr/Mois invalide
 piloter-budget/Commentaires de lignes budgétaires/Commentaire multi-lignes édité à la main
 piloter-budget/Commentaires de lignes budgétaires/Commentaire non adjacent
 piloter-budget/Compatibilité Fava/Round-trip
-piloter-budget/Duplication depuis l'écran Budget/Annulation
-piloter-budget/Duplication depuis l'écran Budget/Année cible déjà budgétée
-piloter-budget/Duplication depuis l'écran Budget/Génération réussie
-piloter-budget/Duplication depuis l'écran Budget/Pas d'arrondi invalide
 piloter-budget/Grille postes × 12 mois/Directive datée en milieu de mois
 piloter-budget/Grille postes × 12 mois/Poste sans directive en vigueur
 piloter-budget/Grille postes × 12 mois/Réel avant le début d'effet
-piloter-budget/Navigation entre les années budgétaires/Année sans budget
-piloter-budget/Navigation entre les années budgétaires/Année suivante
-piloter-budget/Navigation entre les années budgétaires/Bornes de la navigation
-piloter-budget/Rollover affiché et basculable/Activation du rollover
-piloter-budget/Rollover affiché et basculable/Affichage du disponible
-piloter-budget/Rollover affiché et basculable/Désactivation du rollover
 piloter-budget/Rollover « cumul annuel »/Dépassement
 piloter-budget/Rollover « cumul annuel »/Mois sous le budget
 regler-application/Contenu limité aux réglages/Bascule du rollover
 regler-application/Écriture atomique et démarrage tolérant/TOML corrompu
-saisir-transaction/Autocomplétion/Compte d'un posting à la date du brouillon
-saisir-transaction/Autocomplétion/Compte fermé
-saisir-transaction/Autocomplétion/Fermeture par Échap
-saisir-transaction/Autocomplétion/Insertion d'une suggestion
-saisir-transaction/Autocomplétion/Navigation dans la liste
-saisir-transaction/Autocomplétion/Tiers par fréquence
 saisir-transaction/Ligne d'équilibrage explicite/Une ligne vide
 saisir-transaction/Mode édition/Enregistrer en édition
 saisir-transaction/Montants et devises/Montant sans devise
@@ -100,12 +79,9 @@ valider-et-versionner/Commit validé/Conflit non résolu
 valider-et-versionner/Commit validé/Identité absente
 valider-et-versionner/Commit validé/Ledger invalide
 valider-et-versionner/Historique et résumé de diff/Dépôt introuvable
-valider-et-versionner/Historique et résumé de diff/Renommage compté une fois
 valider-et-versionner/Hook pre-commit/Avertissements seuls
 valider-et-versionner/Hook pre-commit/Commit invalide
 valider-et-versionner/Hook pre-commit/Hook partagé avec le dépôt du vrai ledger
 valider-et-versionner/Message suggéré/Plusieurs mois
 valider-et-versionner/Statut par fichier/Fichier modifié et indexé
-valider-et-versionner/Statut par fichier/Renommage
-valider-et-versionner/Statut par fichier/Statut affiché à l'écran
 valider-et-versionner/Séparation des dépôts/Écran Git

@@ -130,6 +130,9 @@ pub struct App {
     journal: crate::views::journal::UiState,
     saisie: crate::views::saisie::UiState,
     budget: crate::views::budget::UiState,
+    /// Année cible d'une génération en vol : sélectionnée au retour de
+    /// l'écriture (l'outcome budgétaire ne bascule pas d'écran).
+    annee_generation: Option<i16>,
     git: crate::views::git::UiState,
     graphiques: crate::views::graphiques::UiState,
     pub import: crate::views::import::UiState,
@@ -148,6 +151,10 @@ pub enum ActionClique {
     ChangerOnglet(usize),
     /// Sélectionner une ligne du journal (index dans donnees.journal.lignes).
     JournalLigne(usize),
+    /// Ouvrir la transaction en modification (index du ledger).
+    JournalModifier(usize),
+    /// Demander la suppression de la transaction (index du ledger).
+    JournalSupprimer(usize),
     /// Activer l'édition d'un champ de filtre du journal.
     JournalFiltre(crate::views::journal::ChampFiltre),
     /// Sélectionner une ligne de postings dans la saisie.
@@ -205,6 +212,7 @@ impl App {
             journal: crate::views::journal::UiState::new(),
             saisie: crate::views::saisie::UiState::nouveau(crate::worker::aujourd_hui()),
             budget: crate::views::budget::UiState::nouveau(crate::worker::aujourd_hui().year()),
+            annee_generation: None,
             git: crate::views::git::UiState::nouveau(),
             graphiques: crate::views::graphiques::UiState::nouveau(),
             import: crate::views::import::UiState::default(),
@@ -289,6 +297,12 @@ impl App {
                 self.donnees = Some(donnees);
                 self.echec = None;
                 self.notifier(message, false);
+                // Une génération d'année terminée affiche l'année créée.
+                if let Some(annee) = self.annee_generation.take() {
+                    self.budget.annee = annee;
+                    self.budget.defilement = 0;
+                    self.budget.ligne_selectionne = 0;
+                }
             }
             LoadOutcome::Refuse(refus) => {
                 if self.import.en_chargement {
@@ -462,7 +476,11 @@ impl App {
         }
 
         if self.ecran_actif == Onglet::Git.index()
-            && let Some(action) = crate::views::git::on_key(key, &mut self.git)
+            && let Some(action) = crate::views::git::on_key(
+                key,
+                &mut self.git,
+                self.git_donnees.as_ref().map_or(0, |g| g.fichiers.len()),
+            )
         {
             match action {
                 crate::views::git::ActionGit::Actualiser => {
@@ -507,6 +525,7 @@ impl App {
             let pour_le_budget = self.budget.edition.is_some()
                 || self.budget.edition_commentaire.is_some()
                 || self.budget.confirmation.is_some()
+                || self.budget.duplication.is_some()
                 || matches!(
                     key.code,
                     KeyCode::Up
@@ -517,6 +536,10 @@ impl App {
                         | KeyCode::PageDown
                         | KeyCode::Char('e')
                         | KeyCode::Char('c')
+                        | KeyCode::Char('g')
+                        | KeyCode::Char('R')
+                        | KeyCode::Char('[')
+                        | KeyCode::Char(']')
                 );
             if pour_le_budget {
                 let vide = BTreeMap::new();
@@ -529,10 +552,9 @@ impl App {
                     .donnees
                     .as_ref()
                     .map_or(&[], |d| d.directives_budget.as_slice());
+                let annee_civile = crate::worker::aujourd_hui().year();
                 let action =
-                    budget::on_key(key, &mut self.budget, grille, directives, map, &|famille| {
-                        self.config.rollover_actif(famille)
-                    });
+                    budget::on_key(key, &mut self.budget, grille, directives, map, annee_civile);
                 if let Some(budget::ActionBudget::Cellule {
                     annee,
                     date,
@@ -572,6 +594,39 @@ impl App {
                             texte,
                         })
                         .ok();
+                } else if let Some(budget::ActionBudget::GenererAnnee {
+                    source,
+                    cible,
+                    pourcent,
+                    pas,
+                }) = action
+                {
+                    self.en_chargement = true;
+                    self.flash = None;
+                    self.annee_generation = Some(cible);
+                    self.cmd_tx
+                        .send(Command::GenererAnnee {
+                            source,
+                            cible,
+                            pourcent,
+                            pas,
+                        })
+                        .ok();
+                } else if let Some(budget::ActionBudget::BasculerRollover(famille)) = action {
+                    match self.config.basculer_rollover(&famille) {
+                        Ok(()) => self.notifier(
+                            format!(
+                                "rollover {} — préférence enregistrée",
+                                if self.config.rollover_actif(&famille) {
+                                    "activé"
+                                } else {
+                                    "désactivé"
+                                }
+                            ),
+                            false,
+                        ),
+                        Err(e) => self.notifier(e, true),
+                    }
                 }
                 return false;
             }
@@ -687,10 +742,14 @@ impl App {
                 })
                 .unwrap_or_default();
             match journal::on_key(key, &mut self.journal, &lignes_filtrees) {
-                Some(journal::ActionJournal::Modifier(pos)) => {
-                    let ligne = lignes_filtrees.get(pos).cloned();
+                Some(journal::ActionJournal::Modifier(index)) => {
+                    // Index du ledger : un filtre actif décale les positions.
+                    let ligne = self
+                        .donnees
+                        .as_ref()
+                        .and_then(|d| d.journal.lignes.iter().find(|l| l.index == index).cloned());
                     if let Some(ligne) = ligne {
-                        self.saisie = crate::views::saisie::UiState::modification(ligne);
+                        self.saisie = crate::views::saisie::UiState::modification(&ligne);
                         self.ecran_actif = Onglet::Saisie.index();
                     }
                 }
@@ -819,6 +878,23 @@ impl App {
                             self.changer_ecran(n);
                         }
                         ActionClique::JournalLigne(index) => {
+                            // Un clic sélectionne la ligne cliquée (spec) ;
+                            // modification et suppression passent par les
+                            // boutons ou le clavier.
+                            let position = self.donnees.as_ref().and_then(|d| {
+                                d.journal
+                                    .lignes
+                                    .iter()
+                                    .filter(|l| self.journal.filtre.correspond(l))
+                                    .position(|l| l.index == index)
+                            });
+                            if let Some(position) = position {
+                                let par_page = self.journal.pagination.par_page.max(1);
+                                self.journal.pagination.page = position / par_page;
+                                self.journal.set_selection(position % par_page);
+                            }
+                        }
+                        ActionClique::JournalModifier(index) => {
                             let ligne = self.donnees.as_ref().and_then(|d| {
                                 d.journal.lignes.iter().find(|l| l.index == index).cloned()
                             });
@@ -826,6 +902,9 @@ impl App {
                                 self.saisie = crate::views::saisie::UiState::modification(&ligne);
                                 self.ecran_actif = Onglet::Saisie.index();
                             }
+                        }
+                        ActionClique::JournalSupprimer(index) => {
+                            self.confirmer_suppression(index);
                         }
                         ActionClique::JournalFiltre(champ) => {
                             self.journal.champ_filtre_actif = Some(champ);
@@ -902,149 +981,6 @@ impl App {
                     return; // Un seul clic traité à la fois
                 }
             }
-        }
-    }
-
-    #[expect(dead_code)]
-    fn traiter_action_journal(&mut self, action: crate::views::journal::ActionJournal) {
-        match action {
-            crate::views::journal::ActionJournal::Modifier(index) => {
-                let donnees = self.donnees.as_ref();
-                if let Some(ligne) = donnees
-                    .and_then(|d| d.journal.lignes.iter().find(|l| l.index == index).cloned())
-                {
-                    self.saisie = crate::views::saisie::UiState::modification(&ligne);
-                    self.ecran_actif = Onglet::Saisie.index();
-                }
-            }
-            crate::views::journal::ActionJournal::Supprimer(index) => {
-                self.demander_suppression(index);
-            }
-            crate::views::journal::ActionJournal::RetourDashboard => {
-                self.changer_ecran(Onglet::TableauDeBord.index());
-            }
-            crate::views::journal::ActionJournal::Aucun => {}
-        }
-    }
-
-    #[expect(dead_code)]
-    fn traiter_action_saisie(&mut self, action: crate::views::saisie::Action) {
-        match action {
-            crate::views::saisie::Action::Enregistrer => {
-                self.envoyer_brouillon();
-            }
-            crate::views::saisie::Action::Annuler => {
-                self.saisie = crate::views::saisie::UiState::nouveau(crate::worker::aujourd_hui());
-                self.saisie_en_vol = false;
-                self.ecran_actif = Onglet::Journal.index();
-            }
-            crate::views::saisie::Action::Aucun => {}
-        }
-    }
-
-    #[expect(dead_code)]
-    fn traiter_action_budget(&mut self, action: crate::views::budget::ActionBudget) {
-        match action {
-            crate::views::budget::ActionBudget::Cellule {
-                annee,
-                date,
-                compte,
-                devise,
-                montant,
-            } => {
-                self.en_chargement = true;
-                self.flash = None;
-                self.cmd_tx
-                    .send(Command::CelluleBudget {
-                        annee,
-                        date,
-                        compte,
-                        devise,
-                        montant,
-                    })
-                    .ok();
-            }
-            crate::views::budget::ActionBudget::Commentaire {
-                annee,
-                compte,
-                texte,
-            } => {
-                self.en_chargement = true;
-                self.flash = None;
-                self.cmd_tx
-                    .send(Command::CommentaireBudget {
-                        annee,
-                        compte,
-                        texte,
-                    })
-                    .ok();
-            }
-            crate::views::budget::ActionBudget::GenererAnnee {
-                source,
-                cible,
-                pourcent,
-                pas,
-            } => {
-                self.en_chargement = true;
-                self.flash = None;
-                self.cmd_tx
-                    .send(Command::GenererAnnee {
-                        source,
-                        cible,
-                        pourcent,
-                        pas,
-                    })
-                    .ok();
-            }
-            crate::views::budget::ActionBudget::BasculerRollover(famille) => {
-                match self.config.basculer_rollover(&famille) {
-                    Ok(()) => {
-                        self.notifier(
-                            format!(
-                                "rollover {} — préférence enregistrée",
-                                if self.config.rollover_actif(&famille) {
-                                    "activé"
-                                } else {
-                                    "désactivé"
-                                }
-                            ),
-                            false,
-                        );
-                    }
-                    Err(e) => self.notifier(e, true),
-                }
-            }
-            crate::views::budget::ActionBudget::Aucun => {}
-        }
-    }
-
-    #[expect(dead_code)]
-    fn traiter_action_graphiques(&mut self, action: crate::views::graphiques::ActionGraphiques) {
-        match action {
-            crate::views::graphiques::ActionGraphiques::ChangerOnglet(n) => {
-                self.graphiques.onglet = n;
-            }
-            crate::views::graphiques::ActionGraphiques::BasculeRepartition => {
-                self.graphiques.bascule_repartition();
-            }
-            crate::views::graphiques::ActionGraphiques::Aucun => {}
-        }
-    }
-
-    #[expect(dead_code)]
-    fn traiter_action_git(&mut self, action: crate::views::git::ActionGit) {
-        match action {
-            crate::views::git::ActionGit::Actualiser => {
-                self.en_chargement = true;
-                self.flash = None;
-                self.cmd_tx.send(Command::GitStatut).ok();
-            }
-            crate::views::git::ActionGit::Commit(message) => {
-                self.en_chargement = true;
-                self.flash = None;
-                self.cmd_tx.send(Command::GitCommit { message }).ok();
-            }
-            crate::views::git::ActionGit::Aucun => {}
         }
     }
 
@@ -1808,6 +1744,72 @@ mod tests {
         assert_eq!(
             app.epargne_allocations.selection, 2,
             "ligne cliquée sélectionnée"
+        );
+    }
+
+    /// Le centre de la zone, pour ne pas dépendre de son bord.
+    fn centre(zone: Rect) -> (u16, u16) {
+        (zone.x + zone.width / 2, zone.y)
+    }
+
+    #[test]
+    // spec: parcourir-journal/Modification par empreinte/Bouton Modifier
+    fn clic_modifier_ouvre_la_saisie_en_mode_modification() {
+        let Some(mut app) = app_test_donnees_exemple() else {
+            return;
+        };
+        let index = app.donnees.as_ref().expect("données").journal.lignes[0].index;
+        let zone = Rect::new(0, 0, 10, 1);
+        app.zones_cliquables = vec![(zone, ActionClique::JournalModifier(index))];
+
+        let (column, row) = centre(zone);
+        app.on_mouse(MouseEvent {
+            kind: crossterm::event::MouseEventKind::Down(MouseButton::Left),
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        });
+
+        assert_eq!(app.ecran_actif, Onglet::Saisie.index(), "saisie ouverte");
+        assert!(
+            matches!(
+                app.saisie.mode,
+                crate::views::saisie::Mode::Modification { index: i, .. } if i == index
+            ),
+            "état pré-rempli sur l'index du ledger : {:?} (zone {zone:?})",
+            app.saisie.mode
+        );
+    }
+
+    #[test]
+    // spec: parcourir-journal/Suppression avec confirmation/Suppression depuis la barre d'action
+    fn clic_supprimer_ouvre_la_confirmation_sans_ecrire() {
+        let Some(mut app) = app_test_donnees_exemple() else {
+            return;
+        };
+        let index = app.donnees.as_ref().expect("données").journal.lignes[0].index;
+        let zone = Rect::new(0, 0, 10, 1);
+        app.zones_cliquables = vec![(zone, ActionClique::JournalSupprimer(index))];
+
+        let chargement_avant = app.en_chargement;
+        let (column, row) = centre(zone);
+        app.on_mouse(MouseEvent {
+            kind: crossterm::event::MouseEventKind::Down(MouseButton::Left),
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        });
+
+        assert!(
+            matches!(
+                app.confirmation_suppression,
+                Some(Suppression::Transaction(i)) if i == index
+            ),
+            "confirmation demandée pour la transaction (zone {zone:?})"
+        );
+        assert_eq!(
+            app.en_chargement, chargement_avant,
+            "aucune écriture demandée avant confirmation"
         );
     }
 }

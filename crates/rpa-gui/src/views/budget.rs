@@ -74,6 +74,8 @@ pub struct UiState {
     /// Diff de confirmation en attente : présenté avant tout envoi de
     /// commande d'écriture d'une cellule. `None` = rien en attente.
     pub confirmation: Option<ConfirmationDiff>,
+    /// Modale de duplication vers l'année suivante (pourcentage, pas).
+    pub duplication: Option<EditionDuplication>,
     /// Première ligne de données affichée (offset de défilement vertical).
     pub defilement: usize,
     /// Nombre de lignes de données visibles, mesuré au dernier rendu —
@@ -105,6 +107,56 @@ pub struct EditionCommentaire {
     pub input: TextInput,
 }
 
+/// Modale de duplication d'année : pourcentage d'ajustement et pas
+/// d'arrondi (strictement positif), cible = année affichée + 1.
+#[derive(Debug, Clone)]
+pub struct EditionDuplication {
+    /// Pourcentage d'ajustement (peut être négatif ou nul).
+    pub pourcent: TextInput,
+    /// Pas d'arrondi, strictement positif.
+    pub pas: TextInput,
+    /// Champ actif : 0 = pourcentage, 1 = pas.
+    pub champ: usize,
+    /// Motif du dernier refus de validation.
+    pub erreur: Option<String>,
+}
+
+impl EditionDuplication {
+    #[must_use]
+    pub fn nouveau() -> Self {
+        let mut pourcent = TextInput::with_value("0");
+        pourcent.set_focused(true);
+        Self {
+            pourcent,
+            pas: TextInput::with_value("0.01"),
+            champ: 0,
+            erreur: None,
+        }
+    }
+}
+
+/// Famille de rollover d'un compte : ses deux premiers segments
+/// (`Expenses:Alimentation:Courses` → `Expenses:Alimentation`), la clé des
+/// préférences de configuration.
+#[must_use]
+pub fn famille(compte: &str) -> String {
+    let mut segments = compte.split(':');
+    let premier = segments.next().unwrap_or("");
+    match segments.next() {
+        Some(second) => format!("{premier}:{second}"),
+        None => premier.to_string(),
+    }
+}
+
+/// Années proposées par la navigation : celles du ledger (directives) plus
+/// l'année civile et la suivante.
+fn annees_disponibles(directives: &[DirectiveBudget], annee_civile: i16) -> BTreeSet<i16> {
+    let mut annees: BTreeSet<i16> = directives.iter().map(|d| d.date.year()).collect();
+    annees.insert(annee_civile);
+    annees.insert(annee_civile + 1);
+    annees
+}
+
 /// Diff présenté avant l'envoi d'une écriture de cellule : la commande est
 /// **mémorisée** (jamais envoyée) tant que l'utilisateur n'a pas confirmé.
 #[derive(Debug, Clone)]
@@ -126,6 +178,7 @@ impl UiState {
             edition: None,
             edition_commentaire: None,
             confirmation: None,
+            duplication: None,
             defilement: 0,
             visibles: 0,
         }
@@ -221,7 +274,54 @@ pub fn afficher(
     if let Some(confirmation) = &etat.confirmation {
         afficher_confirmation(f, area, confirmation);
     }
+    if let Some(duplication) = &etat.duplication {
+        afficher_duplication(f, area, duplication, etat.annee + 1);
+    }
     action
+}
+
+/// Modale de duplication d'année, superposée à la grille.
+pub fn afficher_duplication(
+    f: &mut Frame,
+    area: Rect,
+    duplication: &EditionDuplication,
+    cible: i16,
+) {
+    let zone = crate::app::rect_centre(70, 8, area);
+    f.render_widget(Clear, zone);
+    let focus = |champ: usize| {
+        if duplication.champ == champ {
+            Style::default().bg(Color::Blue).fg(Color::White)
+        } else {
+            Style::default()
+        }
+    };
+    let mut lignes = vec![
+        Line::from(format!(" Dupliquer les budgets vers {cible} ")),
+        Line::from(format!(
+            " Pourcentage d'ajustement : {}",
+            duplication.pourcent.ligne_avec_curseur()
+        ))
+        .style(focus(0)),
+        Line::from(format!(
+            " Pas d'arrondi (> 0) : {}",
+            duplication.pas.ligne_avec_curseur()
+        ))
+        .style(focus(1)),
+    ];
+    if let Some(erreur) = &duplication.erreur {
+        lignes.push(Line::from(format!(" ⚠ {erreur} ")));
+    }
+    lignes.push(Line::from(
+        " Tab : champ · Entrée : générer · Échap : annuler",
+    ));
+
+    let modal = Paragraph::new(lignes).wrap(Wrap { trim: false }).block(
+        Block::default()
+            .borders(Borders::ALL)
+            .title(" Duplication d'année "),
+    );
+    f.render_widget(modal, zone);
 }
 
 /// Rendu de la grille budgétaire (le diff de confirmation est superposé par
@@ -232,10 +332,23 @@ fn afficher_grille(
     grille: Option<&BudgetGrid>,
     etat: &mut UiState,
     commentaires: &BTreeMap<String, String>,
-    _rollover_actif: &dyn Fn(&str) -> bool,
+    rollover_actif: &dyn Fn(&str) -> bool,
     zones_cliquables: &mut Vec<(Rect, ActionClique)>,
 ) -> Option<ActionBudget> {
-    let grille = grille?;
+    // Année sans fichier de budget : état explicite (et non un écran vide),
+    // la duplication reste accessible par `g`.
+    let Some(grille) = grille else {
+        let message = format!(
+            " Aucun budget pour {} — g : dupliquer {} · [ ] : changer d'année ",
+            etat.annee,
+            etat.annee - 1
+        );
+        let vide = Paragraph::new(message)
+            .block(Block::default().borders(Borders::ALL).title(" Budget "))
+            .style(Style::default().fg(Color::Yellow));
+        f.render_widget(vide, area);
+        return None;
+    };
 
     let chunks = Layout::default()
         .direction(Direction::Vertical)
@@ -262,7 +375,7 @@ fn afficher_grille(
 
     // 2. Aide rapide.
     let aide = Paragraph::new(
-        " flèches : naviguer · e : éditer la cellule · c : commentaire · Entrée : valider · Esc : annuler",
+        " flèches : naviguer · [ ] : année · g : dupliquer · R : rollover · e : éditer · c : commentaire",
     )
     .style(Style::default().fg(Color::Gray));
     f.render_widget(aide, chunks[1]);
@@ -324,7 +437,7 @@ fn afficher_grille(
     // marqueur bleu que la cellule — la colonne se repère d'un coup d'œil
     // depuis le haut du tableau, même quand la ligne est loin.
     let mois_noms = [
-        "Jan", "Fév", "Mar", "Avr", "Mai", "Juin", "Jui", "Aoû", "Sep", "Oct", "Nov", "Déc",
+        "Jan", "Fév", "Mar", "Avr", "Mai", "Juin", "Juil", "Aoû", "Sep", "Oct", "Nov", "Déc",
     ];
     let header_cells: Vec<Cell> = std::iter::once(Cell::from("Poste"))
         .chain(mois_noms.iter().enumerate().map(|(m, nom)| {
@@ -355,11 +468,15 @@ fn afficher_grille(
             } else {
                 Style::default()
             };
-            let libelle = if comptes_multiples.contains(ligne.account.as_str()) {
+            let mut libelle = if comptes_multiples.contains(ligne.account.as_str()) {
                 format!("{} ({})", ligne.account, ligne.currency)
             } else {
                 ligne.account.clone()
             };
+            // Marque de rollover : la préférence est portée par la famille.
+            if rollover_actif(&famille(&ligne.account)) {
+                libelle = format!("↻ {libelle}");
+            }
             let mut cells: Vec<Cell> = vec![Cell::from(libelle)];
             let mut total_budget = Decimal::ZERO;
             let mut total_reel = Decimal::ZERO;
@@ -521,6 +638,24 @@ fn afficher_grille(
             Some(n) => format!(" 💬 «{n}»  (c : éditer) "),
             None => " 💬 aucun commentaire  (c : en ajouter) ".to_string(),
         };
+        // Disponible du rollover pour le poste sélectionné, quand sa famille
+        // est active (calcul pur, aucune écriture).
+        let texte = ligne_active.map_or(texte.clone(), |ligne| {
+            if !rollover_actif(&famille(&ligne.account)) {
+                return texte;
+            }
+            let arbre = crate::budget::arbre(&grille.rows);
+            arbre
+                .iter()
+                .find(|n| n.compte == ligne.account)
+                .map_or(texte.clone(), |noeud| {
+                    format!(
+                        " ↻ disponible {} : {}  · {texte}",
+                        mois_noms[mois_idx],
+                        eur(crate::budget::disponible(noeud, mois_idx))
+                    )
+                })
+        });
         let bande = Paragraph::new(texte).style(Style::default().fg(Color::Gray));
         f.render_widget(bande, chunks[3]);
     }
@@ -558,16 +693,88 @@ pub fn afficher_confirmation(f: &mut Frame, area: Rect, confirmation: &Confirmat
 
 /// Gère un événement clavier pour le budget. `commentaires` est la map
 /// compte → note de l'année affichée (pré-remplissage de l'éditeur).
-/// `rollover_actif` indique si le rollover est actif pour une famille (affichage futur).
+/// `annee_civile` borne la navigation d'année (années budgétées ∪ {civile, civile + 1}).
 pub fn on_key(
     key: KeyEvent,
     etat: &mut UiState,
     grille: Option<&BudgetGrid>,
     directives: &[DirectiveBudget],
     commentaires: &BTreeMap<String, String>,
-    _rollover_actif: &dyn Fn(&str) -> bool,
+    annee_civile: i16,
 ) -> Option<ActionBudget> {
     use crossterm::event::KeyCode;
+
+    // Modale de duplication ouverte : toutes les touches y vont. Entrée
+    // valide pourcentage et pas (Decimal), Échap ferme sans commande.
+    if etat.duplication.is_some() {
+        if key.code == KeyCode::Esc {
+            etat.duplication = None;
+            return None;
+        }
+        if key.code == KeyCode::Tab {
+            if let Some(duplication) = etat.duplication.as_mut() {
+                duplication.champ = 1 - duplication.champ;
+            }
+            return None;
+        }
+        if key.code == KeyCode::Enter {
+            let mut duplication = etat.duplication.take()?;
+            let pourcent = duplication
+                .pourcent
+                .value
+                .trim()
+                .replace(',', ".")
+                .parse::<Decimal>();
+            let pas = duplication
+                .pas
+                .value
+                .trim()
+                .replace(',', ".")
+                .parse::<Decimal>();
+            match (pourcent, pas) {
+                (Ok(pourcent), Ok(pas)) if pas > Decimal::ZERO => {
+                    let source = etat.annee;
+                    let cible = source + 1;
+                    // Refus avant écriture : une directive budgétaire de
+                    // l'année cible interdit la duplication (le writer
+                    // refuserait aussi, mais l'utilisateur doit le savoir
+                    // dans la modale sans attendre l'aller-retour).
+                    if directives
+                        .iter()
+                        .any(|d| d.date.to_string().starts_with(&format!("{cible}-")))
+                    {
+                        duplication.erreur =
+                            Some(format!("l'année {cible} contient déjà des budgets"));
+                    } else {
+                        return Some(ActionBudget::GenererAnnee {
+                            source,
+                            cible,
+                            pourcent,
+                            pas,
+                        });
+                    }
+                }
+                (_, Ok(_)) => {
+                    duplication.erreur =
+                        Some("le pas d'arrondi doit être strictement positif".to_string());
+                }
+                _ => {
+                    duplication.erreur =
+                        Some("pourcentage et pas doivent être des nombres valides".to_string());
+                }
+            }
+            etat.duplication = Some(duplication);
+            return None;
+        }
+        if let Some(duplication) = etat.duplication.as_mut() {
+            if duplication.champ == 0 {
+                duplication.pourcent.on_key(key);
+            } else {
+                duplication.pas.on_key(key);
+            }
+        }
+        return None;
+    }
 
     // Diff de confirmation ouvert : il prime sur tout le reste de l'écran.
     // Entrée envoie l'écriture mémorisée, Échap l'abandonne ; les autres
@@ -775,7 +982,32 @@ pub fn on_key(
             None
         }
         KeyCode::Char('g') => {
-            // Générer l'année suivante (placeholder — nécessite une UI de dialogue).
+            // Duplication vers l'année suivante : paramètres saisis dans une
+            // modale, pré-vérification faite par le worker/writer.
+            etat.duplication = Some(EditionDuplication::nouveau());
+            None
+        }
+        KeyCode::Char('R') => {
+            let grille = grille?;
+            let ligne = grille.rows.get(etat.ligne_index(Some(grille)))?;
+            Some(ActionBudget::BasculerRollover(famille(&ligne.account)))
+        }
+        KeyCode::Char('[') => {
+            let annees = annees_disponibles(directives, annee_civile);
+            if let Some(precedente) = annees.range(..etat.annee).next_back().copied() {
+                etat.annee = precedente;
+                etat.defilement = 0;
+                etat.ligne_selectionne = 0;
+            }
+            None
+        }
+        KeyCode::Char(']') => {
+            let annees = annees_disponibles(directives, annee_civile);
+            if let Some(suivante) = annees.range(etat.annee + 1..).next().copied() {
+                etat.annee = suivante;
+                etat.defilement = 0;
+                etat.ligne_selectionne = 0;
+            }
             None
         }
         _ => None,

@@ -5,7 +5,7 @@ use ratatui::{
     Frame,
     layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
-    widgets::{Block, Borders, List, ListItem, Paragraph, Row, Table},
+    widgets::{Block, Borders, List, ListItem, Paragraph, Row, Sparkline, Table},
 };
 
 use crate::app::ActionClique;
@@ -91,15 +91,24 @@ pub fn afficher(
     etat: &mut UiState,
     _zones_cliquables: &mut Vec<(Rect, ActionClique)>,
 ) -> Option<ActionDashboard> {
+    // La courbe du patrimoine n'apparaît que si le terminal peut la loger :
+    // sur une hauteur courte, la table budget vs réel (l'information
+    // principale du mois) reste visible.
+    let avec_courbe = area.height >= 34;
+    let mut contraintes = vec![
+        Constraint::Length(6),  // soldes
+        Constraint::Length(12), // jauges
+        Constraint::Length(3),  // patrimoine net
+    ];
+    if avec_courbe {
+        contraintes.push(Constraint::Length(6));
+    }
+    contraintes.push(Constraint::Min(0)); // budget vs réel
     let chunks = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(6),  // soldes
-            Constraint::Length(12), // jauges
-            Constraint::Length(3),  // patrimoine net
-            Constraint::Min(0),     // budget vs réel + courbe
-        ])
+        .constraints(contraintes)
         .split(area);
+    let index_budget = if avec_courbe { 4 } else { 3 };
 
     // 1. Soldes des comptes clés.
     let soldes = vec![
@@ -171,12 +180,67 @@ pub fn afficher(
     );
     f.render_widget(patrimoine_texte, chunks[2]);
 
-    // 4. Budget vs réel du mois courant. Le bas est scindé : la table,
+    // 4. Courbe du patrimoine (24 derniers points, normalisés min–max pour
+    // que la variation reste lisible quel que soit le niveau du patrimoine).
+    if avec_courbe && donnees.courbe.is_empty() {
+        let vide = Paragraph::new(" Courbe du patrimoine — Aucune donnée ")
+            .block(Block::default().borders(Borders::ALL))
+            .style(Style::default().fg(Color::Gray));
+        f.render_widget(vide, chunks[3]);
+    } else if avec_courbe {
+        let premiere = donnees
+            .courbe
+            .first()
+            .map_or_else(String::new, |(mois, _)| mois.clone());
+        let (dernier, valeur_finale) = donnees
+            .courbe
+            .last()
+            .map_or((String::new(), Decimal::ZERO), |(mois, valeur)| {
+                (mois.clone(), *valeur)
+            });
+        let min = donnees
+            .courbe
+            .iter()
+            .map(|(_, valeur)| *valeur)
+            .min()
+            .unwrap_or_default();
+        let max = donnees
+            .courbe
+            .iter()
+            .map(|(_, valeur)| *valeur)
+            .max()
+            .unwrap_or_default();
+        let etendue = max - min;
+        let series: Vec<u64> = donnees
+            .courbe
+            .iter()
+            .map(|(_, valeur)| {
+                if etendue.is_zero() {
+                    0
+                } else {
+                    ((valeur - min) * Decimal::from(100) / etendue)
+                        .trunc()
+                        .try_into()
+                        .unwrap_or(0)
+                }
+            })
+            .collect();
+        let sparkline = Sparkline::default()
+            .data(&series)
+            .style(Style::default().fg(Color::Cyan))
+            .block(Block::default().borders(Borders::ALL).title(format!(
+                " Courbe du patrimoine — {premiere} → {dernier} · {} ",
+                eur(valeur_finale)
+            )));
+        f.render_widget(sparkline, chunks[3]);
+    }
+
+    // 5. Budget vs réel du mois courant. Le bas est scindé : la table,
     // puis une bande « solde prévisionnel » d'une ligne.
     let bas = Layout::default()
         .direction(Direction::Vertical)
         .constraints([Constraint::Min(0), Constraint::Length(1)])
-        .split(chunks[3]);
+        .split(chunks[index_budget]);
 
     // Fenêtre de défilement : toutes les lignes sont disponibles (plus de
     // `.take(8)`), la ligne TOTAL reste affichée en bas. La hauteur visible

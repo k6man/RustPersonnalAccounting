@@ -216,3 +216,61 @@ fn erreurs_de_validation_propagees() {
     let Some(data) = donnees() else { return };
     assert!(data.erreurs.is_empty(), "ledger échantillon valide");
 }
+
+// spec: consulter-tableau-de-bord/Courbe du patrimoine/Historique long
+#[test]
+fn courbe_garde_les_24_derniers_points_d_un_historique_long() {
+    // Historique de 30 mois : la courbe doit garder les 24 **derniers**, pas
+    // les 24 d'une fenêtre arrêtée arbitrairement plus tôt.
+    let dossier = std::env::temp_dir().join(format!(
+        "rpa-courbe-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("horloge")
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dossier).expect("scratch");
+    let main = dossier.join("main.beancount");
+    let mut texte = String::from(
+        "2023-01-01 open Assets:Banque:CompteCourant\n\
+         2023-01-01 open Expenses:Divers\n\
+         2023-01-01 open Equity:Soldes-Ouverture\n\
+         \n\
+         2023-01-01 * \"Ouverture\"\n\
+         \x20 Assets:Banque:CompteCourant  1000.00 EUR\n\
+         \x20 Equity:Soldes-Ouverture\n",
+    );
+    let (mut annee, mut mois) = (2023, 1);
+    for i in 0..30 {
+        texte.push_str(&format!(
+            "\n{annee:04}-{mois:02}-15 * \"Dépense {i}\"\n  Expenses:Divers  10.00 EUR\n  Assets:Banque:CompteCourant\n"
+        ));
+        if mois == 12 {
+            annee += 1;
+            mois = 1;
+        } else {
+            mois += 1;
+        }
+    }
+    std::fs::write(&main, texte).expect("ledger synthétique");
+
+    let snapshot = Snapshot::load(&main).expect("chargement");
+    let aujourdhui: NaiveDate = "2025-06-30".parse().expect("date");
+    let data = viewmodel::build(&snapshot, aujourdhui).expect("view-model");
+    let courbe = &data.tableau_de_bord.courbe;
+
+    assert_eq!(courbe.len(), 24, "24 points au plus");
+    assert_eq!(
+        courbe.first().map(|(m, _)| m.as_str()),
+        Some("2023-07"),
+        "la fenêtre commence 23 mois avant le dernier point"
+    );
+    assert_eq!(
+        courbe.last().map(|(m, _)| m.as_str()),
+        Some("2025-06"),
+        "dernier mois transactionné"
+    );
+
+    let _ = std::fs::remove_dir_all(&dossier);
+}
