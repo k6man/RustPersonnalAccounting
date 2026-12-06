@@ -3,171 +3,184 @@
 [![CI](https://github.com/k6man/RustPersonnalAccounting/actions/workflows/ci.yml/badge.svg)](https://github.com/k6man/RustPersonnalAccounting/actions/workflows/ci.yml)
 
 Comptabilité personnelle de foyer (couple + 2 enfants, EUR) fondée sur **Beancount**,
-moteur **rustledger** (implémentation Rust), suivi **git** natif, et une TUI **ratatui/crossterm**.
+moteur **rustledger** (implémentation Rust), suivi **git** natif, et une interface
+terminal **ratatui/crossterm**.
 
-> **Suivi du projet** : les comportements attendus sont spécifiés dans [`openspec/`](openspec/)
-> (specs par parcours utilisateur, changes en cours avec leurs `tasks.md`) ; l'historique est dans
-> `git log`. Pour reprendre le travail à froid : [`AGENTS.md`](AGENTS.md), puis `openspec list`.
-> Les décisions d'architecture sont consignées dans [`docs/`](docs/) (ADR), les notes techniques sur
-> rustledger dans [`docs/rustledger-0.24.md`](docs/rustledger-0.24.md).
-
-## État
-
-| Jalon | Contenu | État |
-|---|---|---|
-| 1 | Workspace + ledger d'exemple valide | ✅ |
-| 2 | `rpa-core` (lecture/écriture ledger) | ✅ |
-| 3 | `rpa-budget` (grille, rollover, duplication) | ✅ |
-| 4 | GUI lecture seule (dashboard, journal) | ✅ |
-| 5 | Saisie/écriture de transactions | ✅ |
-| 6 | Éditeur de budget postes × 12 mois | ✅ |
-| 7 | Rapports, git dans la GUI, polish | ✅ |
-| 8 | Séparation exemple / vrai ledger (résolution, badge, ADR-004) | ✅ |
+Le ledger Beancount est la seule source de vérité : chaque écriture est un fichier
+texte lisible, diffable et validable, que vous gardez chez vous.
 
 ## Installation
 
+### Binaires précompilés (recommandé)
+
+Les [releases](https://github.com/k6man/RustPersonnalAccounting/releases/latest)
+publient une archive par plateforme, contenant `rpa` (CLI), `rpa-tui` (interface),
+la licence, les licences tierces et ce README :
+
+| Plateforme | Archive |
+|---|---|
+| macOS Apple Silicon | `rpa-<version>-aarch64-apple-darwin.tar.gz` |
+| macOS Intel | `rpa-<version>-x86_64-apple-darwin.tar.gz` |
+| Linux x86_64 | `rpa-<version>-x86_64-unknown-linux-gnu.tar.gz` |
+
 ```sh
-# Toolchain Rust (pinned via rust-toolchain.toml)
-brew install rust just ripgrep
-# Moteur beancount Rust (CLI + hook pre-commit + CI)
-brew install rustledger
-# Hooks
-just setup
+tar -xzf rpa-<version>-<plateforme>.tar.gz
+sudo install -m 755 rpa-<version>-<plateforme>/rpa \
+                     rpa-<version>-<plateforme>/rpa-tui /usr/local/bin/
+rpa --version        # ex. « rpa 0.2.1 »
 ```
 
-Ou compiler directement les deux binaires du dépôt :
+Les sommes de contrôle sont dans `SHA256SUMS` (`shasum -a 256 -c SHA256SUMS`).
+
+- **macOS** : les binaires ne sont ni signés ni notarifiés, Gatekeeper bloque donc le
+  premier lancement. Après copie : `xattr -d com.apple.quarantine rpa rpa-tui`.
+- **Linux** : l'archive est compilée sur une distribution récente ; sur une
+  distribution plus ancienne, compilez depuis les sources.
+
+### Depuis les sources
+
+Prérequis : la toolchain Rust (épinglée par `rust-toolchain.toml`) et `just`.
 
 ```sh
-cargo build --release   # target/release/rpa (CLI) et target/release/rpa-tui (TUI)
+cargo build --release   # target/release/rpa (CLI) et target/release/rpa-tui (interface)
+just setup              # hooks git du dépôt : validation du ledger avant commit
 ```
+
+La validation du ledger utilise `rledger` (moteur amont, `brew install rustledger`) ;
+à défaut, `rpa check` fait le même travail.
 
 ## Lancer
 
 ```sh
-just run                                     # TUI (binaire rpa-tui, crate rpa-gui)
-rpa-tui /chemin/vrai/main.beancount          # même TUI, binaire installé
-rpa check examples/ledger/main.beancount     # CLI de validation (hook pre-commit)
-rpa balances examples/ledger/main.beancount --date 2026-01-01   # soldes à une date
-just check                                   # fmt + clippy + tests + validation du ledger d'exemple
-just test                                    # cargo test --workspace
-rledger check examples/ledger/main.beancount # validation du ledger d'exemple
+rpa-tui                                    # ledger désigné par votre configuration
+rpa-tui /chemin/vrai/main.beancount        # ledger explicite
+rpa check /chemin/vrai/main.beancount      # validation (code 1 si invalide, 2 si usage)
+rpa balances /chemin/vrai/main.beancount --date 2026-01-01   # soldes à une date
 ```
+
+Dans l'interface : **Ctrl+1 à Ctrl+9** (ou **F1..F9**) changent d'écran, **Échap**
+revient au tableau de bord, **q** / **Ctrl+C** quittent. La souris est prise en charge.
 
 ## Utiliser avec votre vrai ledger
 
-Le dépôt ne contient **que des données fictives** (`examples/ledger/`) : le
-vrai ledger du foyer vit hors de ce dépôt, dans sa propre arborescence
-(idéalement son propre dépôt git). Il est désigné par la chaîne de résolution
-`rpa-core::resolution`, du plus précis au plus implicite :
+Le dépôt ne contient **que des données fictives** (`examples/ledger/`) : le vrai
+ledger du foyer vit hors de ce dépôt, dans sa propre arborescence (idéalement son
+propre dépôt git). Il est désigné par la chaîne de résolution suivante, du plus
+précis au plus implicite :
 
 1. **argument** : `rpa-tui /chemin/vrai/main.beancount`
-   (ou `cargo run -p rpa-gui --bin rpa-tui -- /chemin/vrai/main.beancount`) ;
+   (ou `target/release/rpa-tui /chemin/vrai/main.beancount` depuis les sources) ;
 2. **variable d'environnement** : `RPA_LEDGER=/chemin/vrai/main.beancount` ;
-3. **fichier de préférences** : dans `~/.config/RustPersonnalAccounting/config.toml` :
+3. **fichier de préférences**, dans `~/.config/RustPersonnalAccounting/config.toml` :
 
    ```toml
    chemin_ledger = "/chemin/vrai/main.beancount"
    ```
 
-4. **repli** : le ledger d'exemple du dépôt — l'interface affiche alors le
-   badge « LEDGER D'EXEMPLE — données fictives ».
+4. **repli** : le ledger d'exemple du dépôt — l'interface affiche alors le badge
+   « LEDGER D'EXEMPLE — données fictives ».
 
-Un chemin configuré mais introuvable est signalé clairement **et ne se replie
-pas silencieusement sur l'exemple** (éviter d'éditer des données fictives en
-croyant écrire dans le vrai ledger).
+Un chemin configuré mais introuvable est signalé clairement **et ne se replie pas
+silencieusement sur l'exemple** (pour éviter d'éditer des données fictives en croyant
+écrire dans le vrai ledger).
+
+Les réglages de l'application (chemin du ledger, rollover par famille, profil
+d'import) vivent dans ce fichier de préférences, jamais dans le ledger. Pour
+versionner le vrai ledger avec validation avant chaque commit, `just setup-ledger
+<dossier>` (depuis une copie des sources) y attache le hook `pre-commit` du projet.
 
 ## Les écrans
 
 - **Tableau de bord** : soldes des comptes clés, jauges de plafond à 3 états
   (normal / ≥ 90 % / dépassement), patrimoine net (Σ bilan — Equity exclu),
   budget vs réel du mois courant, courbe du patrimoine par fin de mois.
-- **Journal** : toutes les transactions lisibles ; double-clic pour modifier,
-  bouton pour supprimer (relocalisation par empreinte : la suppression
-  visée ne peut pas toucher une autre ligne).
-- **Saisie** : postings dynamiques avec contrepartie explicite (ligne
-  d'équilibrage écrite explicitement), autocomplétion des comptes ouverts à
-  la date et des tiers par fréquence, tags/liens ; pré-vérification sur
-  copie scratch du ledger avant écriture atomique.
-- **Budget** : grille postes × 12 mois avec **arbre hiérarchique repliable**
-  (les groupes sans directive propre sont synthétisés : agrégat = somme des
-  lignes budgétées de tête, chaque budget compté une fois), cellules
-  éditable avec confirmation du diff (modification in place ou supersession
-  datée), duplication d'année N+1 (pour cent ±, pas d'arrondi), rollover par
-  famille (disponible cumulé ; réglage en TOML local, jamais dans le ledger).
-- **Rapports** : dépenses par catégorie × mois (heatmap), comparaison N vs
-  N−1 en barres, revenus, variation nette d'épargne, taux d'épargne.
-- **Graphiques** : un seul écran à trois mini-onglets — répartition des
-  dépenses en barres horizontales (bascule année / mois courant, top 8 +
-  agrégat « Autres »), cascade annuelle suivant l'**identité comptable**
-  Revenus − Dépenses = Δ patrimoine (l'épargne nette, non additive, est en
-  barre d'information à part — pas de double-compte des intérêts),
-  budget vs réel du mois en barres groupées. Raccourcis Ctrl+1 à Ctrl+9
-  (ou F1..F9) pour changer d'écran.
-- **Git** : statut des fichiers modifiés, résumé du diff, message de commit
-  suggéré (`ledger: AAAA-MM — saisie/édition…`), historique filtré sur le
-  ledger. Le commit valide le ledger avant d'indexer (ADR-002).
-- **Épargne / Allocations** (Ctrl+9 ou F9) : épargne disponible (Livret A +
-  LDD, hors comptes bloqués), enveloppes d'objectifs avec part du total
-  alloué, reste non alloué (rouge si négatif) et épargne bloquée (PEE,
-  assurance vie) présentée à part. Enveloppes lues dans
-  `allocations_epargnes.beancount` (`custom "allocation" "Nom" montant`, la
-  dernière valeur datée fait foi) : édition inline avec Entrée, création avec
-  N, suppression avec confirmation (Suppr). Toute écriture passe par le
-  writer atomique du ledger (copie scratch + pré-validation + rename) ; si
-  `main.beancount` n'inclut pas encore `allocations_epargnes.beancount`,
-  l'include est ajouté dans la même écriture.
+- **Journal** : toutes les transactions lisibles, avec filtres et pagination ;
+  double-clic pour modifier, bouton pour supprimer (relocalisation par empreinte :
+  la suppression visée ne peut pas toucher une autre ligne).
+- **Saisie** : postings dynamiques avec contrepartie explicite (ligne d'équilibrage
+  écrite explicitement), autocomplétion des comptes ouverts à la date et des tiers
+  par fréquence, tags/liens ; pré-vérification sur copie scratch du ledger avant
+  écriture atomique.
+- **Budget** : grille postes × 12 mois avec **arbre hiérarchique repliable** (les
+  groupes sans directive propre sont synthétisés : agrégat = somme des lignes
+  budgétées de tête, chaque budget compté une fois), cellules éditables avec
+  confirmation du diff (modification in place ou supersession datée), duplication
+  d'année N+1 (pour cent ±, pas d'arrondi), rollover par famille (disponible
+  cumulé ; réglage en TOML local, jamais dans le ledger).
+- **Rapports** : dépenses par catégorie × mois (heatmap), comparaison N vs N−1 en
+  barres, revenus, variation nette d'épargne, taux d'épargne.
+- **Graphiques** : un seul écran à trois mini-onglets — répartition des dépenses en
+  barres horizontales (bascule année / mois courant, top 8 + agrégat « Autres »),
+  cascade annuelle suivant l'**identité comptable** Revenus − Dépenses = Δ patrimoine
+  (l'épargne nette, non additive, est en barre d'information à part — pas de
+  double-compte des intérêts), budget vs réel du mois en barres groupées.
+- **Git** : statut des fichiers modifiés, résumé du diff, message de commit suggéré
+  (`ledger: AAAA-MM — saisie/édition…`), historique filtré sur le ledger. Le commit
+  valide le ledger avant d'indexer.
+- **Import** : choix du relevé bancaire CSV dans un explorateur intégré (ou saisie du
+  chemin), conversion en brouillons Beancount éditables selon le profil d'import
+  configuré, correction du compte de contrepartie, écriture atomique du relevé et de
+  l'include d'année.
+- **Épargne / Allocations** : épargne disponible (Livret A + LDD, hors comptes
+  bloqués), enveloppes d'objectifs avec part du total alloué, reste non alloué (rouge
+  si négatif) et épargne bloquée (PEE, assurance vie) présentée à part. Enveloppes
+  lues dans `allocations_epargnes.beancount` (`custom "allocation" "Nom" montant`, la
+  dernière valeur datée fait foi) : édition inline avec Entrée, création avec N,
+  suppression avec confirmation (Suppr). Toute écriture passe par le writer atomique
+  du ledger (copie scratch + pré-validation + rename) ; si `main.beancount` n'inclut
+  pas encore `allocations_epargnes.beancount`, l'include est ajouté dans la même
+  écriture.
 
-## Structure
+## Écrire votre ledger
 
-```
-/examples
-  /ledger                   # ledger d'EXEMPLE (données fictives), recette & golden de tests
-  main.beancount            # options + includes (globs par année/budget)
-  accounts.beancount        # open/close + plan de comptes (noms français, sans accents)
-  commodities.beancount
-  /budgets/2026.beancount   # budgets : custom "budget" (convention Fava)
-  allocations_epargnes.beancount # enveloppes d'épargne : custom "allocation"
-  /transactions/2025…       # un fichier par mois ; croisement par date
-  README.md                 # rappel : exemple ≠ vrai ledger (hors dépôt)
-/crates
-  /rpa-core           # wrapper rustledger : load, snapshot, resolution, writer transactions (atomique) + binaire rpa
-  /rpa-budget         # budget pur : grille postes×12 mois, rollover, duplication d'année
-  /rpa-git            # git2 : statut, commit (avec revalidation), historique
-  /rpa-gui            # ratatui/crossterm (binaire rpa-tui) : état applicatif / commandes worker / vues
-/docs                       # ADR (décisions d'architecture)
-```
-
-## Conventions
+Tout passe par les writers du projet (copie scratch, pré-validation, écriture
+atomique par fichier temporaire + rename, blocs canoniques alignés) : vous n'avez
+pas à respecter l'alignement à la main. Quelques conventions, toutes détaillées dans
+[`docs/ADR-005-conventions-du-ledger.md`](docs/ADR-005-conventions-du-ledger.md) :
 
 - **Comptes** : noms en français, sans accents dans les identifiants (limite
-  Beancount) ; libellés, narrations et UI en français.
+  Beancount) ; libellés, narrations et interface en français.
   Exemples : `Assets:Banque:CompteCourant`, `Assets:Epargne:LivretA`,
   `Expenses:Alimentation:Courses`, `Expenses:Logement:Loyer`,
   `Income:Salaire:Jeanne`.
-- **Chiffres** : `rust_decimal::Decimal` de bout en bout (jamais `f64` pour
-  un montant ; conversion `f64` uniquement à la frontière d'un tracé) ;
-  format ledger `"1234.56 EUR"`.
-- **Dates** : `rustledger_core::NaiveDate` (jiff) — pas de chrono.
+- **Montants** : format ledger `"1234.56 EUR"`, alignés par les writers.
 - **Plafonds épargne** : métadonnée sur la directive `open`
   (`ceiling: 22950.00 EUR`) — Livret A 22 950 €, LDD 12 000 €.
-- **Budgets** : `custom "budget"` Fava-compatible, une directive par ligne,
-  un fichier par année :
+- **Transactions** : un fichier par mois sous `transactions/AAAA/MM.beancount`,
+  inclus par glob depuis `main.beancount` — un fichier mensuel nouveau est pris en
+  compte sans éditer `main.beancount`.
+- **Budgets** : `custom "budget"` compatible Fava, une directive par ligne, un
+  fichier par année (`budgets/AAAA.beancount`), supersession datée :
 
   ```beancount
   2026-01-01 custom "budget" Expenses:Alimentation:Courses "monthly" 850.00 EUR
   2026-07-01 custom "budget" Expenses:Alimentation:Courses "monthly" 900.00 EUR ; supersession datée
   ```
-  Le budget d'épargne vise les comptes `Assets:Epargne:*` destinataires
-  (caveat : les intérêts annuels crédités sur le compte gonflent son
-  « réel » — signalé dans l'éditeur). Aucune directive sur
-  `main.beancount` : les includes budgets y sont ajoutés une fois, les
-  fichiers budgétaires sont la zone d'écriture.
-- **Transactions** : suppression = réécriture du bloc canonique entier ;
-  édition de budget = writer chirurgical (token montant seul, round-trip
-  identique à valeur égale).
-- **Écriture** : toujours atomique (fichier temporaire + rename), format
-  canonique stable, aligné, diffs git propres.
-- **Versionnement** : tout commit (hook pre-commit ou écran Git) revalide le
-  ledger ; message type `ledger: AAAA-MM — saisie/édition`.
-- **Licence** : GPL‑3.0 (situation de dépendance vis‑à‑vis de rustledger,
-  GPL‑3.0‑only).
+
+  Le budget d'épargne vise les comptes `Assets:Epargne:*` destinataires (les intérêts
+  annuels crédités sur le compte gonflent son « réel » — signalé dans l'éditeur).
+- **Enveloppes d'épargne** : `custom "allocation" "Nom" montant` dans
+  `allocations_epargnes.beancount`, la dernière valeur datée faisant foi.
+
+Un ledger d'exemple complet et validé est fourni dans
+[`examples/ledger/`](examples/ledger/) : il sert de bac à sable et de référence de
+format, jamais de comptabilité réelle.
+
+## Contribuer
+
+Les contributions suivent une discipline stricte : spécifications avant code,
+validation obligatoire, décisions d'architecture consignées.
+
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) : commandes de développement, structure du
+  dépôt, signalement.
+- [`AGENTS.md`](AGENTS.md) : point d'entrée des agents (architecture, pièges, workflow).
+- [`openspec/`](openspec/) : comportements attendus, spec par parcours utilisateur et
+  changes en cours.
+- [`docs/`](docs/) : décisions d'architecture (ADR) et notes techniques, dont
+  [`docs/rustledger-0.24.md`](docs/rustledger-0.24.md) sur le moteur.
+
+## Licence
+
+GPL-3.0-only (dépendance de rustledger, GPL-3.0 — [ADR-001](docs/ADR-001-rustledger-gpl3.md)).
+Les licences des dépendances sont recensées dans
+[`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).

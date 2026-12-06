@@ -7,6 +7,21 @@ Comportements attendus du logiciel : **`openspec/`** (specs par parcours utilisa
 changes en cours) — voir la section « OpenSpec » plus bas. Ordre de reprise à froid :
 `openspec list` (changes ouverts), puis la spec de la capability concernée.
 
+## Documentation — qui lit quoi
+
+- `README.md` : **utilisateurs finaux** — installation depuis les binaires de release,
+  lancement, résolution du vrai ledger, description des écrans, format du ledger. Rien
+  d'interne n'y a sa place : ni commandes de développement (`just run`, `just check`,
+  `cargo test`), ni structure des crates, ni état d'avancement / jalons, ni conventions
+  d'implémentation (Decimal, NaiveDate, writers, traçabilité). Un contenu de ce type se
+  met ici, dans `CONTRIBUTING.md` ou dans `docs/`.
+- `CONTRIBUTING.md` : contributeurs humains — commandes de développement, structure du
+  dépôt, reporting.
+- `AGENTS.md` (ce fichier) : agents — architecture, pièges, workflow OpenSpec, git et
+  release.
+- `docs/` : ADR et notes techniques ; `CHANGELOG.md` : versions livrées ; `openspec/` :
+  comportements attendus.
+
 ## Commandes de validation
 
 `just check` est **obligatoire avant chaque commit**. Les autres commandes servent au
@@ -198,10 +213,26 @@ de dépendance sans effet de comportement. **En cas de doute, ouvrez un change.*
 ## Git
 
 - Branche de travail : `develop` (le travail courant est committé là, specs et
-  `tasks.md` à jour dans le même commit). Tag `v0.1.0` : historique. Les releases partent de
-  `main` (tag `vX.Y.Z` sur `main`, notes = section du `CHANGELOG.md`) ; `develop` reste la branche
-  d'intégration. Le tag `v*` déclenche `.github/workflows/release.yml`, qui compile `rpa` et
-  `rpa-tui` (Linux x86_64, macOS arm64/x86_64) et attache les archives + `SHA256SUMS` à la release.
+  `tasks.md` à jour dans le même commit) ; `develop` reste la branche d'intégration, les
+  releases partent de `main`.
+- Release (dernier exemple : `v0.2.1`) :
+  1. bump de version — `[workspace.package] version` dans `Cargo.toml` (les crates héritent),
+     `Cargo.lock`, et section `## [x.y.z] — AAAA-MM-JJ` du `CHANGELOG.md` avec ses liens de
+     comparaison ; `just check` vert ; commit sur `develop` ;
+  2. `main` en `--ff-only` depuis `develop`, puis tag **annoté** `vX.Y.Z` sur `main` ;
+  3. `git push origin develop main vX.Y.Z` : le tag `v*` déclenche
+     `.github/workflows/release.yml`, qui compile `rpa` et `rpa-tui` (Linux x86_64, macOS
+     arm64/x86_64), joint les archives + `SHA256SUMS` à la release et la marque Latest.
+- `rpa --version` lit `env!("CARGO_PKG_VERSION")` : le bump de `Cargo.toml` précède toujours
+  le tag, aucune version n'est écrite en dur.
+- Workflow de release : jobs macOS sur `macos-15` (image arm64, cross-compile des deux
+  cibles) ; `macos-14` a été retiré par GitHub le 2 novembre 2026 et les jobs étaient
+  annulés à l'allocation. Si un tag part sur un commit défectueux, on repooint le tag
+  (`git tag -f` + `push --force`) tant que la release n'a pas été largement consommée,
+  plutôt que de publier une version de plus.
+- Outils `gh` : `gh release view` n'expose pas `isLatest` (utiliser
+  `gh api repos/<owner>/<repo>/releases/latest --jq .tag_name`) ; `gh release download`
+  exige `-R <owner>/<repo>` hors du dépôt.
 - Un change : proposal, tasks et deltas de specs committés **avant** le code ; `openspec archive`
   dans le dernier commit du change, avec ses `tasks.md` cochés. Message : `Change <id> — <titre>`.
 - Message type pour le ledger : `ledger: AAAA-MM — saisie/édition (N fichiers)`

@@ -18,7 +18,9 @@ recette, jamais éditées par des outils).
 
 ```sh
 just check          # fmt-check + clippy -D warnings + cargo test --workspace + rledger check
-just run            # GUI (cargo run -p rpa-gui)
+                    # + openspec validate + verifier-specs
+just run            # TUI (cargo run -p rpa-gui)
+cargo test -p rpa-gui --test gui_tui                  # tous les tests TUI
 cargo test -p rpa-gui --test budget_gui grille_2026   # un seul test
 cargo run -q -p rpa-core --bin rpa -- check examples/ledger/main.beancount   # repli si rledger absent
 ```
@@ -29,11 +31,33 @@ cargo run -q -p rpa-core --bin rpa -- check examples/ledger/main.beancount   # r
 - Le **commit** revalide le ledger via le hook `pre-commit` (ou l'écran Git).
   Le message type est `ledger: AAAA-MM — saisie/édition (N fichiers)`.
 
+## Structure du dépôt
+
+```
+/examples/ledger            # ledger d'EXEMPLE (données fictives) : recette, golden de tests
+  main.beancount            # options + includes (globs par année/budget)
+  accounts.beancount        # open/close + plan de comptes (français, sans accents)
+  commodities.beancount
+  budgets/AAAA.beancount    # budgets : custom "budget" (convention Fava)
+  allocations_epargnes.beancount  # enveloppes d'épargne : custom "allocation"
+  transactions/AAAA/MM.beancount  # un fichier par mois
+/crates
+  rpa-core                  # wrapper rustledger : load, snapshot, resolution, writers + binaire rpa
+  rpa-budget                # budget pur : grille postes×12 mois, rollover, duplication d'année
+  rpa-git                   # git2 : statut, commit (avec revalidation), historique
+  rpa-gui                   # ratatui/crossterm (binaire rpa-tui) : état, worker, vues
+/docs                       # ADR (décisions d'architecture) et notes techniques
+/openspec                   # specs par parcours utilisateur, changes, traçabilité
+```
+
+L'architecture (worker, vues, writers, pièges ratatui), les conventions non
+négociables et le workflow de change sont décrits dans `AGENTS.md`.
+
 ## Éditeur de ledger
 
 Toutes les écritures passent par les **writers** de `rpa-core`
 (copie scratch + pré-validation + écriture atomique tmp+rename + blocs
-canoniques déterministes). Ne nouvelles pas votre propre fichier ledger.
+canoniques déterministes). N'écrivez pas votre propre chemin d'écriture.
 
 ## Reporting
 
