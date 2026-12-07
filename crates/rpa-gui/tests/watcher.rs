@@ -4,7 +4,7 @@
 use std::sync::mpsc;
 use std::time::Duration;
 
-use rpa_gui::worker::{Command, demarrer_watcher};
+use rpa_gui::worker::{Command, demarrer, demarrer_watcher};
 
 // spec: ouvrir-ledger/Worker unique et rechargement automatique/Modification externe du ledger
 #[test]
@@ -38,11 +38,46 @@ fn ecriture_dans_le_ledger_declenche_un_reload() {
     assert!(matches!(recu, Command::Reload), "commande inattendue");
 }
 
+// spec: ouvrir-ledger/Worker unique et rechargement automatique/Modification externe du ledger
+#[test]
+fn rafale_de_rechargements_produit_un_seul_chargement() {
+    let dir = std::env::temp_dir().join(format!(
+        "rpa-debounce-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or_default()
+    ));
+    std::fs::create_dir_all(&dir).expect("scratch debounce");
+    let main = dir.join("main.beancount");
+    std::fs::write(&main, "option \"operating_currency\" \"EUR\"\n").expect("ledger scratch");
+
+    let (tx, rx) = demarrer(main);
+    let _initial = rx
+        .recv_timeout(Duration::from_secs(30))
+        .expect("chargement initial");
+
+    // Deux rechargements rapprochés, comme en produit un éditeur qui écrit
+    // deux fois : le debounce de 250 ms n'en laisse partir qu'un.
+    tx.send(Command::Reload).expect("envoi du premier Reload");
+    tx.send(Command::Reload).expect("envoi du second Reload");
+    let _unique = rx
+        .recv_timeout(Duration::from_secs(10))
+        .expect("un rechargement pour la rafale");
+    assert!(
+        rx.recv_timeout(Duration::from_millis(700)).is_err(),
+        "une rafale ne doit produire qu'un seul rechargement"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 // spec: ouvrir-ledger/Worker unique et rechargement automatique/Répertoire du ledger absent
 #[test]
 fn repertoire_absent_desactive_la_surveillance_sans_panique() {
-    // Dossier jamais créé : le watcher se tait au lieu de paniquer, et
-    // l'application démarre avec sa bannière (pas de Reload fantôme).
+    // Dossier jamais créé : la surveillance se désactive au lieu de paniquer,
+    // et rien ne part (aucun Reload fantôme). La bannière de démarrage est
+    // couverte par `app::tests::echec_au_demarrage_affiche_le_message`.
     let main = std::env::temp_dir()
         .join(format!("rpa-watcher-absent-{}", std::process::id()))
         .join("main.beancount");

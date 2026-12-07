@@ -1846,6 +1846,30 @@ mod tests {
             texte.contains("Chargement impossible"),
             "buffer : {texte:?}"
         );
+        assert!(
+            texte.contains("messages ci-dessus"),
+            "renvoi vers la bannière : {texte:?}"
+        );
+    }
+
+    // spec: ouvrir-ledger/Surcharge de la configuration/Réglages désactivés
+    #[test]
+    fn ledger_impose_ne_propose_pas_de_changer_de_chemin() {
+        let mut app = app_test();
+        assert!(app.resolu.source.surcharge_config(), "source = argument");
+        app.on_key(touche(KeyCode::Char('l')));
+        assert!(app.params_ledger, "le panneau Ledger est ouvert");
+
+        let texte = rendu_app(&mut app);
+        assert!(texte.contains("imposé"), "buffer : {texte:?}");
+        assert!(
+            texte.contains("La configuration locale est ignorée"),
+            "buffer : {texte:?}"
+        );
+        assert!(
+            !texte.contains("Choisir un main.beancount"),
+            "aucun bouton de choix quand le ledger est imposé : {texte:?}"
+        );
     }
 
     // spec: ouvrir-ledger/Bannière d'erreurs et échec de chargement/Échec au rechargement

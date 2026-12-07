@@ -1,5 +1,5 @@
 //! Scénarios `ouvrir-ledger` portés par le chargement d'un ledger scratch :
-//! include manquant, erreur de validation et localisation d'une directive.
+//! include manquant, erreur de validation et bornes de date des soldes.
 //!
 //! La résolution (chaîne de priorité, badge, surcharge) est couverte par les
 //! tests unitaires de `rpa_core::resolution` ; les soldes et les plafonds par
@@ -9,7 +9,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use rpa_core::{CoreError, Snapshot};
+use rpa_core::{Snapshot, Through};
+use rust_decimal::Decimal;
+use rust_decimal_macros::dec;
 
 /// Écrit un `main.beancount` minimal dans un répertoire temporaire dédié.
 fn scratch(nom: &str, contenu: &str) -> PathBuf {
@@ -48,17 +50,25 @@ fn include_manquant_charge_avec_e0001() {
 // spec: ouvrir-ledger/Chargement complet et immuable/Ledger avec erreur de validation
 #[test]
 fn ledger_avec_erreur_de_validation_reste_consultable() {
+    // Chaîne brute : l'indentation des postings est significative, une
+    // continuation `\` en fin de ligne la supprimerait.
     let main = scratch(
         "validation",
-        "option \"operating_currency\" \"EUR\"\n\
-         2026-01-01 open Assets:Banque:CompteCourant\n\
-         2026-01-01 open Income:Unknown\n\
-         2026-01-02 * \"Salaire\"\n\
-           Assets:Banque:CompteCourant  100.00 EUR\n\
-           Income:Unknown              -100.00 EUR\n\
-         2026-01-03 balance Assets:Banque:CompteCourant 999.00 EUR\n",
+        r#"option "operating_currency" "EUR"
+2026-01-01 open Assets:Banque:CompteCourant
+2026-01-01 open Income:Unknown
+2026-01-02 * "Salaire"
+  Assets:Banque:CompteCourant  100.00 EUR
+  Income:Unknown              -100.00 EUR
+2026-01-03 balance Assets:Banque:CompteCourant 999.00 EUR
+"#,
     );
     let snapshot = Snapshot::load(&main).expect("le ledger se charge malgré l'assertion fausse");
+    assert_eq!(
+        snapshot.last_transaction_date().map(|d| d.to_string()),
+        Some("2026-01-02".to_string()),
+        "les transactions sont lues : la panne est une validation, pas un parse"
+    );
     assert!(
         !snapshot.is_valid(),
         "l'assertion fausse rend le ledger invalide"
@@ -70,24 +80,42 @@ fn ledger_avec_erreur_de_validation_reste_consultable() {
     nettoyer(&main);
 }
 
-// spec: ouvrir-ledger/Directives sourcées/Directive synthétisée
+// spec: ouvrir-ledger/Soldes à une échelle de date/Solde en début de journée
 #[test]
-fn directive_sans_source_rend_une_erreur_explicite() {
-    let main = scratch("source", "option \"operating_currency\" \"EUR\"\n");
-    let snapshot = Snapshot::load(&main).expect("chargement");
-    // Une directive synthétisée n'occupe aucune entrée sourcée : la demande de
-    // localisation en dehors des entrées rend `CoreError::NoSource`, le même
-    // chemin d'erreur explicite que pour un index sans source map.
-    let erreur = snapshot
-        .source_of(usize::MAX)
-        .expect_err("aucune source pour cet index");
-    assert!(
-        matches!(erreur, CoreError::NoSource(_)),
-        "erreur obtenue : {erreur:?}"
+fn solde_debut_de_journee_exclut_le_jour_meme() {
+    // Le ledger d'exemple n'a pas de transaction le jour du contrôle : sans ce
+    // cas, StartOfDay et EndOfDay rendraient le même résultat et le test
+    // passerait avec une sémantique inversée.
+    let main = scratch(
+        "debut-journee",
+        r#"option "operating_currency" "EUR"
+2026-01-01 open Assets:Banque:CompteCourant EUR
+2026-01-01 open Income:Unknown EUR
+2026-01-02 * "Salaire"
+  Assets:Banque:CompteCourant  100.00 EUR
+  Income:Unknown              -100.00 EUR
+"#,
     );
-    assert!(
-        erreur.to_string().contains("sans localisation source"),
-        "message explicite attendu : {erreur}"
+    let snapshot = Snapshot::load(&main).expect("chargement");
+    let jour = "2026-01-02".parse().expect("date ISO");
+    let solde = |through| {
+        snapshot
+            .balances_at(jour, through)
+            .expect("soldes")
+            .iter()
+            .find(|b| b.account == "Assets:Banque:CompteCourant")
+            .and_then(|b| b.amounts.get("EUR").copied())
+            .unwrap_or_default()
+    };
+    assert_eq!(
+        solde(Through::StartOfDay),
+        Decimal::ZERO,
+        "à 00:00 du 2026-01-02, la transaction du jour n'est pas comptée"
+    );
+    assert_eq!(
+        solde(Through::EndOfDay),
+        dec!(100.00),
+        "en fin de journée, elle l'est"
     );
     nettoyer(&main);
 }

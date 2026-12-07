@@ -35,7 +35,6 @@ fn ledger_est_valide() {
     );
 }
 
-// spec: ouvrir-ledger/Soldes à une échelle de date/Solde en début de journée
 #[test]
 fn soldes_controles_au_1er_avril() {
     let Some(snapshot) = snapshot() else {

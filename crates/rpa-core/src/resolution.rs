@@ -302,13 +302,16 @@ mod tests {
     fn chemin_configure_absent_ne_replie_pas_sur_lexemple() {
         let resolu = resoudre_ledger(None, Some("/non/existant/main.beancount"), None);
         assert_eq!(resolu.mode, ModeLedger::Reel);
-        assert!(resolu.chemin.ends_with("main.beancount"));
+        assert_eq!(
+            resolu.chemin,
+            PathBuf::from("/non/existant/main.beancount"),
+            "le chemin configuré est renvoyé tel quel, sans repli"
+        );
         let avertissement = resolu.avertissement.as_ref().expect("avertissement requis");
         assert!(avertissement.contains("pas de repli"), "{avertissement}");
     }
 
     // spec: ouvrir-ledger/Chaîne de résolution par priorité/Aucune configuration
-    // spec: ouvrir-ledger/Badge ledger d'exemple/Repli sur l'exemple
     #[test]
     fn sans_configuration_repli_exemple() {
         let resolu = resoudre_ledger(None, None, None);

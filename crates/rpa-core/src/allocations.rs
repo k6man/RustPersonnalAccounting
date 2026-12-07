@@ -191,6 +191,15 @@ mod tests {
         // spec: epargne-allocations/Lecture du fichier allocations/Fichier allocations absent
         let main = scratch_main("; ledger sans allocations\n");
         let snapshot = Snapshot::load(&main).expect("chargement du ledger scratch");
+        assert!(
+            snapshot.is_valid(),
+            "sans include allocations, le ledger reste valide : {:?}",
+            snapshot
+                .errors()
+                .iter()
+                .map(|e| e.code.clone())
+                .collect::<Vec<_>>()
+        );
         assert!(parse_allocations(&snapshot).is_empty());
         cleanup(&main);
     }
@@ -211,6 +220,38 @@ mod tests {
     }
 
     // spec: ouvrir-ledger/Prise en charge du fichier allocations_epargnes.beancount/Include allocations présent
+    #[test]
+    fn include_allocations_present_charge_les_enveloppes() {
+        let main = scratch_main("include \"allocations_epargnes.beancount\"\n");
+        let fichier = main
+            .parent()
+            .expect("répertoire scratch")
+            .join("allocations_epargnes.beancount");
+        std::fs::write(
+            &fichier,
+            "2026-01-01 custom \"allocation\" \"Vacances\" 2400.00 EUR\n",
+        )
+        .expect("écriture du fichier allocations");
+
+        let snapshot = Snapshot::load(&main).expect("le chargement réussit");
+        assert!(
+            snapshot.is_valid(),
+            "include présent et fichier là : ledger valide, erreurs : {:?}",
+            snapshot
+                .errors()
+                .iter()
+                .map(|e| e.code.clone())
+                .collect::<Vec<_>>()
+        );
+        let allocs = parse_allocations(&snapshot);
+        assert_eq!(
+            allocs.get("Vacances"),
+            Some(&dec!(2400)),
+            "les directives custom \"allocation\" sont exposées : {allocs:?}"
+        );
+        cleanup(&main);
+    }
+
     #[test]
     fn parse_allocations_exemple() {
         // spec: epargne-allocations/Lecture du fichier allocations/Fichier allocations présent avec plusieurs enveloppes

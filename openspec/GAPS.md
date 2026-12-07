@@ -6,13 +6,25 @@ Mis à jour le 2026-12-07.
 ## Ouverts
 
 - **Traçabilité spec → test incomplète** : specs et changes ouverts comptent 250 scénarios pour
-  213 clés marquées `// spec: …`. La règle est désormais vérifiable (`just verifier-specs`, intégré à
-  `just check`) mais la dette reste : les 37 scénarios sans marqueur sont listés dans
+  212 clés marquées `// spec: …`. La règle est désormais vérifiable (`just verifier-specs`, intégré à
+  `just check`) mais la dette reste : les 38 scénarios sans marqueur sont listés dans
   `openspec/specs-tests-non-couverts.txt`. La liste ne peut que rétrécir : reste à écrire les
   tests manquants (ou à marquer les tests existants) puis à vider la liste.
+- **`Directive synthétisée` sans objet** : le scénario de `ouvrir-ledger/Directives sourcées` n'a pas
+  de test possible en l'état. Toutes les entrées du `Snapshot` viennent du parseur et portent leur
+  source ; rien dans le code ne produit de directive synthétisée (le cas typique serait une
+  transaction de pad). Un test d'index hors bornes sur `source_of` ne dit rien du scénario : il a été
+  démarqué et le scénario est revenu en dette. À trancher par un change : retirer le scénario de la
+  spec, ou faire produire au code une directive sans source et son erreur de localisation.
 
 ## Historique
 
+- **2026-12-07 — marqueurs de traçabilité audités** : relecture à froid des marqueurs du commit
+  `6330682` — un marqueur faux retiré (`Directive synthétisée`), un test rendu significatif (le
+  ledger de validation avait des postings non indentés : il testait un parse cassé, pas une assertion
+  fausse), soldes de début et de fin de journée enfin distingués, chemin configuré absent comparé
+  exactement, include allocations testé sur un ledger scratch, débounce du worker vérifié sur une
+  rafale, panneau du ledger imposé sans bouton de choix. Dette : 212 couverts, 38 sans marqueur.
 - **2026-12-07 — résolution et versionnement couverts, doublons par FITID** : les 31 scénarios de
   `ouvrir-ledger` et `valider-et-versionner` sont tracés (marqueurs sur les tests existants,
   `ouvrir_ledger.rs`, `hook_pre_commit.rs`, `versionnement.rs` ajoutés) ; la dette passe de 68 à 37.
