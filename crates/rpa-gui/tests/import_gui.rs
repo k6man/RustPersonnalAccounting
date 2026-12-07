@@ -157,6 +157,38 @@ fn entete_deux_chaines_donne_tiers_et_libelle() {
     assert_eq!(transactions[0].libelle, "PAIN");
 }
 
+// spec: importer-releve/Liens du relevé conservés/Lien OFX conservé à l'écriture
+#[test]
+fn lien_ofx_conserve_jusqu_au_brouillon() {
+    // `rledger extract` écrit le FITID OFX en lien sur l'en-tête.
+    let sortie = concat!(
+        "2026-04-14 * \"BOULANGERIE\" \"BOULANGERIE - CB BOULANGERIE\" ^ofx-CM-20260414-1\n",
+        "  Assets:Boursorama:Cheque   -12.56 EUR\n",
+        "  Expenses:Unknown\n",
+    );
+    let (transactions, _) = parser_sortie_beancount(sortie, &profil()).expect("parsing");
+    let t = &transactions[0];
+    assert_eq!(t.tiers.as_deref(), Some("BOULANGERIE"));
+    assert_eq!(
+        t.libelle, "BOULANGERIE - CB BOULANGERIE",
+        "le lien ne doit pas fuir dans le libellé"
+    );
+    assert_eq!(t.liens, vec!["ofx-CM-20260414-1".to_string()]);
+
+    // Le brouillon stocke le nom du lien, sans préfixe (`^` facultatif).
+    let brouillon = t.vers_brouillon();
+    assert_eq!(brouillon.liens, "ofx-CM-20260414-1");
+    let transaction = brouillon.vers_transaction().expect("transaction valide");
+    assert!(
+        transaction
+            .links()
+            .iter()
+            .any(|lien| lien.as_str() == "ofx-CM-20260414-1"),
+        "lien écrit dans la transaction : {:?}",
+        transaction.links()
+    );
+}
+
 // ------------------------------------------------------------ état écran ---
 
 // spec: importer-releve/État de l'écran Import/Refus d'extraction affiché

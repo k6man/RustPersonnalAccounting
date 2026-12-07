@@ -1194,7 +1194,13 @@ pub fn parser_sortie_beancount(
 
         // Ligne d'en-tête : date flag "tiers" "libellé" (ou une seule chaîne)
         // Ex: 2024-01-15 * "Supermarket" "CB SUPERMARKET"
-        let (date, flag, tiers_entete, narration) = match parser_ligne_entete(ligne) {
+        let Entete {
+            date,
+            flag,
+            tiers: tiers_entete,
+            libelle: narration,
+            liens,
+        } = match parser_ligne_entete(ligne) {
             Ok(v) => v,
             Err(e) => {
                 avertissements.push(format!("ligne d'en-tête invalide ignorée : {e}"));
@@ -1274,7 +1280,7 @@ pub fn parser_sortie_beancount(
             tiers,
             libelle,
             tags: Vec::new(),
-            liens: Vec::new(),
+            liens,
             postings,
             compte_cible,
             devise,
@@ -1289,10 +1295,20 @@ pub fn parser_sortie_beancount(
     Ok((transactions, avertissements))
 }
 
+/// En-tête d'une transaction extraite : date, flag, tiers, libellé et liens.
+/// Le tiers vaut `None` quand l'en-tête ne porte qu'une chaîne ; les liens
+/// sont ceux écrits après les chaînes (`^ofx-…` pour les relevés OFX).
+struct Entete {
+    date: NaiveDate,
+    flag: char,
+    tiers: Option<String>,
+    libelle: String,
+    liens: Vec<String>,
+}
+
 /// Parse une ligne d'en-tête beancount : `2024-01-15 * "Supermarket"`,
-/// `2024-01-15 * "Tiers" "Libellé"`. Renvoie (date, flag, tiers, libellé) ;
-/// le tiers vaut `None` quand l'en-tête ne porte qu'une chaîne.
-fn parser_ligne_entete(ligne: &str) -> Result<(NaiveDate, char, Option<String>, String), String> {
+/// `2024-01-15 * "Tiers" "Libellé" ^ofx-123`.
+fn parser_ligne_entete(ligne: &str) -> Result<Entete, String> {
     let mut mots = ligne.split_whitespace();
     let date_str = mots.next().ok_or("date manquante")?;
     let flag_str = mots.next().ok_or("flag manquant")?;
@@ -1317,11 +1333,55 @@ fn parser_ligne_entete(ligne: &str) -> Result<(NaiveDate, char, Option<String>, 
     }
 
     let chaines = chaines_entete(reste);
-    match chaines.len() {
-        0 => Ok((date, flag, None, reste.to_string())),
-        1 => Ok((date, flag, None, chaines[0].clone())),
-        _ => Ok((date, flag, Some(chaines[0].clone()), chaines[1..].join(" "))),
+    let (tiers, libelle) = match chaines.len() {
+        0 => (None, reste.to_string()),
+        1 => (None, chaines[0].clone()),
+        _ => (Some(chaines[0].clone()), chaines[1..].join(" ")),
+    };
+    Ok(Entete {
+        date,
+        flag,
+        tiers,
+        libelle,
+        liens: liens_entete(reste),
+    })
+}
+
+/// Extrait les liens (`^ofx-…`) d'un en-tête beancount, hors chaînes entre
+/// guillemets : le FITID du relevé doit survivre jusqu'au ledger écrit.
+fn liens_entete(reste: &str) -> Vec<String> {
+    let mut mots: Vec<String> = Vec::new();
+    let mut courant = String::new();
+    let mut dans_chaine = false;
+    let mut echappe = false;
+    for c in reste.chars() {
+        if dans_chaine {
+            if echappe {
+                echappe = false;
+            } else if c == '\\' {
+                echappe = true;
+            } else if c == '"' {
+                dans_chaine = false;
+            }
+            continue;
+        }
+        if c == '"' {
+            dans_chaine = true;
+        } else if c.is_whitespace() {
+            if !courant.is_empty() {
+                mots.push(std::mem::take(&mut courant));
+            }
+        } else {
+            courant.push(c);
+        }
     }
+    if !courant.is_empty() {
+        mots.push(courant);
+    }
+    mots.into_iter()
+        .filter_map(|mot| mot.strip_prefix('^').map(str::to_string))
+        .filter(|lien| !lien.is_empty())
+        .collect()
 }
 
 /// Extrait les chaînes entre guillemets d'un en-tête beancount (échappement

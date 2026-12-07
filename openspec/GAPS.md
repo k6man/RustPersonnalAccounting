@@ -5,11 +5,6 @@ Mis à jour le 2026-12-07.
 
 ## Ouverts
 
-- **FITID OFX non vérifiés (2026-12-07)** : la tâche 3.3 revendique la vérification des FITID OFX,
-  alors que le test ne contrôle que les libellés et que `parser_ligne_entete` ignore les liens
-  `^ofx-…`. Le harnais E2E exige désormais `rledger 0.25.0` en CI et asserte que la configuration
-  résolue est bien celle du scratch ; reste à décider si les FITID doivent être conservés/testés ou
-  si la tâche doit être amendée.
 - **Traçabilité spec → test incomplète** : specs et changes ouverts comptent 243 scénarios pour
   175 clés marquées `// spec: …`. La règle est désormais vérifiable (`just verifier-specs`, intégré à
   `just check`) mais la dette reste : les 68 scénarios sans marqueur sont listés dans
@@ -21,6 +16,11 @@ Mis à jour le 2026-12-07.
 
 ## Historique
 
+- **2026-12-07 — FITID OFX conservés** : la décision est de garder l'identifiant fourni par la
+  banque. `parser_ligne_entete` lit les liens `^…` de l'en-tête d'extraction (hors chaînes entre
+  guillemets) et les porte jusqu'au ledger écrit ; `import_gui` teste le parseur et le brouillon,
+  `import_reel` vérifie les FITID des trois profils OFX dans le fichier mensuel. La tâche 3.3 de
+  `eprouver-import-reel` devient vraie sans amendement.
 - **2026-12-07 — harnais E2E durci** : `import_reel` échoue si `rledger` manque en CI, exige
   explicitement la version `0.25.0` et vérifie que `charger_importers_pour_ledger` résout
   l'`importers.toml` du scratch.

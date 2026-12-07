@@ -33,6 +33,8 @@ struct Profil {
     fichier: &'static str,
     compte: &'static str,
     devise: &'static str,
+    /// Liens attendus par transaction (`ofx-…` = FITID OFX), vide pour un CSV.
+    liens: &'static [&'static str],
     operations: &'static [Operation],
 }
 
@@ -195,6 +197,7 @@ const PROFILS: &[Profil] = &[
         fichier: "credit-mutuel-2026-04.csv",
         compte: "Liabilities:CreditMutuel:Visa",
         devise: "EUR",
+        liens: &[],
         operations: CM_CSV,
     },
     Profil {
@@ -202,6 +205,7 @@ const PROFILS: &[Profil] = &[
         fichier: "boursorama-2026-04.csv",
         compte: "Assets:Boursorama:Cheque",
         devise: "EUR",
+        liens: &[],
         operations: BOURSORAMA_CSV,
     },
     Profil {
@@ -209,6 +213,7 @@ const PROFILS: &[Profil] = &[
         fichier: "lcl-2026-04.csv",
         compte: "Assets:LCL:CompteCourant",
         devise: "EUR",
+        liens: &[],
         operations: LCL_CSV,
     },
     Profil {
@@ -216,6 +221,7 @@ const PROFILS: &[Profil] = &[
         fichier: "bnp-2026-04.csv",
         compte: "Assets:BNP:CompteCourant",
         devise: "EUR",
+        liens: &[],
         operations: BNP_CSV,
     },
     Profil {
@@ -223,6 +229,7 @@ const PROFILS: &[Profil] = &[
         fichier: "generic-eur-2026-04.csv",
         compte: "Assets:Banque:CompteCourant",
         devise: "EUR",
+        liens: &[],
         operations: GENERIC_EUR,
     },
     Profil {
@@ -230,6 +237,7 @@ const PROFILS: &[Profil] = &[
         fichier: "generic-usd-2026-04.csv",
         compte: "Assets:Bank:Checking",
         devise: "USD",
+        liens: &[],
         operations: GENERIC_USD,
     },
     Profil {
@@ -237,6 +245,7 @@ const PROFILS: &[Profil] = &[
         fichier: "credit-mutuel-2026-04.ofx",
         compte: "Liabilities:CreditMutuel:Visa",
         devise: "EUR",
+        liens: &["ofx-CM-20260414-1", "ofx-CM-20260415-1"],
         operations: CM_OFX,
     },
     Profil {
@@ -244,6 +253,7 @@ const PROFILS: &[Profil] = &[
         fichier: "boursorama-2026-04.ofx",
         compte: "Assets:Boursorama:Cheque",
         devise: "EUR",
+        liens: &["ofx-BOURSORAMA-20260416-1", "ofx-BOURSORAMA-20260417-1"],
         operations: BOURSORAMA_OFX,
     },
     Profil {
@@ -251,6 +261,7 @@ const PROFILS: &[Profil] = &[
         fichier: "bnp-2026-04.ofx",
         compte: "Assets:BNP:CompteCourant",
         devise: "EUR",
+        liens: &["ofx-BNP-20260418-1", "ofx-BNP-20260419-1"],
         operations: BNP_OFX,
     },
 ];
@@ -477,7 +488,9 @@ fn import_reel_ecrit_puis_marque_les_doublons() {
             profil.nom
         );
 
-        for (transaction, operation) in recu.transactions.iter().zip(profil.operations) {
+        for (indice, (transaction, operation)) in
+            recu.transactions.iter().zip(profil.operations).enumerate()
+        {
             let montant = Decimal::new(operation.centimes, 2);
             assert_eq!(
                 transaction.date.to_string(),
@@ -494,6 +507,16 @@ fn import_reel_ecrit_puis_marque_les_doublons() {
             assert_eq!(
                 transaction.libelle, operation.libelle,
                 "profil {} : libellé",
+                profil.nom
+            );
+            let liens_attendus: Vec<String> = profil
+                .liens
+                .get(indice)
+                .map(|lien| vec![(*lien).to_string()])
+                .unwrap_or_default();
+            assert_eq!(
+                transaction.liens, liens_attendus,
+                "profil {} : liens (FITID)",
                 profil.nom
             );
             assert_eq!(
@@ -599,6 +622,14 @@ fn import_reel_ecrit_puis_marque_les_doublons() {
                 "profil {} : libellé {} absent du fichier mensuel",
                 profil.nom,
                 operation.libelle
+            );
+        }
+        // Le FITID d'un relevé OFX doit survivre jusqu'au ledger écrit.
+        for lien in profil.liens {
+            assert!(
+                contenu.contains(&format!("^{lien}")),
+                "profil {} : FITID ^{lien} absent du fichier mensuel",
+                profil.nom
             );
         }
 
