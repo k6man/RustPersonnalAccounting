@@ -33,11 +33,16 @@ Le système SHALL écrire explicitement la contrepartie de la ligne laissée vid
 - **THEN** elle reçoit l'opposé du résidu de la devise concernée
 
 ### Requirement: Montants et devises
-Le système SHALL parser les montants en `Decimal`, avec EUR par défaut et la saisie « 10 USD » possible.
+Le système SHALL parser les montants en `Decimal` et n'accepter que l'euro : un montant sans devise
+vaut EUR, et toute devise autre que `EUR` MUST être refusée par un message qui la nomme.
 
 #### Scenario: Montant sans devise
 - **WHEN** l'utilisateur saisit `12.50`
 - **THEN** la devise est EUR
+
+#### Scenario: Devise non gérée refusée
+- **WHEN** l'utilisateur saisit `10 USD`
+- **THEN** le brouillon est refusé avec un motif qui nomme la devise, et rien n'est écrit
 
 ### Requirement: Tags et liens
 Le système SHALL extraire les tags depuis les symboles `#` et les liens depuis `^`.
@@ -119,12 +124,14 @@ caractère et compter sa largeur en colonnes, jamais en octets.
 
 ### Requirement: Fidélité de l'édition
 Le système SHALL conserver, lors de l'édition d'une transaction depuis le journal, la devise de
-chaque posting ainsi que son prix `@`, son coût `{}`, ses métadonnées et ses commentaires ; un
-enregistrement sans modification MUST laisser le fichier identique octet pour octet.
+chaque posting ainsi que son prix `@`, son coût `{}`, ses métadonnées et ses commentaires ; une
+transaction dont un posting porte une devise autre que `EUR` MUST être refusée à l'édition avec un
+motif qui la nomme, et un enregistrement sans modification MUST laisser le fichier identique octet
+pour octet.
 
 #### Scenario: Édition d'une transaction en devise
-- **WHEN** l'utilisateur ouvre une transaction contenant `90 USD` puis l'enregistre
-- **THEN** la transaction réécrite porte toujours `90 USD`, jamais `90.00 EUR`
+- **WHEN** l'utilisateur ouvre depuis le journal une transaction contenant `90 USD` puis l'enregistre
+- **THEN** l'édition est refusée avec un motif qui nomme la devise, et le ledger reste inchangé
 
 #### Scenario: Prix et coût conservés
 - **WHEN** un posting porte un prix `@` ou un coût `{}`
