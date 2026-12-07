@@ -1,17 +1,27 @@
 # GAPS — écarts connus entre specs, code et documentation
 
 Un écart listé ici est à traiter (change OpenSpec ou correctif), pas à ignorer.
-Mis à jour le 2026-12-04.
+Mis à jour le 2026-12-07.
 
 ## Ouverts
 
-- **Traçabilité spec → test incomplète** : `openspec/specs/` compte 130 scénarios pour 32 clés
+- **Traçabilité spec → test incomplète** : `openspec/specs/` compte 228 scénarios pour 145 clés
   marquées `// spec: …`. La règle est désormais vérifiable (`just verifier-specs`, intégré à
-  `just check`) mais la dette reste : les 98 scénarios sans marqueur sont listés dans
+  `just check`) mais la dette reste : les 83 scénarios sans marqueur sont listés dans
   `openspec/specs-tests-non-couverts.txt`, et la liste ne peut que rétrécir. Reste à écrire les
   tests manquants (ou à marquer les tests existants) puis à vider la liste.
 
 ## Historique
+
+- **2026-12-07 — documentation alignée sur le code réel** (lot 4) : `naviguer-application` décrit
+  les neuf écrans et Ctrl+1..9 / F1..F9 (specs et barre d'aide), `ouvrir-ledger` décrit l'include
+  manquant comme un ledger invalide (`E0001`, `rpa check` sort en 1) et ne promet plus de span
+  d'octets, `regler-application` documente `profil_import_defaut`, `piloter-budget` ne promet plus
+  de note sur les intérêts. README (journal, budget d'épargne) et doc de `COMPTA_ECRAN` corrigés.
+- **2026-12-06 — fonctions annoncées branchées** (lot 2) : courbe du patrimoine au tableau de
+  bord, quatre blocs de rapports, renommages et défilement dans Git, totaux et boutons
+  Modifier/Supprimer au journal, navigation d'année, duplication et rollover au budget,
+  autocomplétion de la saisie.
 
 - **2026-12-04 — écriture dans une année non incluse** : `main.beancount` inclut les transactions
   **par année** (`transactions/AAAA/*.beancount`). Une écriture datée d'une année non incluse

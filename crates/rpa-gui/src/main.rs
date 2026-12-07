@@ -4,8 +4,8 @@
 //! résolution standard (variable `RPA_LEDGER`, puis champ `chemin_ledger` du
 //! fichier de préférences `~/.config/RustPersonnalAccounting/config.toml`, puis le
 //! ledger d'exemple du dépôt avec badge « données fictives »).
-//! Pour du test : `COMPTA_ECRAN=journal|saisie|budget|rapports|graphiques|git`
-//! ouvre l'écran correspondant au démarrage (sans le tableau de bord),
+//! Pour du test : `COMPTA_ECRAN=journal|saisie|budget|rapports|graphiques|git|import|allocations`
+//! (ou `epargne`) ouvre l'écran correspondant au démarrage (sans le tableau de bord),
 //! `COMPTA_ECRAN=aucun` n'ouvre aucun écran — défaut : tableau de bord.
 //! `COMPTA_FENETRE_LEDGER=1` ouvre le panneau « Ledger actif » au démarrage.
 

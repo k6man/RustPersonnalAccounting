@@ -95,8 +95,9 @@ versionner le vrai ledger avec validation avant chaque commit, `just setup-ledge
   (normal / ≥ 90 % / dépassement), patrimoine net (Σ bilan — Equity exclu),
   budget vs réel du mois courant, courbe du patrimoine par fin de mois.
 - **Journal** : toutes les transactions lisibles, avec filtres et pagination ;
-  double-clic pour modifier, bouton pour supprimer (relocalisation par empreinte :
-  la suppression visée ne peut pas toucher une autre ligne).
+  un clic sélectionne la ligne, les boutons `[ Modifier ]` et `[ Supprimer ]`
+  agissent sur elle (suppression confirmée par modale ; relocalisation par
+  empreinte : la suppression visée ne peut pas toucher une autre ligne).
 - **Saisie** : postings dynamiques avec contrepartie explicite (ligne d'équilibrage
   écrite explicitement), autocomplétion des comptes ouverts à la date et des tiers
   par fréquence, tags/liens ; pré-vérification sur copie scratch du ledger avant
@@ -158,7 +159,7 @@ pas à respecter l'alignement à la main. Quelques conventions, toutes détaill�
   ```
 
   Le budget d'épargne vise les comptes `Assets:Epargne:*` destinataires (les intérêts
-  annuels crédités sur le compte gonflent son « réel » — signalé dans l'éditeur).
+  annuels crédités sur le compte gonflent son « réel »).
 - **Enveloppes d'épargne** : `custom "allocation" "Nom" montant` dans
   `allocations_epargnes.beancount`, la dernière valeur datée faisant foi.
 

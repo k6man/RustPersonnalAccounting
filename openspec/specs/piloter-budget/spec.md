@@ -54,11 +54,12 @@ peut être négatif et ne franchit pas les années.
 
 ### Requirement: Budget d'épargne
 Le système SHALL permettre un budget sur les comptes `Assets:Epargne:*` destinataires du transfert
-(seconde patte) ; les intérêts crédités sur le même compte gonflent son réel, ce que l'UI signale.
+(seconde patte). Les intérêts crédités sur le même compte gonflent son réel ; aucune note
+spécifique n'est affichée pour l'instant.
 
 #### Scenario: Compte d'épargne budgété
 - **WHEN** une ligne de grille porte sur `Assets:Epargne:LivretA`
-- **THEN** une note d'avertissement sur les intérêts est associée à la ligne
+- **THEN** la ligne est budgétée et son réel inclut les intérêts crédités
 
 ### Requirement: Calendrier sûr
 Le système MUST NOT paniquer sur un mois ou une année hors bornes ; les fonctions de calendrier

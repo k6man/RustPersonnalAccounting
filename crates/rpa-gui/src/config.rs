@@ -209,6 +209,7 @@ mod tests {
 
     #[test]
     fn profil_import_defaut_round_trip() {
+        // spec: regler-application/Contenu limité aux réglages/Profil d'import par défaut
         let config = Config {
             profil_import_defaut: Some("bnp-csv".to_string()),
             ..Config::default()

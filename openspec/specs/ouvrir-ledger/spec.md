@@ -59,11 +59,13 @@ immuable ; toute écriture produit un nouveau `Snapshot`.
 
 #### Scenario: Include manquant
 - **WHEN** un fichier inclus est introuvable
-- **THEN** le chargement échoue avec une erreur fatale `CoreError`
+- **THEN** le chargement aboutit quand même : le `Snapshot` est produit avec l'erreur `E0001`,
+  `is_valid()` est faux, l'erreur est remontée à l'utilisateur (bannière) et `rpa check` sort en 1
+- **AND** il ne s'agit pas d'un échec fatal de chargement (`CoreError`)
 
 ### Requirement: Directives sourcées
-Le système SHALL conserver pour chaque directive son fichier, sa ligne (1-based) et sa span d'octets,
-pour permettre l'édition chirurgicale.
+Le système SHALL conserver pour chaque directive son fichier et sa ligne (1-based), pour permettre
+l'édition chirurgicale fichier + ligne.
 
 #### Scenario: Directive synthétisée
 - **WHEN** une directive n'a pas de source (ex. transaction de pad)

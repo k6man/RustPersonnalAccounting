@@ -1355,7 +1355,7 @@ impl App {
             // Barre d'aide permanente : la découvrabilité des commandes
             // globales ne coûte qu'une ligne.
             let aide = Paragraph::new(
-                " Ctrl+1..7 ou F1..F7 : écrans · Esc : retour au tableau de bord · q : quitter",
+                " Ctrl+1..9 ou F1..F9 : écrans · Esc : retour au tableau de bord · q : quitter",
             )
             .style(Style::default().fg(Color::DarkGray));
             f.render_widget(aide, area);
@@ -1544,9 +1544,43 @@ mod tests {
     }
 
     #[test]
+    fn ctrl_9_et_f9_ouvrent_le_dernier_ecran() {
+        // spec: naviguer-application/Écran unique à onglets/Dernier écran
+        let mut app = app_test();
+        app.ecran_actif = 0;
+        let quitte = app.on_key(touche(KeyCode::F(9)));
+        assert!(!quitte);
+        assert_eq!(app.ecran_actif, Onglet::EpargneAllocations.index());
+
+        app.ecran_actif = 0;
+        let quitte = app.on_key(KeyEvent::new(KeyCode::Char('9'), KeyModifiers::CONTROL));
+        assert!(!quitte);
+        assert_eq!(app.ecran_actif, Onglet::EpargneAllocations.index());
+    }
+
+    #[test]
+    fn barre_d_aide_cite_les_neuf_ecrans() {
+        // spec: naviguer-application/Barre d'aide permanente/Aide affichée
+        let mut app = app_test();
+        let backend = ratatui::backend::TestBackend::new(120, 20);
+        let mut terminal = ratatui::Terminal::new(backend).expect("terminal de test");
+        terminal.draw(|f| app.ui(f)).expect("rendu");
+        let texte: String = terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|cellule| cellule.symbol())
+            .collect();
+        assert!(texte.contains("Ctrl+1..9"), "buffer : {texte:?}");
+        assert!(texte.contains("F1..F9"), "buffer : {texte:?}");
+    }
+
+    #[test]
     fn touches_fonction_changent_d_ecran() {
         // spec: consulter-tableau-de-bord/Onglet Épargne / Allocations/Affichage de l'onglet
-        // F1..F7 = Ctrl+1..7 : F1 → Tableau de bord … F7 → Git.
+        // F1..F9 = Ctrl+1..9 : ce test couvre F1 → Tableau de bord … F7 → Git,
+        // F8 (Import) et F9 (Épargne / Allocations) plus bas.
         let attendus = [
             Onglet::TableauDeBord,
             Onglet::Journal,
