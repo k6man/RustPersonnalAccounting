@@ -892,12 +892,18 @@ impl App {
                 1
             };
             if self.ecran_actif == Onglet::Journal.index() {
+                // Bornée à la page affichée, comme les flèches : la sélection
+                // du journal est locale à la page (« dernière ligne
+                // affichée »), pas globale au journal filtré.
                 let nb = self.donnees.as_ref().map_or(0, |d| {
-                    d.journal
+                    let total = d
+                        .journal
                         .lignes
                         .iter()
                         .filter(|l| self.journal.filtre.correspond(l))
-                        .count()
+                        .count();
+                    let (debut, fin) = self.journal.pagination.tranche(total);
+                    fin - debut
                 });
                 if delta < 0 {
                     self.journal.monter(nb);
@@ -1583,6 +1589,95 @@ mod tests {
             app.confirmation_suppression,
             Some(Suppression::Transaction(index)),
             "l'index du ledger est conservé, pas la position {position}"
+        );
+    }
+
+    #[test]
+    // spec: parcourir-journal/Suppression avec confirmation/Annulation
+    fn autre_touche_ou_clic_annule_la_confirmation_sans_ecrire() {
+        let Some(mut app) = app_test_donnees_exemple() else {
+            return;
+        };
+        let index = app.donnees.as_ref().expect("données").journal.lignes[0].index;
+        let chargement_avant = app.en_chargement;
+
+        // Une autre touche qu'Entrée annule et ne demande aucune écriture.
+        app.confirmer_suppression(index);
+        assert_eq!(
+            app.confirmation_suppression,
+            Some(Suppression::Transaction(index))
+        );
+        app.on_key(touche(KeyCode::Char('x')));
+        assert_eq!(
+            app.confirmation_suppression, None,
+            "toute autre touche annule"
+        );
+        assert_eq!(
+            app.en_chargement, chargement_avant,
+            "aucune suppression demandée par une touche d'annulation"
+        );
+
+        // Un clic gauche annule aussi.
+        app.confirmer_suppression(index);
+        app.on_mouse(MouseEvent {
+            kind: crossterm::event::MouseEventKind::Down(MouseButton::Left),
+            column: 0,
+            row: 0,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert_eq!(app.confirmation_suppression, None, "le clic annule");
+        assert_eq!(
+            app.en_chargement, chargement_avant,
+            "aucune suppression demandée par le clic"
+        );
+    }
+
+    #[test]
+    // spec: parcourir-journal/Navigation clavier et molette/Molette
+    fn molette_bornee_a_la_derniere_ligne_affichee() {
+        let Some(mut app) = app_test_donnees_exemple() else {
+            return;
+        };
+        // Journal synthétique de 250 lignes : la page 0 en affiche 100.
+        let donnees = app.donnees.take().expect("données");
+        let mut donnees =
+            Arc::try_unwrap(donnees).unwrap_or_else(|_| panic!("données partagées en test"));
+        let base = donnees.journal.lignes[0].clone();
+        donnees.journal.lignes = (0..250)
+            .map(|i| {
+                let mut ligne = base.clone();
+                ligne.index = i;
+                ligne
+            })
+            .collect();
+        app.donnees = Some(Arc::new(donnees));
+
+        app.ecran_actif = Onglet::Journal.index();
+        app.journal.set_selection(99);
+        for _ in 0..5 {
+            app.on_mouse(MouseEvent {
+                kind: crossterm::event::MouseEventKind::ScrollDown,
+                column: 0,
+                row: 0,
+                modifiers: KeyModifiers::NONE,
+            });
+        }
+        assert_eq!(
+            app.journal.selection,
+            Some(99),
+            "bornée à la dernière ligne de la page, pas au total filtré"
+        );
+
+        app.on_mouse(MouseEvent {
+            kind: crossterm::event::MouseEventKind::ScrollUp,
+            column: 0,
+            row: 0,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert_eq!(
+            app.journal.selection,
+            Some(98),
+            "la molette remonte d'une ligne"
         );
     }
 

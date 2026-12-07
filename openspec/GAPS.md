@@ -6,13 +6,19 @@ Mis à jour le 2026-12-07.
 ## Ouverts
 
 - **Traçabilité spec → test incomplète** : specs et changes ouverts comptent 250 scénarios pour
-  213 clés marquées `// spec: …`. La règle est désormais vérifiable (`just verifier-specs`, intégré à
-  `just check`) mais la dette reste : les 37 scénarios sans marqueur sont listés dans
+  220 clés marquées `// spec: …`. La règle est désormais vérifiable (`just verifier-specs`, intégré à
+  `just check`) mais la dette reste : les 30 scénarios sans marqueur sont listés dans
   `openspec/specs-tests-non-couverts.txt`. La liste ne peut que rétrécir : reste à écrire les
   tests manquants (ou à marquer les tests existants) puis à vider la liste.
 
 ## Historique
 
+- **2026-12-07 — parcours Journal couvert, molette bornée à la page** : les 7 scénarios de
+  `parcourir-journal` sont tracés (marqueurs sur molette, Page↑↓ et empreinte introuvable ; tests
+  nouveaux pour 50/100 transactions, annulation de la suppression, recalage de page après filtre et
+  directives avant les transactions). L'audit a montré que la molette bornait la sélection au total
+  filtré au lieu de la page affichée : elle suit désormais la taille de page, comme les flèches.
+  Dette : 220 couverts, 30 sans marqueur (`couvrir-parcourir-journal`).
 - **2026-12-07 — `Directive synthétisée` tranché** : le scénario promettait une erreur de localisation
   pour une directive sans source qu'aucun code ne produit — `rustledger` synthétise ses pads en
   interne sans les exposer, et le `Snapshot` ne connaît que les entrées du parseur, toutes localisées.

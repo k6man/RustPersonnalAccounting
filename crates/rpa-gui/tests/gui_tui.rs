@@ -309,6 +309,7 @@ fn journal_deplace_selection_et_actions() {
 }
 
 #[test]
+// spec: parcourir-journal/Navigation clavier et molette/Molette
 fn journal_molette_deplace_la_selection() {
     let donnees = donnees_test();
     let mut etat = journal::UiState::new();
@@ -493,6 +494,11 @@ fn journal_page_down_et_up_selectionnent_la_tete() {
     );
     assert_eq!(etat.pagination.page, 1);
     assert_eq!(etat.selection, Some(0), "première ligne de la page");
+    assert_eq!(
+        etat.pagination.tranche(250),
+        (100, 200),
+        "la deuxième page porte bien les lignes 100..200"
+    );
 
     // spec: parcourir-journal/Pagination du journal/Page précédente
     journal::on_key(
@@ -504,6 +510,84 @@ fn journal_page_down_et_up_selectionnent_la_tete() {
     journal::on_key(key(KeyCode::PageUp, KeyModifiers::NONE), &mut etat, &lignes);
     assert_eq!(etat.pagination.page, 1);
     assert_eq!(etat.selection, Some(0), "première ligne de la page");
+}
+
+#[test]
+// spec: parcourir-journal/Liste des transactions/Plus de 50 transactions
+fn journal_plus_de_50_transactions_tient_sur_la_premiere_page() {
+    let journal = journal_data(60);
+    let total = journal.lignes.len();
+    let etat = journal::UiState::new();
+
+    assert_eq!(
+        etat.pagination.par_page, 100,
+        "la limite fixe de 50 n'existe plus"
+    );
+    assert_eq!(
+        etat.pagination.tranche(total),
+        (0, 60),
+        "les 60 lignes tiennent"
+    );
+    assert_eq!(etat.pagination.pages(total), 1);
+}
+
+#[test]
+// spec: parcourir-journal/Liste des transactions/Plus de 100 transactions
+fn journal_plus_de_100_transactions_accessibles_par_pages() {
+    let journal = journal_data(250);
+    let lignes: Vec<&LigneJournal> = journal.lignes.iter().collect();
+    let mut etat = journal::UiState::new();
+
+    let mut couvertes = Vec::new();
+    for _ in 0..3 {
+        let (debut, fin) = etat.pagination.tranche(lignes.len());
+        couvertes.extend(debut..fin);
+        journal::on_key(
+            key(KeyCode::PageDown, KeyModifiers::NONE),
+            &mut etat,
+            &lignes,
+        );
+    }
+
+    assert_eq!(etat.pagination.page, 2, "dernière page atteinte");
+    assert_eq!(
+        couvertes,
+        (0..250).collect::<Vec<_>>(),
+        "pages successives sans trou ni recouvrement"
+    );
+}
+
+#[test]
+// spec: parcourir-journal/Pagination du journal/Filtre réduisant le total
+fn journal_filtre_reduisant_le_total_recale_la_page() {
+    let mut journal = journal_data(250);
+    for (i, ligne) in journal.lignes.iter_mut().enumerate() {
+        ligne.libelle = if i < 10 {
+            "Courses d'avril".to_string()
+        } else {
+            "Loyer".to_string()
+        };
+    }
+
+    let mut etat = journal::UiState::new();
+    etat.pagination.page = 2;
+    etat.set_selection(99);
+    etat.filtre.texte = "Courses d'avril".to_string();
+    assert_eq!(
+        etat.pagination.page, 2,
+        "la page courante pointe encore la 3e page"
+    );
+
+    let area = buffer_rect();
+    render_safe(area, |frame| {
+        journal::afficher(frame, area, &journal, &mut etat, &mut Vec::new());
+    });
+
+    assert_eq!(
+        etat.pagination.page, 0,
+        "ramenée à la dernière page valide après le filtre"
+    );
+    assert_eq!(etat.pagination.tranche(10), (0, 10));
 }
 
 #[test]

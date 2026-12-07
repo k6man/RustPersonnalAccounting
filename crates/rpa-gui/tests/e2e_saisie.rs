@@ -118,6 +118,7 @@ fn relocalisation_par_empreinte_et_refus_si_absente() {
     let scratch = main.parent().unwrap().parent().unwrap().to_path_buf();
     let snapshot = Snapshot::load(&main).expect("copie valide");
 
+    // spec: parcourir-journal/Modification par empreinte/Directives avant les transactions
     // Une empreinte existante est relocalisée même avec un index erroné
     // (transaction réelle du ledger : frais de tenue de compte du 31/03).
     let empreinte = Empreinte {
@@ -126,19 +127,49 @@ fn relocalisation_par_empreinte_et_refus_si_absente() {
         libelle: "Frais de tenue de compte".to_string(),
         montant: None,
     };
+    // Position réelle dans le ledger : des directives non-transactions
+    // (options, `open`) précèdent les transactions.
+    let vrai = (0..snapshot.entries().len())
+        .find(|&i| {
+            snapshot.transaction(i).is_some_and(|t| {
+                t.narration.as_str() == "Frais de tenue de compte"
+                    && t.date == "2026-03-31".parse().unwrap()
+                    && t.payee.as_ref().is_some_and(|p| p.as_str() == "Banque")
+            })
+        })
+        .expect("transaction du ledger d'exemple");
+    assert!(vrai > 0, "des directives précèdent les transactions");
     let index = rpa_gui::worker::localiser(&snapshot, 0, &empreinte);
-    assert!(index.is_ok(), "relocalisée par empreinte : {index:?}");
+    assert_eq!(
+        index.as_ref().ok(),
+        Some(&vrai),
+        "l'index du ledger est rendu, pas la position d'affichage : {index:?}"
+    );
+    assert_eq!(
+        snapshot
+            .transaction(vrai)
+            .expect("transaction résolue")
+            .date,
+        "2026-03-31".parse().unwrap()
+    );
 
-    // Une empreinte absente est refusée avec un message lisible.
+    // spec: parcourir-journal/Modification par empreinte/Empreinte introuvable
+    // Une empreinte absente est refusée avec un message lisible, sans écriture.
     let fantome = Empreinte {
         date: "2026-04-01".parse().unwrap(),
         tiers: Some("Inconnu".to_string()),
         libelle: "Transaction disparue".to_string(),
         montant: None,
     };
+    let octets_avant = std::fs::read(&main).expect("ledger lisible");
     let echec = rpa_gui::worker::localiser(&snapshot, 0, &fantome);
     assert!(echec.is_err());
     assert!(echec.unwrap_err().contains("plus trouvée"));
+    assert_eq!(
+        std::fs::read(&main).expect("ledger lisible"),
+        octets_avant,
+        "le refus d'empreinte ne touche pas au fichier"
+    );
 
     common::cleanup(&scratch);
 }
