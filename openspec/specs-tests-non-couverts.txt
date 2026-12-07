@@ -8,7 +8,6 @@ analyser-annee/Budget vs réel groupé/Cohérence des écrans
 analyser-annee/Cascade annuelle/Pas de double compte
 analyser-annee/Mini-onglets des graphiques/Onglet suivant
 analyser-annee/Répartition des dépenses/Plus de huit catégories
-analyser-annee/Taux d'épargne/Aucun revenu
 consulter-tableau-de-bord/Budget vs réel du mois courant/Poste en dépassement
 consulter-tableau-de-bord/Jauges de plafond à trois états/Remplissage borné
 consulter-tableau-de-bord/Jauges de plafond à trois états/Seuil d'alerte
@@ -16,12 +15,10 @@ consulter-tableau-de-bord/Patrimoine net/Equity d'ouverture
 consulter-tableau-de-bord/Soldes des comptes clés/Ledger d'exemple
 garantir-integrite-ecritures/Pré-vérification sur copie scratch/Écriture introduisant une erreur
 garantir-integrite-ecritures/Verrou d'écriture/Écritures concurrentes
-importer-releve/Détection des doublons/Deux achats identiques le même jour
 importer-releve/Détection des doublons/Réimport du même relevé
 importer-releve/Profil d'import par défaut configurable/Aucun profil par défaut configuré
 importer-releve/Profil d'import par défaut configurable/Profil par défaut absent de la liste
 importer-releve/Profil d'import par défaut configurable/Profil par défaut présent dans la liste
-importer-releve/Profils d'import cohérents avec le plan de comptes d'exemple/Profils livrés
 importer-releve/État de l'écran Import/Écriture réussie
 naviguer-application/Affordance de test/Capture d'un écran
 naviguer-application/Esc ne quitte jamais/Esc depuis le Journal
@@ -74,8 +71,6 @@ piloter-budget/Rollover « cumul annuel »/Mois sous le budget
 regler-application/Contenu limité aux réglages/Bascule du rollover
 regler-application/Écriture atomique et démarrage tolérant/TOML corrompu
 regler-application/Écriture atomique et démarrage tolérant/TOML corrompu non écrasé
-saisir-transaction/Fidélité de l'édition/Prix et coût conservés
-saisir-transaction/Fidélité de l'édition/Édition d'une transaction en devise
 saisir-transaction/Ligne d'équilibrage explicite/Une ligne vide
 saisir-transaction/Mode édition/Enregistrer en édition
 saisir-transaction/Montants et devises/Montant sans devise

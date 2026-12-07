@@ -16,7 +16,7 @@
 use std::collections::BTreeMap;
 
 use rust_decimal::Decimal;
-use rustledger_core::{Amount, NaiveDate, Posting, Transaction};
+use rustledger_core::{Amount, CostSpec, NaiveDate, Posting, PriceAnnotation, Transaction};
 
 use crate::viewmodel::{InfoCompte, LigneJournal};
 
@@ -26,6 +26,17 @@ pub struct LigneBrouillon {
     pub compte: String,
     /// Texte du montant ; **vide = ligne d'équilibrage** (une seule permise).
     pub montant: String,
+}
+
+/// Caractéristiques d'un posting d'origine qu'un formulaire ne sait pas
+/// éditer : prix `@`/`@@` et coût `{}`/`{{}}`, rejoués si la ligne n'a pas
+/// changé (une transaction en devise ne perd pas son prix au passage).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PostingOrigine {
+    pub compte: String,
+    pub montant: String,
+    pub prix: Option<Box<PriceAnnotation>>,
+    pub cout: Option<Box<CostSpec>>,
 }
 
 /// Brouillon complet d'une transaction — l'état de l'écran Saisie.
@@ -42,6 +53,9 @@ pub struct Brouillon {
     /// Saisie libre « ^course-042 ».
     pub liens: String,
     pub lignes: Vec<LigneBrouillon>,
+    /// Postings d'origine (édition depuis le journal), alignés sur `lignes` :
+    /// `None` pour une ligne ajoutée à la main. Vide hors édition.
+    pub origines: Vec<Option<PostingOrigine>>,
 }
 
 /// Empreinte d'identification d'une transaction existante : l'index d'entrée
@@ -192,7 +206,7 @@ impl Brouillon {
         // Première passe : lignes complètes, cumul par devise.
         let mut residus: BTreeMap<String, Decimal> = BTreeMap::new();
         let mut elidees: Vec<&LigneBrouillon> = Vec::new();
-        for ligne in &self.lignes {
+        for (index, ligne) in self.lignes.iter().enumerate() {
             let compte = ligne.compte.trim();
             let montant = ligne.montant.trim();
             if compte.is_empty() && montant.is_empty() {
@@ -203,7 +217,16 @@ impl Brouillon {
                 continue;
             }
             let (valeur, devise) = parse_montant(montant).expect("montant validé");
-            postings.push(Posting::new(compte, Amount::new(valeur, devise.clone())));
+            let mut posting = Posting::new(compte, Amount::new(valeur, devise.clone()));
+            // Ligne inchangée depuis le journal : rejouer prix et coût.
+            if let Some(origine) = self.origines.get(index).and_then(Option::as_ref)
+                && origine.compte == compte
+                && origine.montant == montant
+            {
+                posting.price.clone_from(&origine.prix);
+                posting.cost.clone_from(&origine.cout);
+            }
+            postings.push(posting);
             *residus.entry(devise).or_default() += valeur;
         }
         // Deuxième passe : la ligne d'équilibrage reçoit l'opposé du résidu
@@ -252,18 +275,33 @@ impl Brouillon {
 /// Les postings élidés reviennent avec un montant vide (ligne d'équilibrage).
 #[must_use]
 pub fn depuis_ligne(ligne: &LigneJournal) -> Brouillon {
-    let lignes = ligne
-        .lignes_posting
-        .iter()
-        .map(|posting| LigneBrouillon {
+    let mut lignes = Vec::with_capacity(ligne.lignes_posting.len());
+    let mut origines = Vec::with_capacity(ligne.lignes_posting.len());
+    for posting in &ligne.lignes_posting {
+        // La devise fait partie du texte prérempli : `90 USD` doit revenir
+        // `90 USD`, pas `90.00 EUR` (revue 0.2.2, M5).
+        let montant = posting
+            .montant
+            .as_ref()
+            .map(|(valeur, devise)| {
+                if devise == "EUR" {
+                    valeur.to_string()
+                } else {
+                    format!("{valeur} {devise}")
+                }
+            })
+            .unwrap_or_default();
+        lignes.push(LigneBrouillon {
             compte: posting.compte.clone(),
-            montant: posting
-                .montant
-                .as_ref()
-                .map(|(valeur, _)| valeur.to_string())
-                .unwrap_or_default(),
-        })
-        .collect();
+            montant: montant.clone(),
+        });
+        origines.push((!montant.is_empty()).then(|| PostingOrigine {
+            compte: posting.compte.clone(),
+            montant,
+            prix: posting.prix.clone(),
+            cout: posting.cout.clone(),
+        }));
+    }
     Brouillon {
         date: ligne.date.to_string(),
         flag: ligne.flag,
@@ -282,6 +320,7 @@ pub fn depuis_ligne(ligne: &LigneJournal) -> Brouillon {
             .collect::<Vec<_>>()
             .join(" "),
         lignes,
+        origines,
     }
 }
 

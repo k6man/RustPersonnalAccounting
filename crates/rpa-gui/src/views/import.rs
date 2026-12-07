@@ -145,6 +145,19 @@ impl UiState {
         }
     }
 
+    /// Change de profil : la preview de l'ancien profil ne doit jamais
+    /// pouvoir être écrite avec l'en-tête du nouveau (revue 0.2.2, M20).
+    fn invalider_preview(&mut self) {
+        self.preview.clear();
+        self.incluses.clear();
+        self.doublons.clear();
+        self.correction = None;
+        self.table_state = TableState::default();
+        self.defilement = 0;
+        self.avertissements_import.clear();
+        self.message_import = Some("profil changé — relancez l'extraction".to_string());
+    }
+
     /// Réinitialise l'état après une écriture confirmée.
     pub fn reset_apres_ecriture(&mut self) {
         self.preview.clear();
@@ -446,15 +459,23 @@ impl UiState {
             }
             KeyCode::Left | KeyCode::Char('h') if key.modifiers == KeyModifiers::NONE => {
                 // Profil précédent
+                let avant = self.profil_selectionne;
                 if self.profil_selectionne > 0 {
                     self.profil_selectionne -= 1;
+                }
+                if self.profil_selectionne != avant {
+                    self.invalider_preview();
                 }
                 Action::Aucun
             }
             KeyCode::Right | KeyCode::Char('l') if key.modifiers == KeyModifiers::NONE => {
                 // Profil suivant
+                let avant = self.profil_selectionne;
                 if self.profil_selectionne + 1 < self.profils.len() {
                     self.profil_selectionne += 1;
+                }
+                if self.profil_selectionne != avant {
+                    self.invalider_preview();
                 }
                 Action::Aucun
             }
@@ -1187,4 +1208,48 @@ fn render_aide(f: &mut Frame, etat: &UiState, area: Rect) {
         )
         .wrap(ratatui::widgets::Wrap { trim: true });
     f.render_widget(aide, area)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rust_decimal::Decimal;
+
+    fn transaction() -> TransactionImportee {
+        TransactionImportee {
+            date: "2026-04-10".parse().expect("date"),
+            flag: '*',
+            tiers: None,
+            libelle: "Achat".to_string(),
+            tags: Vec::new(),
+            liens: Vec::new(),
+            postings: vec![(
+                "Expenses:Divers".to_string(),
+                Decimal::new(1000, 2),
+                "EUR".to_string(),
+            )],
+            compte_cible: "Assets:Banque:CompteCourant".to_string(),
+            devise: "EUR".to_string(),
+            avertissements: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn changement_de_profil_invalide_la_preview() {
+        let mut etat = UiState {
+            preview: vec![transaction()],
+            incluses: vec![true],
+            doublons: vec![false],
+            message_import: Some("ancien message".to_string()),
+            ..UiState::default()
+        };
+        etat.invalider_preview();
+        assert!(etat.preview.is_empty(), "preview de l'ancien profil vidée");
+        assert!(etat.incluses.is_empty());
+        assert!(etat.doublons.is_empty());
+        assert_eq!(
+            etat.message_import.as_deref(),
+            Some("profil changé — relancez l'extraction")
+        );
+    }
 }

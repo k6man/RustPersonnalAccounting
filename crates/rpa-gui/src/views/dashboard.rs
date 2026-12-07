@@ -326,14 +326,16 @@ pub fn afficher(
         // courant à la fin du mois si le budget est respecté. Le revenu
         // déjà encaissé est dans le solde réel ; le reste à dépenser
         // partira encore (le budget ne porte que des postes de dépenses).
-        let prevu = donnees
-            .solde_cc
-            .map(|solde| solde - donnees.reste_a_depenser);
+        // Seul le reste à dépenser positif part encore : un dépassement est
+        // déjà sorti du solde, l'ajouter au prévisionnel le gonflait
+        // (1000 de solde, 100 de dépassement → 1100 affiché).
+        let reste_a_retirer = donnees.reste_a_depenser.max(Decimal::ZERO);
+        let prevu = donnees.solde_cc.map(|solde| solde - reste_a_retirer);
         let texte = match donnees.solde_cc {
             Some(solde) => format!(
                 " Solde prévisionnel fin de mois : {} − {} = {} ",
                 eur(solde),
-                eur(donnees.reste_a_depenser),
+                eur(reste_a_retirer),
                 eur(prevu.unwrap_or_default())
             ),
             None => " Solde prévisionnel fin de mois : compte courant inconnu ".to_string(),

@@ -18,6 +18,26 @@ use crate::fmt::eur;
 use crate::viewmodel::{GraphesData, UiData};
 
 use rust_decimal::Decimal;
+use rust_decimal::prelude::ToPrimitive;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parts_somment_a_cent() {
+        let parts = parts_pourcent(
+            &[Decimal::from(1), Decimal::from(1), Decimal::from(1)],
+            Decimal::from(3),
+        );
+        assert_eq!(parts, vec![34, 33, 33]);
+    }
+
+    #[test]
+    fn parts_total_nul() {
+        assert_eq!(parts_pourcent(&[Decimal::ZERO], Decimal::ZERO), vec![0]);
+    }
+}
 
 /// Action utilisateur retournée par l'écran graphiques.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -147,6 +167,36 @@ pub fn afficher(
     }
 }
 
+/// Parts entières sommant à 100 (plus fort reste) : `as u32` tronquait
+/// chaque part et affichait 99 % pour 3 × 33,3 %.
+#[must_use]
+fn parts_pourcent(montants: &[Decimal], total: Decimal) -> Vec<u32> {
+    if montants.is_empty() || total.is_zero() {
+        return vec![0; montants.len()];
+    }
+    let exactes: Vec<Decimal> = montants
+        .iter()
+        .map(|montant| *montant * Decimal::from(100) / total)
+        .collect();
+    let mut entiers: Vec<u32> = exactes
+        .iter()
+        .map(|part| part.trunc().to_u32().unwrap_or(0))
+        .collect();
+    let somme: u32 = entiers.iter().sum();
+    let mut fractions: Vec<(usize, Decimal)> = exactes
+        .iter()
+        .enumerate()
+        .map(|(index, part)| (index, *part - part.trunc()))
+        .collect();
+    fractions.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    if !fractions.is_empty() {
+        for rang in 0..100u32.saturating_sub(somme) as usize {
+            entiers[fractions[rang % fractions.len()].0] += 1;
+        }
+    }
+    entiers
+}
+
 /// Répartition des dépenses (top 8 + Autres).
 fn afficher_repartition(f: &mut Frame, graphes: &GraphesData, etat: &UiState, area: Rect) {
     let lignes = if etat.repartition_mois {
@@ -156,15 +206,14 @@ fn afficher_repartition(f: &mut Frame, graphes: &GraphesData, etat: &UiState, ar
     };
 
     let total: Decimal = lignes.iter().map(|(_, m)| *m).sum();
+    let montants: Vec<Decimal> = lignes.iter().map(|(_, m)| *m).collect();
+    let parts = parts_pourcent(&montants, total);
 
     let rows: Vec<Row> = lignes
         .iter()
-        .map(|(categorie, montant)| {
-            let pct = if !total.is_zero() {
-                (f64::try_from(*montant / total).unwrap_or(0.0) * 100.0) as u32
-            } else {
-                0
-            };
+        .zip(parts.iter())
+        .map(|((categorie, montant), pct)| {
+            let pct = *pct;
             Row::new(vec![
                 categorie.clone(),
                 eur(*montant).to_string(),

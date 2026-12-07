@@ -42,17 +42,20 @@ pub fn afficher(
     let revenus = donnees.revenus_annee();
     let depenses = donnees.depenses_annee();
     let epargne = donnees.epargne_annee();
-    let taux = donnees.taux_epargne().unwrap_or_default();
 
-    let synthese = vec![
+    let mut synthese = vec![
         ListItem::new(format!("  Revenus       : {}", eur(revenus))),
         ListItem::new(format!("  Dépenses      : {}", eur(depenses))),
         ListItem::new(format!("  Épargne nette : {}", eur(epargne))),
-        ListItem::new(format!(
+    ];
+    // Sans revenu, le taux n'a pas de sens : la ligne disparaît (spec
+    // analyser-annee/Taux d'épargne) au lieu d'afficher 0,0 %.
+    if let Some(taux) = donnees.taux_epargne() {
+        synthese.push(ListItem::new(format!(
             "  Taux d'épargne: {:.1} %",
             (taux * Decimal::from(100)).try_into().unwrap_or(0.0)
-        )),
-    ];
+        )));
+    }
     let liste = List::new(synthese).block(
         Block::default()
             .borders(Borders::ALL)

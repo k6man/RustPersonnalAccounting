@@ -8,7 +8,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use rust_decimal::Decimal;
-use rustledger_core::{AccountTypes, Directive, IncompleteAmount, NaiveDate};
+use rustledger_core::{
+    AccountTypes, CostSpec, Directive, IncompleteAmount, NaiveDate, PriceAnnotation,
+};
 
 use rpa_budget::BudgetGrid;
 use rpa_core::Snapshot;
@@ -290,6 +292,10 @@ pub struct PostingVue {
     pub compte: String,
     /// `None` = montant élidé (équilibrage automatique).
     pub montant: Option<(Decimal, String)>,
+    /// Prix d'origine (`@`/`@@`) — conservé tel quel par l'édition.
+    pub prix: Option<Box<PriceAnnotation>>,
+    /// Coût d'origine (`{}`/`{{}}`) — conservé tel quel par l'édition.
+    pub cout: Option<Box<CostSpec>>,
 }
 
 /// Assemble tout le view-model depuis un snapshot.
@@ -910,6 +916,8 @@ fn lignes_journal(snapshot: &Snapshot) -> Result<Vec<LigneJournal>, String> {
             postings.push(PostingVue {
                 compte: posting.value.account.as_str().to_string(),
                 montant: nombre,
+                prix: posting.price.clone(),
+                cout: posting.cost.clone(),
             });
         }
         let source = snapshot

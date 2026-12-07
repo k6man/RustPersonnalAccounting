@@ -6,12 +6,14 @@ Mis à jour le 2026-12-07.
 ## Ouverts
 
 - **Traçabilité spec → test incomplète** : specs et changes ouverts comptent 237 scénarios pour
-  145 clés marquées `// spec: …`. La règle est désormais vérifiable (`just verifier-specs`, intégré à
-  `just check`) mais la dette reste : les 92 scénarios sans marqueur sont listés dans
-  `openspec/specs-tests-non-couverts.txt`, dont les 9 scénarios des changes
-  `corriger-exactitude-chiffres` et `durcir-ui-robustesse` en attente de leurs tests. La liste ne
-  peut que rétrécir une fois ces changes implémentés. Reste à écrire les tests manquants (ou à
-  marquer les tests existants) puis à vider la liste.
+  150 clés marquées `// spec: …`. La règle est désormais vérifiable (`just verifier-specs`, intégré à
+  `just check`) mais la dette reste : les 87 scénarios sans marqueur sont listés dans
+  `openspec/specs-tests-non-couverts.txt`, dont les scénarios du change `durcir-ui-robustesse` en
+  attente de leurs tests. La liste ne peut que rétrécir une fois ce change implémenté. Reste à
+  écrire les tests manquants (ou à marquer les tests existants) puis à vider la liste.
+- **Édition des postings** : une transaction éditée depuis le journal conserve devise, prix `@` et
+  coût `{}` ; les métadonnées de posting et ses commentaires restent hors périmètre du formulaire et
+  sont perdus à la réécriture.
 
 ## Historique
 

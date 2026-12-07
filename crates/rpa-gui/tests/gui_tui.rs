@@ -98,6 +98,8 @@ fn donnees_test() -> Arc<UiData> {
                     lignes_posting: vec![PostingVue {
                         compte: "Expenses:Alimentation:Courses".to_string(),
                         montant: Some((Decimal::new(8500, 2), "EUR".to_string())),
+                        prix: None,
+                        cout: None,
                     }],
                     categories: "Alimentation".to_string(),
                     tags: vec!["courses".to_string()],
@@ -115,6 +117,8 @@ fn donnees_test() -> Arc<UiData> {
                     lignes_posting: vec![PostingVue {
                         compte: "Expenses:Transport:Train".to_string(),
                         montant: Some((Decimal::new(4500, 2), "EUR".to_string())),
+                        prix: None,
+                        cout: None,
                     }],
                     categories: "Transport".to_string(),
                     tags: vec![],
@@ -571,6 +575,7 @@ fn journal_affiche_le_total_filtre_et_le_total_general() {
 }
 
 // spec: analyser-annee/Écran Rapports/Données présentes
+// spec: analyser-annee/Taux d'épargne/Aucun revenu
 #[test]
 fn rapports_affichent_heatmap_et_comparaison() {
     let mut rapport = RapportsData {
@@ -652,6 +657,10 @@ fn rapports_affichent_heatmap_et_comparaison() {
         "heatmap : {texte:?}"
     );
     assert!(texte.contains("Logement"), "catégorie : {texte:?}");
+    assert!(
+        !texte.contains("Taux d'épargne"),
+        "sans revenu, la ligne du taux disparaît : {texte:?}"
+    );
     assert!(
         texte.contains("Juil"),
         "en-tête de mois complet : {texte:?}"
@@ -3334,5 +3343,72 @@ fn saisie_rendu_liste_de_suggestions() {
     assert!(
         texte.contains("Carrefour City"),
         "candidat visible : {texte:?}"
+    );
+}
+
+// spec: importer-releve/Profils d'import cohérents avec le plan de comptes d'exemple/Profils livrés
+#[test]
+fn profils_import_ciblent_des_comptes_ouverts() {
+    let main = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/ledger/main.beancount");
+    let snapshot = rpa_core::Snapshot::load(&main).expect("ledger d'exemple chargeable");
+    let comptes: Vec<String> = snapshot
+        .accounts()
+        .into_iter()
+        .map(|compte| compte.account)
+        .collect();
+    let (config, resolution) = rpa_core::importer::charger_importers_pour_ledger(&main);
+    assert!(
+        resolution.avertissement.is_none(),
+        "importers.toml illisible : {:?}",
+        resolution.avertissement
+    );
+    assert_eq!(config.importers.len(), 9, "neuf profils livrés");
+    for profil in &config.importers {
+        assert!(
+            comptes.contains(&profil.account),
+            "profil {} cible {} absent du plan de comptes",
+            profil.name,
+            profil.account
+        );
+    }
+}
+
+#[test]
+fn dashboard_depassement_n_augmente_pas_le_solde_previsionnel() {
+    let mut donnees = (*donnees_test()).clone();
+    donnees.tableau_de_bord.solde_cc = Some(Decimal::new(100000, 2)); // 1 000,00
+    donnees.tableau_de_bord.reste_a_depenser = Decimal::new(-10000, 2); // −100,00
+
+    let area = Rect::new(0, 0, 120, 40);
+    let backend = TestBackend::new(area.width, area.height);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    let mut etat = dashboard::UiState::default();
+    terminal
+        .draw(|frame| {
+            dashboard::afficher(
+                frame,
+                area,
+                &donnees.tableau_de_bord,
+                &mut etat,
+                &mut Vec::new(),
+            );
+        })
+        .unwrap();
+    let texte: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|c| c.symbol().to_string())
+        .collect();
+
+    assert!(
+        texte.contains("1\u{202f}000,00 € − 0 € = 1\u{202f}000,00 €"),
+        "un dépassement déjà consommé ne change pas le prévisionnel : {texte:?}"
+    );
+    assert!(
+        !texte.contains("1\u{202f}100,00 €"),
+        "le dépassement ne doit pas être ajouté au solde : {texte:?}"
     );
 }

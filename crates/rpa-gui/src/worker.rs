@@ -92,6 +92,7 @@ impl TransactionImportee {
             tags: self.tags.join(" "),
             liens: self.liens.join(" "),
             lignes,
+            origines: Vec::new(),
         }
     }
 }
@@ -1375,30 +1376,48 @@ fn marquer_doublons(main: &Path, transactions: &[TransactionImportee]) -> Vec<bo
     let Ok(snapshot) = rpa_core::Snapshot::load(main) else {
         return vec![false; transactions.len()];
     };
-    let mut existants: Vec<(NaiveDate, String, Decimal)> = Vec::new();
+    // Clé complète : date, compte, montant, devise et libellé. Sans la devise
+    // ni le libellé, deux achats identiques le même jour étaient confondus
+    // avec un réimport (revue 0.2.2, M20).
+    let mut existants: Vec<(NaiveDate, String, Decimal, String, String)> = Vec::new();
     for entree in snapshot.entries() {
         let Directive::Transaction(t) = &entree.value else {
             continue;
         };
         for posting in &t.postings {
             if let Some(IncompleteAmount::Complete(a)) = &posting.value.units {
-                existants.push((t.date, posting.value.account.as_str().to_string(), a.number));
+                existants.push((
+                    t.date,
+                    posting.value.account.as_str().to_string(),
+                    a.number,
+                    a.currency.as_str().to_string(),
+                    t.narration.as_str().to_string(),
+                ));
             }
         }
     }
     transactions
         .iter()
-        .map(|t| {
-            let significatifs: Vec<&(String, Decimal, String)> =
-                t.postings.iter().filter(|(_, m, _)| !m.is_zero()).collect();
-            !significatifs.is_empty()
-                && significatifs.iter().all(|(compte, montant, _)| {
-                    existants
-                        .iter()
-                        .any(|(date, c, m)| *date == t.date && c == compte && m == montant)
-                })
-        })
+        .map(|t| est_doublon(&existants, t))
         .collect()
+}
+
+/// Clé d'une écriture déjà présente : date, compte, montant, devise, libellé.
+type CleDoublon = (NaiveDate, String, Decimal, String, String);
+
+fn est_doublon(existants: &[CleDoublon], t: &TransactionImportee) -> bool {
+    let significatifs: Vec<&(String, Decimal, String)> =
+        t.postings.iter().filter(|(_, m, _)| !m.is_zero()).collect();
+    !significatifs.is_empty()
+        && significatifs.iter().all(|(compte, montant, devise)| {
+            existants.iter().any(|(date, c, m, d, libelle)| {
+                *date == t.date
+                    && c == compte
+                    && m == montant
+                    && d == devise
+                    && libelle == &t.libelle
+            })
+        })
 }
 
 /// Extraction basique tiers/libellé depuis la narration.
@@ -1416,6 +1435,63 @@ fn extraire_tiers_libelle(narration: &str) -> (Option<String>, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn doublons_distinguent_libelle_et_devise() {
+        // spec: importer-releve/Détection des doublons/Deux achats identiques le même jour
+        let date: NaiveDate = "2026-04-10".parse().expect("date");
+        let existants: Vec<CleDoublon> = vec![
+            (
+                date,
+                "Expenses:Divers".to_string(),
+                Decimal::new(1000, 2),
+                "EUR".to_string(),
+                "Achat A".to_string(),
+            ),
+            (
+                date,
+                "Assets:Banque:CompteCourant".to_string(),
+                Decimal::new(-1000, 2),
+                "EUR".to_string(),
+                "Achat A".to_string(),
+            ),
+        ];
+        let mut t = TransactionImportee {
+            date,
+            flag: '*',
+            tiers: None,
+            libelle: "Achat B".to_string(),
+            tags: Vec::new(),
+            liens: Vec::new(),
+            postings: vec![
+                (
+                    "Expenses:Divers".to_string(),
+                    Decimal::new(1000, 2),
+                    "EUR".to_string(),
+                ),
+                (
+                    "Assets:Banque:CompteCourant".to_string(),
+                    Decimal::new(-1000, 2),
+                    "EUR".to_string(),
+                ),
+            ],
+            compte_cible: "Assets:Banque:CompteCourant".to_string(),
+            devise: "EUR".to_string(),
+            avertissements: Vec::new(),
+        };
+        assert!(
+            !est_doublon(&existants, &t),
+            "libellé différent → pas doublon"
+        );
+        t.libelle = "Achat A".to_string();
+        assert!(est_doublon(&existants, &t), "même écriture → doublon");
+        t.postings[0].2 = "USD".to_string();
+        t.postings[1].2 = "USD".to_string();
+        assert!(
+            !est_doublon(&existants, &t),
+            "devise différente → pas doublon"
+        );
+    }
 
     #[test]
     fn commit_refuse_un_ledger_charge_mais_invalide() {

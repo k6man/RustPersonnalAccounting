@@ -6,7 +6,8 @@ use rust_decimal_macros::dec;
 use rustledger_core::NaiveDate;
 
 use rpa_gui::saisie::{
-    Brouillon, LigneBrouillon, completer_comptes, completer_payees, parse_montant, parse_symboles,
+    Brouillon, LigneBrouillon, completer_comptes, completer_payees, depuis_ligne, parse_montant,
+    parse_symboles,
 };
 use rpa_gui::viewmodel::{InfoCompte, LigneJournal};
 
@@ -28,6 +29,7 @@ fn brouillon_complet() -> Brouillon {
                 montant: String::new(), // équilibrage
             },
         ],
+        ..Brouillon::default()
     }
 }
 
@@ -278,10 +280,14 @@ fn prefill_depuis_le_journal_round_trip() {
             rpa_gui::viewmodel::PostingVue {
                 compte: "Expenses:Alimentation:Restaurants".to_string(),
                 montant: Some((dec!(3.20), "EUR".to_string())),
+                prix: None,
+                cout: None,
             },
             rpa_gui::viewmodel::PostingVue {
                 compte: "Assets:Banque:CompteCourant".to_string(),
                 montant: None, // élidée dans le ledger
+                prix: None,
+                cout: None,
             },
         ],
         categories: "Expenses:Alimentation:Restaurants".to_string(),
@@ -398,4 +404,62 @@ fn empreinte_identifie_la_ligne() {
     assert_eq!(empreinte.date.to_string(), "2026-02-14");
     assert_eq!(empreinte.tiers, None);
     assert_eq!(empreinte.libelle, "Retrait");
+}
+
+#[test]
+fn edition_conserve_devise_prix_et_cout() {
+    // spec: saisir-transaction/Fidélité de l'édition/Édition d'une transaction en devise
+    // spec: saisir-transaction/Fidélité de l'édition/Prix et coût conservés
+    use rustledger_core::{
+        Amount, CostNumber, CostSpec, Currency, IncompleteAmount, PriceAnnotation,
+    };
+
+    use rpa_gui::viewmodel::PostingVue;
+
+    let prix = PriceAnnotation::unit(Amount::new(dec!(1.10), "EUR"));
+    let cout = CostSpec {
+        number: Some(CostNumber::PerUnit { value: dec!(1.00) }),
+        currency: Some(Currency::from("EUR")),
+        ..CostSpec::default()
+    };
+    let ligne = LigneJournal {
+        index: 0,
+        date: "2026-04-10".parse().expect("date"),
+        flag: '*',
+        tiers: None,
+        libelle: "Achat en devise".to_string(),
+        lignes_posting: vec![
+            PostingVue {
+                compte: "Expenses:Divers".to_string(),
+                montant: Some((dec!(90.00), "USD".to_string())),
+                prix: Some(Box::new(prix.clone())),
+                cout: None,
+            },
+            PostingVue {
+                compte: "Assets:Bank:Checking".to_string(),
+                montant: Some((dec!(-90.00), "USD".to_string())),
+                prix: None,
+                cout: Some(Box::new(cout.clone())),
+            },
+        ],
+        categories: String::new(),
+        tags: Vec::new(),
+        liens: Vec::new(),
+        fichier: String::new(),
+        ligne: 1,
+        montant: Some(dec!(90.00)),
+    };
+
+    let brouillon = depuis_ligne(&ligne);
+    assert_eq!(brouillon.lignes[0].montant, "90.00 USD");
+    assert_eq!(brouillon.lignes[1].montant, "-90.00 USD");
+
+    let transaction = brouillon.vers_transaction().expect("conversion");
+    let premier = &transaction.postings[0];
+    assert_eq!(premier.value.price.as_deref(), Some(&prix));
+    assert_eq!(transaction.postings[1].value.cost.as_deref(), Some(&cout));
+    let IncompleteAmount::Complete(amount) = premier.value.units.as_ref().expect("unités") else {
+        panic!("unités complètes attendues");
+    };
+    assert_eq!(amount.currency.as_str(), "USD");
 }

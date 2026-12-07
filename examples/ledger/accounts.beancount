@@ -5,6 +5,12 @@
 
 # ---- Actifs -----------------------------------------------------------------
 2024-01-01 open Assets:Banque:CompteCourant
+# Comptes cibles des profils d'import (bac à sable de l'écran Import) :
+# chaque `account` d'importers.toml doit être ouvert ici.
+2024-01-01 open Assets:Boursorama:Cheque
+2024-01-01 open Assets:LCL:CompteCourant
+2024-01-01 open Assets:BNP:CompteCourant
+2024-01-01 open Assets:Bank:Checking
 
 # Plafonds réglementaires en métadonnées : lues par la GUI pour les jauges
 # d'alerte (approche/dépassement). Convention `ceiling:` documentée dans docs/ADR-005.
@@ -16,6 +22,9 @@
 # ---- Épargne bloquée (PEE, Assurance Vie, etc.) -------------------------------
 2024-01-01 open Assets:Epargne:Bloque:PEE
 2024-01-01 open Assets:Epargne:Bloque:AssuranceVie
+
+# ---- Passifs ----------------------------------------------------------------
+2024-01-01 open Liabilities:CreditMutuel:Visa
 
 # ---- Équité -----------------------------------------------------------------
 2024-01-01 open Equity:Soldes-Ouverture

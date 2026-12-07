@@ -31,6 +31,7 @@ fn brouillon_courses(date: &str, montant: &str, libelle: &str) -> Brouillon {
                 montant: String::new(), // équilibrage automatique explicite
             },
         ],
+        ..Brouillon::default()
     }
 }
 
