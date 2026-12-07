@@ -189,6 +189,34 @@ fn lien_ofx_conserve_jusqu_au_brouillon() {
     );
 }
 
+#[test]
+fn entete_guillemets_echappes_et_chaine_non_refermee() {
+    // Guillemets échappés : la chaîne garde ses guillemets, et le `^` qu'elle
+    // contient reste du texte — seul le lien hors chaîne est retenu.
+    let sortie = concat!(
+        "2026-04-21 * \"TIERS \\\"DIT\\\"\" \"CB \\\"SPECIAL\\\" ^PASUNLIEN\" ^ofx-CM-20260421-1\n",
+        "  Assets:Boursorama:Cheque   -7.00 EUR\n",
+        "  Expenses:Unknown\n",
+    );
+    let (transactions, _) = parser_sortie_beancount(sortie, &profil()).expect("parsing");
+    let t = &transactions[0];
+    assert_eq!(t.tiers.as_deref(), Some("TIERS \"DIT\""));
+    assert_eq!(t.libelle, "CB \"SPECIAL\" ^PASUNLIEN");
+    assert_eq!(t.liens, vec!["ofx-CM-20260421-1".to_string()]);
+
+    // Chaîne non refermée : le texte lu reste le libellé, sans lien inventé.
+    let sortie = concat!(
+        "2026-04-22 * \"LIBELLE INCOMPLET\n",
+        "  Assets:Boursorama:Cheque   -8.00 EUR\n",
+        "  Expenses:Unknown\n",
+    );
+    let (transactions, _) = parser_sortie_beancount(sortie, &profil()).expect("parsing");
+    let t = &transactions[0];
+    assert_eq!(t.tiers, None);
+    assert_eq!(t.libelle, "LIBELLE INCOMPLET");
+    assert!(t.liens.is_empty(), "aucun lien dans une chaîne ouverte");
+}
+
 // ------------------------------------------------------------ état écran ---
 
 // spec: importer-releve/État de l'écran Import/Refus d'extraction affiché
