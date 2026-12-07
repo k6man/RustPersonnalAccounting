@@ -1872,6 +1872,38 @@ mod tests {
         );
     }
 
+    // spec: ouvrir-ledger/Worker unique et rechargement automatique/Répertoire du ledger absent
+    #[test]
+    fn demarrage_sur_un_repertoire_absent_affiche_la_banniere() {
+        let mut app = app_test();
+        assert!(
+            !app.main.parent().expect("répertoire du ledger").exists(),
+            "le cas testé est un répertoire absent"
+        );
+
+        // `App::new` démarre le worker et le watcher réels : sans répertoire, la
+        // surveillance se désactive et le chargement échoue sans panique. L'échec
+        // doit atterrir en bannière, pas laisser l'écran en attente.
+        let avant = rendu_app(&mut app);
+        assert!(
+            !avant.contains("Erreur :"),
+            "aucune bannière avant le verdict du worker : {avant:?}"
+        );
+
+        let outcome = app
+            .outcome_rx
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .expect("le worker répond même sans répertoire");
+        app.traiter_outcome(outcome);
+
+        let texte = rendu_app(&mut app);
+        assert!(
+            texte.contains("Erreur :"),
+            "bannière d'erreur attendue : {texte:?}"
+        );
+        assert!(!app.en_chargement, "l'écran n'attend plus un chargement");
+    }
+
     // spec: ouvrir-ledger/Bannière d'erreurs et échec de chargement/Échec au rechargement
     #[test]
     fn echec_au_rechargement_conserve_l_etat_precedent() {

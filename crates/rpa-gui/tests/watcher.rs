@@ -76,8 +76,9 @@ fn rafale_de_rechargements_produit_un_seul_chargement() {
 #[test]
 fn repertoire_absent_desactive_la_surveillance_sans_panique() {
     // Dossier jamais créé : la surveillance se désactive au lieu de paniquer,
-    // et rien ne part (aucun Reload fantôme). La bannière de démarrage est
-    // couverte par `app::tests::echec_au_demarrage_affiche_le_message`.
+    // et rien ne part (aucun Reload fantôme). Le démarrage de l'application
+    // sur ce même cas, bannière comprise, est couvert par
+    // `app::tests::demarrage_sur_un_repertoire_absent_affiche_la_banniere`.
     let main = std::env::temp_dir()
         .join(format!("rpa-watcher-absent-{}", std::process::id()))
         .join("main.beancount");
