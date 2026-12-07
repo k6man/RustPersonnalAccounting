@@ -191,9 +191,14 @@ de dépendance sans effet de comportement. **En cas de doute, ouvrez un change.*
 - **`KeyEventKind::Press` filtré** dans `App::run` : sans filtre, les
   terminaux/OS qui émettent Press+Release traitent chaque touche deux fois.
 - **Routing clavier par priorité** : modale de confirmation > Ctrl+1..9 /
-  F1..F9 > écran actif > commandes globales (q/r/l/Esc). Les écrans à champ texte
-  (Saisie, Git) et les éditeurs (posting, cellule budgétaire) consomment
-  **toutes** les touches — les lettres r/l/e/x y sont du texte.
+  F1..F9 > écran actif > commandes globales. `q` et Ctrl+C priment sur
+  l'écran sauf saisie de texte active (Saisie, champ message Git, filtre
+  Journal, éditions Budget/Import/Épargne) ; sur Git, le bouton Commit ne
+  capture pas `q`. Pour `r`/`l`/`n`, une commande locale de l'écran prime sur
+  la globale (Journal : `r` filtres, `l` panneau ; Git : `r` statut ; Import :
+  `r` profils, `l` profil suivant ; Épargne : `n` enveloppe). Les éditeurs
+  (posting, cellule budgétaire) consomment **toutes** les touches — les
+  lettres r/l/e/x y sont du texte.
 - **Colonnes de `Table`** : le `column_spacing` est soustrait **avant** la
   répartition (vérifié dans les sources épinglées 0.26.3,
   `widgets/table/table.rs`) ; pour une grille large →

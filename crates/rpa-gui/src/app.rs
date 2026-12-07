@@ -396,6 +396,26 @@ impl App {
         }
     }
 
+    /// `true` quand la frappe doit aller à un champ texte et non aux
+    /// commandes globales. Sur Git, seul le champ message capture `q` : le
+    /// bouton Commit n'est pas une saisie.
+    fn saisie_texte_active(&self) -> bool {
+        match Onglet::TOUS.get(self.ecran_actif).copied() {
+            Some(Onglet::Saisie) => true,
+            Some(Onglet::Git) => self.git.champ_actif == git::ChampGit::Message,
+            Some(Onglet::Journal) => self.journal.champ_filtre_actif.is_some(),
+            Some(Onglet::Budget) => {
+                self.budget.edition.is_some()
+                    || self.budget.edition_commentaire.is_some()
+                    || self.budget.confirmation.is_some()
+                    || self.budget.duplication.is_some()
+            }
+            Some(Onglet::Import) => self.import.correction.is_some(),
+            Some(Onglet::EpargneAllocations) => self.epargne_allocations.edition.is_some(),
+            _ => false,
+        }
+    }
+
     fn on_key(&mut self, key: KeyEvent) -> bool {
         // Ctrl+C : quitter (convention terminal), au-dessus de tout, y
         // compris de la modale de confirmation ci-dessous.
@@ -443,9 +463,16 @@ impl App {
             return false;
         }
 
+        // q quitte partout sauf saisie de texte active. Placé après la
+        // modale et les onglets pour qu'ils gardent la priorité ; Ctrl+C est
+        // traité plus haut, au-dessus de tout.
+        if key.code == KeyCode::Char('q') && !self.saisie_texte_active() {
+            return true;
+        }
+
         // Délégation par écran actif. Les écrans avec champ texte (Saisie,
-        // Git) consomment TOUTES les touches : les lettres q/r/l y sont du
-        // texte, pas des commandes globales.
+        // message Git) et les éditeurs consomment TOUTES les touches : les
+        // lettres q/r/l y sont du texte, pas des commandes globales.
         if self.ecran_actif == Onglet::TableauDeBord.index() {
             // ↑/↓ et Page↑/Page↓ font défiler le tableau « Budget vs
             // réel » ; les autres touches restent globales (q, r, l, Esc).
@@ -748,15 +775,12 @@ impl App {
                 }
                 return false;
             }
-            if self.journal.champ_filtre_actif.is_none() && key.modifiers.is_empty() {
-                match key.code {
-                    KeyCode::Char('q') => return true,
-                    KeyCode::Char('l') => {
-                        self.params_ledger = !self.params_ledger;
-                        return false;
-                    }
-                    _ => {}
-                }
+            if self.journal.champ_filtre_actif.is_none()
+                && key.modifiers.is_empty()
+                && key.code == KeyCode::Char('l')
+            {
+                self.params_ledger = !self.params_ledger;
+                return false;
             }
         }
 
@@ -807,7 +831,6 @@ impl App {
 
         // Commandes globales (hors écrans à champ texte et hors panneau Ledger).
         match key.code {
-            KeyCode::Char('q') => return true,
             KeyCode::Esc => {
                 // Esc = retour au tableau de bord, JAMAIS quitter (l'écran
                 // Saisie et l'éditeur de cellule Budget interceptent Esc
@@ -1578,6 +1601,7 @@ mod tests {
 
     #[test]
     fn q_quitte_depuis_le_journal() {
+        // spec: naviguer-application/q quitte depuis tout écran/q depuis le Journal
         let mut app = app_test();
         app.ecran_actif = Onglet::Journal.index();
         assert!(
@@ -1603,12 +1627,111 @@ mod tests {
 
     #[test]
     fn q_dans_un_filtre_reste_du_texte() {
+        // spec: naviguer-application/q quitte depuis tout écran/q dans un filtre du Journal
         let mut app = app_test();
         app.ecran_actif = Onglet::Journal.index();
         app.journal.champ_filtre_actif = Some(crate::views::journal::ChampFiltre::Texte);
 
         assert!(!app.on_key(touche(KeyCode::Char('q'))), "q ne quitte pas");
         assert_eq!(app.journal.filtre.texte, "q", "q est saisi dans le filtre");
+    }
+
+    #[test]
+    fn q_quitte_depuis_l_import() {
+        // spec: naviguer-application/q quitte depuis tout écran/q depuis l'Import
+        let mut app = app_test();
+        app.ecran_actif = Onglet::Import.index();
+        app.import.correction = None;
+
+        assert!(
+            app.on_key(touche(KeyCode::Char('q'))),
+            "q quitte depuis l'import hors correction"
+        );
+    }
+
+    #[test]
+    fn q_quitte_depuis_l_epargne() {
+        // spec: naviguer-application/q quitte depuis tout écran/q depuis Épargne
+        let mut app = app_test();
+        app.ecran_actif = Onglet::EpargneAllocations.index();
+        app.epargne_allocations.edition = None;
+
+        assert!(
+            app.on_key(touche(KeyCode::Char('q'))),
+            "q quitte depuis Épargne hors édition"
+        );
+    }
+
+    #[test]
+    fn q_quitte_depuis_git_bouton_commit() {
+        let mut app = app_test();
+        app.ecran_actif = Onglet::Git.index();
+        app.git.champ_actif = git::ChampGit::Commit;
+
+        assert!(
+            app.on_key(touche(KeyCode::Char('q'))),
+            "le bouton Commit ne capture pas q"
+        );
+    }
+
+    #[test]
+    fn q_dans_le_message_git_reste_du_texte() {
+        let mut app = app_test();
+        app.ecran_actif = Onglet::Git.index();
+        app.git.champ_actif = git::ChampGit::Message;
+
+        assert!(
+            !app.on_key(touche(KeyCode::Char('q'))),
+            "le champ message capture q"
+        );
+        assert_eq!(app.git.message.value, "q", "q est saisi dans le message");
+    }
+
+    #[test]
+    fn lettre_dans_un_champ_de_saisie_reste_du_texte() {
+        // spec: naviguer-application/Routage clavier par priorité/Lettre tapée dans un champ
+        let mut app = app_test();
+        app.ecran_actif = Onglet::Saisie.index();
+        app.saisie.champ_actif = saisie::Champ::Tiers;
+
+        assert!(
+            !app.on_key(touche(KeyCode::Char('q'))),
+            "q ne quitte pas la Saisie"
+        );
+        assert_eq!(app.saisie.brouillon.tiers, "q", "q est saisi dans le champ");
+    }
+
+    #[test]
+    fn r_et_l_sont_locaux_au_journal() {
+        // spec: naviguer-application/Routage clavier par priorité/Commande locale prioritaire
+        let mut app = app_test();
+        app.ecran_actif = Onglet::Journal.index();
+        app.journal.filtre.texte = "courses".to_string();
+
+        assert!(!app.on_key(touche(KeyCode::Char('r'))), "r ne quitte pas");
+        assert!(
+            app.journal.filtre.texte.is_empty(),
+            "r réinitialise les filtres du Journal"
+        );
+        assert_eq!(app.ecran_actif, Onglet::Journal.index());
+
+        assert!(!app.on_key(touche(KeyCode::Char('l'))), "l ne quitte pas");
+        assert!(app.params_ledger, "l ouvre le panneau Ledger");
+        assert_eq!(app.ecran_actif, Onglet::Journal.index());
+    }
+
+    #[test]
+    fn n_depuis_le_tableau_de_bord_ouvre_la_saisie() {
+        // spec: naviguer-application/Routage clavier par priorité/Commande globale de repli
+        let mut app = app_test();
+
+        assert!(!app.on_key(touche(KeyCode::Char('n'))), "n ne quitte pas");
+        assert_eq!(app.ecran_actif, Onglet::Saisie.index());
+        assert!(!app.saisie_en_vol, "brouillon local, pas en vol");
+        assert!(
+            app.saisie.brouillon.libelle.is_empty(),
+            "le brouillon est vierge"
+        );
     }
 
     #[test]
