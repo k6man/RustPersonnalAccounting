@@ -702,6 +702,93 @@ fn saisie_plus_est_du_texte_dans_le_libelle() {
     assert_eq!(etat.nb_postings(), avant + 1);
 }
 
+// spec: saisir-transaction/Fidélité de l'édition/Ligne modifiée sans héritage
+#[test]
+fn saisie_suppression_de_ligne_ne_deplace_pas_les_annotations() {
+    use rustledger_core::{MetaMap, MetaValue, PostingComments};
+
+    // Deux postings jumeaux (même compte, même montant), le premier annoté :
+    // les raccourcis de la vue doivent garder les origines alignées, sinon
+    // les annotations du supprimé migrent sur le survivant.
+    let mut meta = MetaMap::default();
+    meta.insert(
+        "idon".to_string(),
+        MetaValue::String("2026-0001".to_string()),
+    );
+    let ligne = LigneJournal {
+        index: 0,
+        date: "2026-04-10".parse().expect("date"),
+        flag: '*',
+        tiers: None,
+        libelle: "Achat annote".to_string(),
+        lignes_posting: vec![
+            PostingVue {
+                compte: "Expenses:Divers".to_string(),
+                montant: Some((dec!(12.00), "EUR".to_string())),
+                meta,
+                comments: PostingComments::from_parts(vec!["note de ligne".to_string()], vec![]),
+                ..PostingVue::default()
+            },
+            PostingVue {
+                compte: "Expenses:Divers".to_string(),
+                montant: Some((dec!(12.00), "EUR".to_string())),
+                ..PostingVue::default()
+            },
+            PostingVue {
+                compte: "Assets:Banque:CompteCourant".to_string(),
+                montant: None,
+                ..PostingVue::default()
+            },
+        ],
+        categories: String::new(),
+        tags: Vec::new(),
+        liens: Vec::new(),
+        fichier: String::new(),
+        ligne: 1,
+        montant: Some(dec!(12.00)),
+    };
+
+    let mut etat = saisie::UiState::modification(&ligne);
+    etat.champ_actif = saisie::Champ::Postings;
+    let initial = etat.nb_postings();
+
+    // « + » ajoute une ligne sans origine, et garde les deux vecteurs alignés.
+    etat.on_key(key(KeyCode::Char('+'), KeyModifiers::NONE), &[], &[]);
+    assert_eq!(etat.nb_postings(), initial + 1);
+    assert_eq!(
+        etat.brouillon.origines.len(),
+        etat.brouillon.lignes.len(),
+        "les origines suivent les lignes"
+    );
+    assert_eq!(
+        etat.brouillon.origines.last(),
+        Some(&None),
+        "ligne ajoutée sans origine"
+    );
+
+    // « × » supprime la ligne sélectionnée et son origine.
+    etat.posting_selectionne = 0;
+    etat.on_key(key(KeyCode::Char('×'), KeyModifiers::NONE), &[], &[]);
+    assert_eq!(etat.nb_postings(), initial, "« × » retire une ligne");
+    assert_eq!(
+        etat.brouillon.origines.len(),
+        etat.brouillon.lignes.len(),
+        "les origines restent alignées après suppression"
+    );
+
+    let transaction = etat.brouillon.vers_transaction().expect("conversion");
+    let survivant = &transaction.postings[0].value;
+    assert!(
+        survivant.meta.is_empty(),
+        "annotation du posting supprimé non migrée : {:?}",
+        survivant.meta
+    );
+    assert!(
+        survivant.comments.is_empty(),
+        "commentaire du posting supprimé non migré"
+    );
+}
+
 // spec: saisir-transaction/Validation de forme/Aucun montant saisi
 #[test]
 fn saisie_refuse_un_brouillon_sans_aucun_montant() {

@@ -512,7 +512,7 @@ impl UiState {
             }
             KeyCode::Char('+') => {
                 // Ajoute une ligne de posting (raccourci hors champ texte).
-                self.brouillon.lignes.push(LigneBrouillon::default());
+                self.brouillon.ajouter_ligne();
                 self.posting_selectionne = self.brouillon.lignes.len() - 1;
                 self.champ_actif = Champ::Postings;
                 None
@@ -525,7 +525,7 @@ impl UiState {
             KeyCode::Char('×') | KeyCode::Char('x') => {
                 // Supprimer la ligne de posting sélectionnée.
                 if !self.brouillon.lignes.is_empty() {
-                    self.brouillon.lignes.remove(self.posting_selectionne);
+                    self.brouillon.supprimer_ligne(self.posting_selectionne);
                     if self.posting_selectionne >= self.brouillon.lignes.len() {
                         self.posting_selectionne = self.brouillon.lignes.len().saturating_sub(1);
                     }

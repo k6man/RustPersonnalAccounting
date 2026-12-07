@@ -60,8 +60,32 @@ pub struct Brouillon {
     pub liens: String,
     pub lignes: Vec<LigneBrouillon>,
     /// Postings d'origine (édition depuis le journal), alignés sur `lignes` :
-    /// `None` pour une ligne ajoutée à la main. Vide hors édition.
+    /// `origines[i]` décrit `lignes[i]`, `None` pour une ligne ajoutée à la
+    /// main. Les deux vecteurs avancent ensemble — voir [`Self::ajouter_ligne`]
+    /// et [`Self::supprimer_ligne`]. Vide hors édition.
     pub origines: Vec<Option<PostingOrigine>>,
+}
+
+impl Brouillon {
+    /// Ajoute une ligne de posting vide, sans origine : rien à rejouer.
+    pub fn ajouter_ligne(&mut self) {
+        self.lignes.push(LigneBrouillon::default());
+        self.origines.resize(self.lignes.len(), None);
+    }
+
+    /// Supprime la ligne `index` avec son origine. Sans cela les origines se
+    /// décaleraient, et la ligne suivante hériterait des annotations de la
+    /// ligne supprimée dès que compte et montant coïncident.
+    pub fn supprimer_ligne(&mut self, index: usize) {
+        if index >= self.lignes.len() {
+            return;
+        }
+        self.lignes.remove(index);
+        if index < self.origines.len() {
+            self.origines.remove(index);
+        }
+        self.origines.resize(self.lignes.len(), None);
+    }
 }
 
 /// Empreinte d'identification d'une transaction existante : l'index d'entrée
@@ -309,6 +333,9 @@ pub fn depuis_ligne(ligne: &LigneJournal) -> Brouillon {
             compte: posting.compte.clone(),
             montant: montant.clone(),
         });
+        // Une ligne d'équilibrage n'a pas d'origine rejouable : son montant
+        // est recalculé à l'écriture, donc le garde compte + montant ne peut
+        // pas l'identifier.
         origines.push((!montant.is_empty()).then(|| PostingOrigine {
             compte: posting.compte.clone(),
             montant,

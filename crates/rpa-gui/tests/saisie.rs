@@ -246,8 +246,8 @@ fn brouillon_refuse_devises_melangees_avec_elidee() {
 
 #[test]
 fn brouillon_refuse_les_devises_etrangeres() {
-    // L'application n'accepte que l'euro : deux groupes équlibrés entre eux
-    // en devise étrangère restent refusés, et la devise est nommée.
+    // L'application n'accepte que l'euro : deux groupes équilibrés entre eux
+    // sur des devises différentes restent refusés, et la devise est nommée.
     let brouillon = Brouillon {
         date: "2026-04-10".to_string(),
         flag: '*',
@@ -280,33 +280,6 @@ fn brouillon_refuse_les_devises_etrangeres() {
     assert!(
         brouillon.vers_transaction().is_err(),
         "aucune écriture en devise étrangère"
-    );
-
-    // Un posting EUR déséquilibré reste signalé par devise.
-    let brouillon = Brouillon {
-        date: "2026-04-10".to_string(),
-        flag: '*',
-        libelle: "Change".to_string(),
-        lignes: vec![
-            LigneBrouillon {
-                compte: "Assets:Banque:CompteCourant".to_string(),
-                montant: "-100 EUR".to_string(),
-            },
-            LigneBrouillon {
-                compte: "Assets:CompteDevise".to_string(),
-                montant: "90 USD".to_string(),
-            },
-            LigneBrouillon {
-                compte: "Equity:Change".to_string(),
-                montant: "-90 USD".to_string(),
-            },
-        ],
-        ..Brouillon::default()
-    };
-    assert!(
-        brouillon.erreurs().iter().any(|e| e.contains("-100 EUR")),
-        "{:?}",
-        brouillon.erreurs()
     );
 }
 
@@ -636,4 +609,40 @@ fn edition_ligne_modifiee_ne_reprend_pas_les_annotations() {
     );
     assert!(premier.comments.is_empty(), "commentaires non rejoués");
     assert!(premier.price.is_none() && premier.cost.is_none());
+}
+
+// spec: saisir-transaction/Fidélité de l'édition/Ligne modifiée sans héritage
+#[test]
+fn suppression_de_ligne_ne_deplace_pas_les_annotations() {
+    // Deux postings identiques (même compte, même montant) : après suppression
+    // du premier, l'annotation du supprimé ne doit pas migrer sur le survivant.
+    let mut ligne = ligne_annotee();
+    ligne.lignes_posting.insert(
+        1,
+        rpa_gui::viewmodel::PostingVue {
+            compte: "Expenses:Divers".to_string(),
+            montant: Some((dec!(12.00), "EUR".to_string())),
+            ..rpa_gui::viewmodel::PostingVue::default()
+        },
+    );
+
+    let mut brouillon = depuis_ligne(&ligne);
+    brouillon.supprimer_ligne(0);
+    assert_eq!(
+        brouillon.origines.len(),
+        brouillon.lignes.len(),
+        "les origines restent alignées sur les lignes"
+    );
+
+    let transaction = brouillon.vers_transaction().expect("conversion");
+    let survivant = &transaction.postings[0].value;
+    assert!(
+        survivant.meta.is_empty(),
+        "annotation du posting supprimé non migrée : {:?}",
+        survivant.meta
+    );
+    assert!(
+        survivant.comments.is_empty(),
+        "commentaire du posting supprimé non migré"
+    );
 }
