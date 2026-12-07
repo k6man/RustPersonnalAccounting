@@ -22,6 +22,7 @@ fn budget_directives(snapshot: &Snapshot) -> Vec<Directive> {
 }
 
 #[test]
+// spec: piloter-budget/Compatibilité Fava/Round-trip
 fn set_cell_meme_valeur_fichier_octet_par_octet_identique() {
     let main = ledger_copy();
     let scratch = main.parent().unwrap().parent().unwrap().to_path_buf();

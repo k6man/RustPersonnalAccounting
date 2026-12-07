@@ -8,7 +8,7 @@ mod common;
 use rpa_budget::{commentaires, set_comment};
 use rpa_core::Snapshot;
 
-use common::{budget_text, cleanup, ledger_copy};
+use common::{budget_file_of, budget_text, cleanup, ledger_copy};
 
 const COURSES: &str = "Expenses:Alimentation:Courses";
 
@@ -141,6 +141,53 @@ fn set_comment_refuse_sans_directive_et_preserve_les_autres() {
     assert_eq!(
         map.get("Expenses:Assurances").map(String::as_str),
         Some("assurances")
+    );
+
+    cleanup(&scratch);
+}
+
+#[test]
+// spec: piloter-budget/Commentaires de lignes budgétaires/Commentaire multi-lignes édité à la main
+fn commentaire_multi_lignes_lu_joint_puis_reecrit_sur_une_ligne() {
+    let main = ledger_copy();
+    let scratch = main.parent().unwrap().parent().unwrap().to_path_buf();
+    let cible = "2026-01-01 custom \"budget\" Expenses:Alimentation:Courses";
+    let path = budget_file_of(&main, 2026);
+    let texte = std::fs::read_to_string(&path).expect("budget");
+    let directive = texte
+        .lines()
+        .find(|ligne| ligne.starts_with(cible))
+        .expect("directive Courses")
+        .to_string();
+    // Édition manuelle : deux lignes `;` contiguës au-dessus de la directive.
+    std::fs::write(
+        &path,
+        texte.replacen(
+            &directive,
+            &format!("; première ligne\n; seconde ligne\n{directive}"),
+            1,
+        ),
+    )
+    .expect("édition manuelle");
+
+    let snapshot = Snapshot::load(&main).expect("copie valide");
+    let lu = budget_text(&main, 2026);
+    assert_eq!(
+        commentaires(&lu).get(COURSES).map(String::as_str),
+        Some("première ligne seconde ligne"),
+        "lecture : lignes contiguës jointes"
+    );
+
+    set_comment(&snapshot, 2026, COURSES, "note unique").expect("réécriture");
+    let apres = budget_text(&main, 2026);
+    assert_eq!(apres.matches("; note unique").count(), 1, "une seule ligne");
+    assert!(
+        !apres.contains("première ligne") && !apres.contains("seconde ligne"),
+        "les anciennes lignes sont remplacées"
+    );
+    assert_eq!(
+        commentaires(&apres).get(COURSES).map(String::as_str),
+        Some("note unique")
     );
 
     cleanup(&scratch);

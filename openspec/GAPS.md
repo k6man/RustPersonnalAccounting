@@ -6,13 +6,18 @@ Mis à jour le 2026-12-07.
 ## Ouverts
 
 - **Traçabilité spec → test incomplète** : specs et changes ouverts comptent 250 scénarios pour
-  220 clés marquées `// spec: …`. La règle est désormais vérifiable (`just verifier-specs`, intégré à
-  `just check`) mais la dette reste : les 30 scénarios sans marqueur sont listés dans
+  230 clés marquées `// spec: …`. La règle est désormais vérifiable (`just verifier-specs`, intégré à
+  `just check`) mais la dette reste : les 20 scénarios sans marqueur sont listés dans
   `openspec/specs-tests-non-couverts.txt`. La liste ne peut que rétrécir : reste à écrire les
   tests manquants (ou à marquer les tests existants) puis à vider la liste.
 
 ## Historique
 
+- **2026-12-07 — parcours Budget couvert** : les 10 scénarios de `piloter-budget` sont tracés
+  (marqueurs sur le prorata mi-mois, le round-trip à valeur égale, le commentaire non adjacent et le
+  rollover en dépassement ; tests nouveaux pour le mois invalide, le poste sans directive, le réel
+  avant début d'effet, le mois sous le budget, le commentaire multi-lignes et le budget d'épargne
+  avec intérêts). Dette : 230 couverts, 20 sans marqueur (`couvrir-piloter-budget`).
 - **2026-12-07 — parcours Journal couvert, molette bornée à la page** : les 7 scénarios de
   `parcourir-journal` sont tracés (marqueurs sur molette, Page↑↓ et empreinte introuvable ; tests
   nouveaux pour 50/100 transactions, annulation de la suppression, recalage de page après filtre et

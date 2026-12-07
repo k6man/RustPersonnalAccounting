@@ -325,6 +325,17 @@ mod tests {
     }
 
     #[test]
+    // spec: piloter-budget/Calendrier sûr/Mois invalide
+    fn mois_hors_1_a_12_retourne_none() {
+        assert!(month_start(2026, 0).is_none(), "mois 0");
+        assert!(month_start(2026, 13).is_none(), "mois 13");
+        assert_eq!(
+            month_start(2026, 2),
+            Some(NaiveDate::new(2026, 2, 1).expect("février"))
+        );
+    }
+
+    #[test]
     fn mois_zero_n_a_pas_de_borne_suivante() {
         assert!(month_start_exclusive(2026, 0).is_none());
         assert!(month_start_exclusive(2026, 13).is_none());

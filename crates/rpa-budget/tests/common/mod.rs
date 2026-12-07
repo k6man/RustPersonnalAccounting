@@ -44,6 +44,17 @@ pub fn spend(date: &str, account: &str, amount: Decimal) -> Directive {
     )
 }
 
+/// Transaction d'intérêts crédités : `Assets:Eparne:…` +montant /
+/// `Income:Interets` −montant (le réel d'un compte d'épargne budgété).
+pub fn interets(date: &str, account: &str, amount: Decimal) -> Directive {
+    Directive::Transaction(
+        Transaction::new(date.parse::<NaiveDate>().expect("date ISO"), "interets")
+            .with_flag('*')
+            .with_synthesized_posting(Posting::new(account, Amount::new(amount, "EUR")))
+            .with_synthesized_posting(Posting::new("Income:Interets", Amount::new(-amount, "EUR"))),
+    )
+}
+
 /// Copie du répertoire ledger dans un scratch ; retourne le chemin du
 /// `main.beancount` de la copie (aucun test ne touche au ledger réel).
 pub fn ledger_copy() -> PathBuf {

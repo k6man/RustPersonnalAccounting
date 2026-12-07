@@ -90,13 +90,21 @@ mod tests {
     }
 
     #[test]
-    fn separateur_vide_casse_le_rattachement() {
-        let texte = concat!(
+    // spec: piloter-budget/Commentaires de lignes budgétaires/Commentaire non adjacent
+    fn separateur_vide_ou_diese_casse_le_rattachement() {
+        let apres_blanc = concat!(
             "; note libre, pas collée\n",
             "\n",
             "2026-01-01 custom \"budget\" Expenses:Logement:Loyer \"monthly\" 1050.00 EUR\n",
         );
-        assert!(commentaires(texte).is_empty(), "un blanc sépare");
+        assert!(commentaires(apres_blanc).is_empty(), "un blanc sépare");
+
+        let apres_diese = concat!(
+            "; note libre, pas collée\n",
+            "# en-tête intercalé\n",
+            "2026-01-01 custom \"budget\" Expenses:Logement:Loyer \"monthly\" 1050.00 EUR\n",
+        );
+        assert!(commentaires(apres_diese).is_empty(), "un # sépare");
     }
 
     #[test]

@@ -9,7 +9,7 @@ use rust_decimal_macros::dec;
 use rpa_budget::{BudgetGrid, GridCell, RolloverSeries, duplicate_year, grid};
 use rustledger_core::{AccountTypes, Directive};
 
-use common::{budget, open, spend};
+use common::{budget, interets, open, spend};
 
 /// Mini-ledger : opens + directives passées.
 fn base() -> Vec<Directive> {
@@ -75,6 +75,7 @@ fn supersession_en_cours_de_mois_split_pro_rata() {
 }
 
 #[test]
+// spec: piloter-budget/Grille postes × 12 mois/Directive datée en milieu de mois
 fn directive_datee_en_milieu_de_mois_pro_rata() {
     // Un budget mensuel de 300.00 daté du 11 avril (sans directive au 1er) :
     // avril = 300×20/30 = 200.00, mai = 300.00.
@@ -134,6 +135,80 @@ fn reel_mensuel_et_fraction_consommee() {
 }
 
 #[test]
+// spec: piloter-budget/Grille postes × 12 mois/Poste sans directive en vigueur
+fn poste_sans_directive_en_vigueur_vaut_zero() {
+    let mut directives = base();
+    directives.push(budget(
+        "2026-03-01",
+        "Expenses:Test",
+        "monthly",
+        dec!(120.00),
+    ));
+
+    let types = AccountTypes::default();
+    let grid = BudgetGrid::build(&directives, &types, 2026);
+    let row = grid.row("Expenses:Test").expect("ligne budget");
+    assert_eq!(row.cells[0].budgeted, dec!(0), "janvier : rien en force");
+    assert_eq!(row.cells[1].budgeted, dec!(0), "février : rien en force");
+    assert_eq!(
+        row.cells[2].budgeted,
+        dec!(120.00),
+        "mars : budget en vigueur"
+    );
+}
+
+#[test]
+// spec: piloter-budget/Grille postes × 12 mois/Réel avant le début d'effet
+fn reel_avant_le_debut_d_effet_n_est_pas_compte() {
+    let mut directives = base();
+    // Budget en vigueur le 15 mars ; une dépense du 5 mars est dans la même
+    // fenêtre mensuelle mais précède le début d'effet : elle ne compte pas.
+    directives.push(budget(
+        "2026-03-15",
+        "Expenses:Test",
+        "monthly",
+        dec!(300.00),
+    ));
+    directives.push(spend("2026-03-05", "Expenses:Test", dec!(10.00)));
+    directives.push(spend("2026-03-20", "Expenses:Test", dec!(20.00)));
+
+    let types = AccountTypes::default();
+    let grid = BudgetGrid::build(&directives, &types, 2026);
+    let row = grid.row("Expenses:Test").expect("ligne budget");
+    assert_eq!(
+        row.cells[2].actual,
+        dec!(20.00),
+        "la dépense du 5 mars précède le début d'effet (sans le filtre : 30)"
+    );
+}
+
+#[test]
+// spec: piloter-budget/Budget d'épargne/Compte d'épargne budgété
+fn compte_epargne_budgete_inclut_les_interets_dans_le_reel() {
+    let directives = vec![
+        budget(
+            "2026-01-01",
+            "Assets:Eparne:LivretA",
+            "monthly",
+            dec!(200.00),
+        ),
+        interets("2026-01-31", "Assets:Eparne:LivretA", dec!(5.00)),
+    ];
+
+    let types = AccountTypes::default();
+    let grid = BudgetGrid::build(&directives, &types, 2026);
+    let row = grid
+        .row("Assets:Eparne:LivretA")
+        .expect("ligne d'épargne budgétée");
+    assert_eq!(row.cells[0].budgeted, dec!(200.00));
+    assert_eq!(
+        row.cells[0].actual,
+        dec!(5.00),
+        "les intérêts crédités gonflent le réel"
+    );
+}
+
+#[test]
 // spec: piloter-budget/Agrégation hiérarchique/Parent avec sous-postes
 fn groupement_parent_enfants_addition_pas_absorption() {
     let mut directives = base();
@@ -186,7 +261,8 @@ fn groupement_parent_enfants_addition_pas_absorption() {
 // -------------------------------------------------------------- rollover -----
 
 #[test]
-fn rollover_cumule_avec_report_negatif() {
+// spec: piloter-budget/Rollover « cumul annuel »/Dépassement
+fn rollover_depassement_reporte_negatif() {
     let cells = [
         GridCell {
             budgeted: dec!(100.00),
@@ -239,6 +315,29 @@ fn rollover_cumule_avec_report_negatif() {
     let shifted = RolloverSeries::from_cells(&cells, dec!(25.00));
     assert_eq!(shifted.available[0], dec!(65.00));
     assert_eq!(shifted.carry_out(), dec!(85.00));
+}
+
+#[test]
+// spec: piloter-budget/Rollover « cumul annuel »/Mois sous le budget
+fn rollover_mois_sous_budget_augmente_le_disponible() {
+    let mut cells = [GridCell::default(); 12];
+    cells[0] = GridCell {
+        budgeted: dec!(100.00),
+        actual: dec!(70.00),
+    }; // +30
+    cells[1] = GridCell {
+        budgeted: dec!(100.00),
+        actual: dec!(100.00),
+    }; // +0 → 30
+    let series = RolloverSeries::from_cells(&cells, Decimal::ZERO);
+
+    assert_eq!(series.available[0], dec!(30.00), "janvier : 100 − 70");
+    assert_eq!(
+        series.available[1],
+        dec!(30.00),
+        "février : le report de 30 reste acquis"
+    );
+    assert_eq!(series.carry_out(), dec!(30.00), "report sortant");
 }
 
 // ------------------------------------------------------------ duplication ----
