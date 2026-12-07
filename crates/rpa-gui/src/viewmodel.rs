@@ -497,12 +497,7 @@ const TOP_CATEGORIES: usize = 8;
 /// Catégorie d'agrégation d'un compte : ses 2 premiers segments
 /// (`Expenses:Enfants`), ou le compte entier s'il en a moins.
 fn categorie_de(compte: &str) -> String {
-    let segments: Vec<&str> = compte.split(':').collect();
-    if segments.len() >= 3 {
-        segments[..2].join(":")
-    } else {
-        compte.to_string()
-    }
+    compte.split(':').take(2).collect::<Vec<_>>().join(":")
 }
 
 /// Agrégats de l'écran Rapports pour une année : parcours des transactions,
@@ -978,12 +973,16 @@ mod tests {
     // spec: analyser-annee/Agrégats du rapport annuel/Catégorie à un seul segment
     #[test]
     fn categorie_de_garde_entier_un_compte_sans_sous_categorie() {
-        assert_eq!(categorie_de("Expenses:Divers"), "Expenses:Divers");
-        assert_eq!(
-            categorie_de("Expenses:Alimentation:Courses"),
-            "Expenses:Alimentation",
-            "deux segments nomment la catégorie"
-        );
+        // Racine seule, un niveau sous la racine, puis deux et trois
+        // niveaux : seuls les deux premiers segments nomment la catégorie.
+        for (compte, categorie) in [
+            ("Expenses", "Expenses"),
+            ("Expenses:Divers", "Expenses:Divers"),
+            ("Expenses:Alimentation:Courses", "Expenses:Alimentation"),
+            ("Expenses:Alimentation:Courses:Bio", "Expenses:Alimentation"),
+        ] {
+            assert_eq!(categorie_de(compte), categorie, "{compte}");
+        }
     }
 
     // spec: analyser-annee/Répartition des dépenses/Plus de huit catégories
