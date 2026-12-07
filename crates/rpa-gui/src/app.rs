@@ -736,20 +736,27 @@ impl App {
             return false;
         }
 
-        // Journal : hors édition de filtre, q et l restent des commandes
-        // globales. Sans ce passage explicite, la délégation ci-dessous
-        // consommait toutes les touches et q ne quittait pas la TUI.
-        if self.ecran_actif == Onglet::Journal.index()
-            && self.journal.champ_filtre_actif.is_none()
-            && key.modifiers.is_empty()
-        {
-            match key.code {
-                KeyCode::Char('q') => return true,
-                KeyCode::Char('l') => {
-                    self.params_ledger = !self.params_ledger;
-                    return false;
+        // Journal : panneau Ledger modal, puis q/l globaux hors édition de
+        // filtre. Sans ce passage explicite, la délégation ci-dessous
+        // consommait toutes les touches et q ne quittait pas la TUI ; et le
+        // panneau ouvert par `l` restait affiché après un Esc (qui revenait
+        // au tableau de bord) tout en laissant les touches au journal.
+        if self.ecran_actif == Onglet::Journal.index() {
+            if self.params_ledger {
+                if key.code == KeyCode::Esc {
+                    self.params_ledger = false;
                 }
-                _ => {}
+                return false;
+            }
+            if self.journal.champ_filtre_actif.is_none() && key.modifiers.is_empty() {
+                match key.code {
+                    KeyCode::Char('q') => return true,
+                    KeyCode::Char('l') => {
+                        self.params_ledger = !self.params_ledger;
+                        return false;
+                    }
+                    _ => {}
+                }
             }
         }
 
@@ -1576,6 +1583,21 @@ mod tests {
         assert!(
             app.on_key(touche(KeyCode::Char('q'))),
             "q quitte depuis le journal"
+        );
+    }
+
+    #[test]
+    fn esc_ferme_le_panneau_ledger_depuis_le_journal() {
+        let mut app = app_test();
+        app.ecran_actif = Onglet::Journal.index();
+        app.params_ledger = true;
+
+        assert!(!app.on_key(touche(KeyCode::Esc)), "Esc ne quitte pas");
+        assert!(!app.params_ledger, "le panneau est refermé");
+        assert_eq!(
+            app.ecran_actif,
+            Onglet::Journal.index(),
+            "le panneau est modal : l'écran ne change pas"
         );
     }
 
