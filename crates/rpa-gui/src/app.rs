@@ -251,19 +251,13 @@ impl App {
             }
 
             if event::poll(Duration::from_millis(100)).map_err(|e| e.to_string())? {
-                match event::read().map_err(|e| e.to_string())? {
-                    // Seuls les appuis comptent : certains terminaux/OS
-                    // émettent aussi des Release — sans filtre, chaque
-                    // touche serait traitée deux fois.
-                    Event::Key(key) if key.kind == KeyEventKind::Press => {
-                        if self.on_key(key) {
-                            break Ok(());
-                        }
+                let event = event::read().map_err(|e| e.to_string())?;
+                if let Some(key) = touche_appuyee(&event) {
+                    if self.on_key(key) {
+                        break Ok(());
                     }
-                    Event::Mouse(mouse) => {
-                        self.on_mouse(mouse);
-                    }
-                    _ => {}
+                } else if let Event::Mouse(mouse) = event {
+                    self.on_mouse(mouse);
                 }
             }
         }
@@ -1430,6 +1424,20 @@ impl App {
     }
 }
 
+/// Touche à traiter pour un événement, s'il y en a une.
+///
+/// Seuls les appuis comptent : certains terminaux/OS émettent aussi des
+/// `Release` (et parfois `Repeat`) — sans filtre, chaque touche serait traitée
+/// deux fois. Les autres événements (souris, redimensionnement, focus, paste)
+/// ne sont pas des touches.
+#[must_use]
+fn touche_appuyee(event: &Event) -> Option<KeyEvent> {
+    match event {
+        Event::Key(key) if key.kind == KeyEventKind::Press => Some(*key),
+        _ => None,
+    }
+}
+
 /// Libellés des onglets, sans le padding d'affichage — partagé entre le
 /// rendu de la barre d'onglets et les tests de cohérence clic/rendu.
 #[must_use]
@@ -1515,6 +1523,7 @@ mod tests {
     }
 
     #[test]
+    // spec: naviguer-application/Flash de retour utilisateur/Succès
     fn flash_succes_expire_apres_4_s() {
         let mut app = app_test();
         app.notifier("écrit ✓", false);
@@ -1528,6 +1537,7 @@ mod tests {
     }
 
     #[test]
+    // spec: naviguer-application/Flash de retour utilisateur/Erreur
     fn flash_erreur_ne_s_expire_pas() {
         let mut app = app_test();
         app.notifier("écriture refusée", true);
@@ -1537,9 +1547,26 @@ mod tests {
             app.flash.is_some(),
             "une erreur reste affichée jusqu'à remplacement"
         );
+
+        // Le message suivant remplace l'erreur, puis expire normalement (c'est
+        // un succès) : c'est bien le remplacement qui efface l'erreur, pas le
+        // temps qui passe.
+        app.notifier("écriture enregistrée ✓", false);
+        assert_eq!(
+            app.flash.as_ref().map(|(message, _)| message.as_str()),
+            Some("écriture enregistrée ✓"),
+            "un message suivant remplace l'erreur"
+        );
+        app.flash_depuis = Some(Instant::now() - FLASH_SUCCES);
+        app.expire_flash();
+        assert!(
+            app.flash.is_none(),
+            "le succès de remplacement expire après FLASH_SUCCES"
+        );
     }
 
     #[test]
+    // spec: naviguer-application/Esc ne quitte jamais/Esc depuis le Journal
     fn esc_retourne_au_tableau_de_bord_sans_quitter() {
         let mut app = app_test();
         app.ecran_actif = Onglet::Journal.index();
@@ -2028,6 +2055,7 @@ mod tests {
     #[test]
     fn touches_fonction_changent_d_ecran() {
         // spec: consulter-tableau-de-bord/Onglet Épargne / Allocations/Affichage de l'onglet
+        // spec: naviguer-application/Écran unique à onglets/Changement d'écran
         // F1..F9 = Ctrl+1..9 : ce test couvre F1 → Tableau de bord … F7 → Git,
         // F8 (Import) et F9 (Épargne / Allocations) plus bas.
         let attendus = [
@@ -2233,6 +2261,130 @@ mod tests {
     /// Le centre de la zone, pour ne pas dépendre de son bord.
     fn centre(zone: Rect) -> (u16, u16) {
         (zone.x + zone.width / 2, zone.y)
+    }
+
+    #[test]
+    // spec: naviguer-application/Filtrage des événements clavier/Press puis Release
+    fn press_puis_release_ne_traite_la_touche_qu_une_fois() {
+        let evenement = |kind| {
+            let mut key = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE);
+            key.kind = kind;
+            Event::Key(key)
+        };
+
+        assert_eq!(
+            touche_appuyee(&evenement(KeyEventKind::Press)),
+            Some(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE)),
+            "un appui est traité"
+        );
+        assert_eq!(
+            touche_appuyee(&evenement(KeyEventKind::Release)),
+            None,
+            "le relâchement ne l'est pas"
+        );
+        assert_eq!(
+            touche_appuyee(&evenement(KeyEventKind::Repeat)),
+            None,
+            "un Repeat ne double pas la touche"
+        );
+
+        // Ce qu'émet un terminal Press+Release : une seule touche traitée.
+        let traitees = [KeyEventKind::Press, KeyEventKind::Release]
+            .into_iter()
+            .filter(|kind| touche_appuyee(&evenement(*kind)).is_some())
+            .count();
+        assert_eq!(traitees, 1, "la touche n'est traitée qu'une fois");
+    }
+
+    #[test]
+    // spec: naviguer-application/Souris par zones enregistrées/Clic sur un onglet
+    fn clic_sur_un_onglet_du_rendu_change_d_ecran() {
+        let mut app = app_test();
+        // Rendu réel : les zones viennent de la barre d'onglets, pas d'un
+        // rectangle écrit à la main dans le test.
+        let backend = ratatui::backend::TestBackend::new(120, 20);
+        let mut terminal = ratatui::Terminal::new(backend).expect("terminal de test");
+        terminal.draw(|f| app.ui(f)).expect("rendu");
+
+        let cible = Onglet::Budget.index();
+        let zone = app
+            .zones_cliquables
+            .iter()
+            .find_map(|(zone, action)| match action {
+                ActionClique::ChangerOnglet(n) if *n == cible => Some(*zone),
+                _ => None,
+            })
+            .expect("l'onglet Budget a une zone cliquable au rendu");
+        assert_eq!(zone.height, 1, "la zone couvre la ligne de la barre");
+
+        let (column, row) = centre(zone);
+        app.on_mouse(MouseEvent {
+            kind: crossterm::event::MouseEventKind::Down(MouseButton::Left),
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert_eq!(
+            app.ecran_actif, cible,
+            "le clic au centre de l'onglet ouvre son écran (zone {zone:?})"
+        );
+
+        // Un clic hors de toute zone ne change rien.
+        app.on_mouse(MouseEvent {
+            kind: crossterm::event::MouseEventKind::Down(MouseButton::Left),
+            column: 0,
+            row: 19,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert_eq!(
+            app.ecran_actif, cible,
+            "un clic hors zone ne change pas d'écran"
+        );
+    }
+
+    #[test]
+    // spec: naviguer-application/Affordance de test/Capture d'un écran
+    fn depuis_env_resout_les_neuf_ecrans_les_alias_et_refuse_le_reste() {
+        let attendus = [
+            ("tableau", Onglet::TableauDeBord),
+            ("dashboard", Onglet::TableauDeBord),
+            ("journal", Onglet::Journal),
+            ("saisie", Onglet::Saisie),
+            ("budget", Onglet::Budget),
+            ("rapports", Onglet::Rapports),
+            ("graphiques", Onglet::Graphiques),
+            ("graphes", Onglet::Graphiques),
+            ("git", Onglet::Git),
+            ("import", Onglet::Import),
+            ("epargne", Onglet::EpargneAllocations),
+            ("allocations", Onglet::EpargneAllocations),
+        ];
+        for (nom, attendu) in attendus {
+            assert_eq!(
+                Onglet::depuis_env(Some(nom)),
+                Some(attendu),
+                "COMPTA_ECRAN={nom}"
+            );
+            let en_majuscules = nom.to_ascii_uppercase();
+            assert_eq!(
+                Onglet::depuis_env(Some(&en_majuscules)),
+                Some(attendu),
+                "casse tolérée pour {nom}"
+            );
+            assert_eq!(
+                Onglet::depuis_env(Some(&format!("  {nom} "))),
+                Some(attendu),
+                "espaces tolérés autour de {nom}"
+            );
+        }
+
+        assert_eq!(
+            Onglet::depuis_env(Some("aucun")),
+            None,
+            "`aucun` est traité par main avant l'appel"
+        );
+        assert_eq!(Onglet::depuis_env(Some("inconnu")), None, "nom inconnu");
+        assert_eq!(Onglet::depuis_env(None), None, "variable absente");
     }
 
     #[test]

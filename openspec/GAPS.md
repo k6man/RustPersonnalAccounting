@@ -6,13 +6,19 @@ Mis à jour le 2026-12-07.
 ## Ouverts
 
 - **Traçabilité spec → test incomplète** : specs et changes ouverts comptent 250 scénarios pour
-  230 clés marquées `// spec: …`. La règle est désormais vérifiable (`just verifier-specs`, intégré à
-  `just check`) mais la dette reste : les 20 scénarios sans marqueur sont listés dans
+  237 clés marquées `// spec: …`. La règle est désormais vérifiable (`just verifier-specs`, intégré à
+  `just check`) mais la dette reste : les 13 scénarios sans marqueur sont listés dans
   `openspec/specs-tests-non-couverts.txt`. La liste ne peut que rétrécir : reste à écrire les
   tests manquants (ou à marquer les tests existants) puis à vider la liste.
 
 ## Historique
 
+- **2026-12-07 — parcours Navigation couvert** : les 7 scénarios de `naviguer-application` sont
+  tracés (marqueurs sur F4 → Budget, Esc depuis le Journal, succès et erreur du flash ; tests
+  nouveaux pour le filtre Press/Release — predicate `touche_appuyee` extraite de `App::run` —, le
+  clic réel sur une zone d'onglet enregistrée au rendu et `COMPTA_ECRAN` via `Onglet::depuis_env`).
+  L'erreur du flash est désormais testée jusqu'au remplacement par le message suivant, puis à son
+  expiration. Dette : 237 couverts, 13 sans marqueur (`couvrir-naviguer-application`).
 - **2026-12-07 — parcours Budget couvert** : les 10 scénarios de `piloter-budget` sont tracés
   (marqueurs sur le prorata mi-mois, le round-trip à valeur égale, le commentaire non adjacent et le
   rollover en dépassement ; tests nouveaux pour le mois invalide, le poste sans directive, le réel
