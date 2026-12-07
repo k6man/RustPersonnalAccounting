@@ -123,7 +123,7 @@ const GENERIC_EUR: &[Operation] = &[
     },
 ];
 
-const GENERIC_USD: &[Operation] = &[
+const GENERIC_ALT: &[Operation] = &[
     Operation {
         date: "2026-04-12",
         tiers: "BOULANGERIE",
@@ -241,12 +241,12 @@ const PROFILS: &[Profil] = &[
         operations: GENERIC_EUR,
     },
     Profil {
-        nom: "generic-usd-csv",
-        fichier: "generic-usd-2026-04.csv",
+        nom: "generic-alt-csv",
+        fichier: "generic-alt-2026-04.csv",
         compte: "Assets:Bank:Checking",
-        devise: "USD",
+        devise: "EUR",
         liens: &[],
-        operations: GENERIC_USD,
+        operations: GENERIC_ALT,
     },
     Profil {
         nom: "credit-mutuel-ofx",

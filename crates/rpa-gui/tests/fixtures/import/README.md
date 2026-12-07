@@ -13,7 +13,7 @@ Ils couvrent les neuf profils livrés dans `examples/ledger/importers.toml` :
 | `lcl-2026-04.csv` | `lcl-csv` |
 | `bnp-2026-04.csv` | `bnp-csv` |
 | `generic-eur-2026-04.csv` | `generic-euro-csv` |
-| `generic-usd-2026-04.csv` | `generic-usd-csv` |
+| `generic-alt-2026-04.csv` | `generic-alt-csv` |
 | `credit-mutuel-2026-04.ofx` | `credit-mutuel-ofx` |
 | `boursorama-2026-04.ofx` | `boursorama-ofx` |
 | `bnp-2026-04.ofx` | `bnp-ofx` |

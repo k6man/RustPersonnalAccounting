@@ -132,10 +132,10 @@ delimiter = ","
 use_merchant_dict = true
 
 [[importers]]
-name = "generic-usd-csv"
+name = "generic-alt-csv"
 type = "csv"
 account = "Assets:Bank:Checking"
-currency = "USD"
+currency = "EUR"
 default_expense = "Expenses:Divers"
 default_income = "Income:Autres"
 date_column = "Date"

@@ -118,7 +118,7 @@ fn exemple_accepte_par_le_moteur() {
         "lcl-csv",
         "bnp-csv",
         "generic-euro-csv",
-        "generic-usd-csv",
+        "generic-alt-csv",
         "credit-mutuel-ofx",
         "boursorama-ofx",
         "bnp-ofx",

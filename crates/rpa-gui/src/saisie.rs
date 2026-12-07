@@ -11,7 +11,8 @@
 //! - **Ligne d'équilibrage explicite** : la contrepartie calculée est
 //!   *écrite* avec son montant (pas de posting élidé dans le fichier) —
 //!   fichiers déterministes, zéro recours à l'interpolation du moteur.
-//! - Devise par défaut EUR ; saisie possible « 10 USD ».
+//! - **Euro uniquement** : la validation refuse toute autre devise ; une transaction en
+//!   devise étrangère reste lisible dans le journal, mais ne s'édite pas.
 
 use std::collections::BTreeMap;
 
@@ -137,6 +138,12 @@ impl Brouillon {
             }
             match parse_montant(montant) {
                 Ok((valeur, devise)) => {
+                    if devise != "EUR" {
+                        erreurs.push(format!(
+                            "ligne {} : devise non gérée : {devise}",
+                            numero + 1
+                        ));
+                    }
                     reelles += 1;
                     *residus.entry(devise).or_default() += valeur;
                 }

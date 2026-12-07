@@ -30,8 +30,10 @@ soldes ni les rapports ne comptent.
   « Transaction étrangère refusée à l'édition » — sans quoi la spec se contredirait.
 - Aucun changement de `viewmodel` ni de rapport : les filtres EUR existants deviennent cohérents avec
   ce que la saisie accepte.
-- Signalé, hors périmètre : un profil d'`importers.toml` qui déclare une devise autre que `EUR`
-  (aucun des neuf profils livrés), et la conversion/valorisation.
+- Le seul profil d'exemple en devise étrangère, `generic-usd-csv` (`examples/ledger/importers.toml`,
+  `currency = "USD"`), devient `generic-alt-csv` en EUR : sous cette décision, il ne pourrait plus rien
+  écrire. Signalé, hors périmètre : un `importers.toml` **utilisateur** en devise étrangère (refus
+  explicite à décider), et la conversion/valorisation.
 
 ## Ordre d'archive
 

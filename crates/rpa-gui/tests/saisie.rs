@@ -46,6 +46,22 @@ fn parse_montant_devises_et_virgule() {
     assert!(parse_montant("-5.20").is_ok(), "montant négatif permis");
 }
 
+// spec: saisir-transaction/Montants et devises/Devise non gérée refusée
+#[test]
+fn brouillon_refuse_une_devise_autre_que_l_euro() {
+    let mut brouillon = brouillon_complet();
+    brouillon.lignes[0].montant = "10 USD".to_string();
+    let erreurs = brouillon.erreurs();
+    assert!(
+        erreurs.iter().any(|e| e.contains("devise non gérée : USD")),
+        "devise nommée dans le motif : {erreurs:?}"
+    );
+    assert!(
+        brouillon.vers_transaction().is_err(),
+        "aucune écriture en devise étrangère"
+    );
+}
+
 #[test]
 fn parse_symboles_tolere_labsence_de_prefixe() {
     assert_eq!(
@@ -229,9 +245,9 @@ fn brouillon_refuse_devises_melangees_avec_elidee() {
 }
 
 #[test]
-fn brouillon_multidevise_equilibre_par_groupe_de_devise() {
-    // Beancount équilibre PAR DEVISE : deux groupes indépendants (USD et
-    // EUR) qui s'équilibrent chacun — valide sans annotation de prix.
+fn brouillon_refuse_les_devises_etrangeres() {
+    // L'application n'accepte que l'euro : deux groupes équlibrés entre eux
+    // en devise étrangère restent refusés, et la devise est nommée.
     let brouillon = Brouillon {
         date: "2026-04-10".to_string(),
         flag: '*',
@@ -256,9 +272,17 @@ fn brouillon_multidevise_equilibre_par_groupe_de_devise() {
         ],
         ..Brouillon::default()
     };
-    assert!(brouillon.erreurs().is_empty(), "{:?}", brouillon.erreurs());
+    let erreurs = brouillon.erreurs();
+    assert!(
+        erreurs.iter().any(|e| e.contains("devise non gérée : USD")),
+        "devise étrangère refusée : {erreurs:?}"
+    );
+    assert!(
+        brouillon.vers_transaction().is_err(),
+        "aucune écriture en devise étrangère"
+    );
 
-    // Un groupe déséquilibré suffit à refuser (EUR non soldé).
+    // Un posting EUR déséquilibré reste signalé par devise.
     let brouillon = Brouillon {
         date: "2026-04-10".to_string(),
         flag: '*',
@@ -427,8 +451,7 @@ fn empreinte_identifie_la_ligne() {
 }
 
 #[test]
-fn edition_conserve_devise_prix_et_cout() {
-    // spec: saisir-transaction/Fidélité de l'édition/Édition d'une transaction en devise
+fn edition_conserve_prix_et_cout() {
     // spec: saisir-transaction/Fidélité de l'édition/Prix et coût conservés
     use rustledger_core::{
         Amount, CostNumber, CostSpec, Currency, IncompleteAmount, PriceAnnotation,
@@ -447,21 +470,65 @@ fn edition_conserve_devise_prix_et_cout() {
         date: "2026-04-10".parse().expect("date"),
         flag: '*',
         tiers: None,
-        libelle: "Achat en devise".to_string(),
+        libelle: "Achat daté".to_string(),
         lignes_posting: vec![
             PostingVue {
                 compte: "Expenses:Divers".to_string(),
-                montant: Some((dec!(90.00), "USD".to_string())),
+                montant: Some((dec!(120.00), "EUR".to_string())),
                 prix: Some(Box::new(prix.clone())),
                 cout: None,
                 ..Default::default()
             },
             PostingVue {
                 compte: "Assets:Bank:Checking".to_string(),
-                montant: Some((dec!(-90.00), "USD".to_string())),
+                montant: Some((dec!(-120.00), "EUR".to_string())),
                 prix: None,
                 cout: Some(Box::new(cout.clone())),
                 ..Default::default()
+            },
+        ],
+        categories: String::new(),
+        tags: Vec::new(),
+        liens: Vec::new(),
+        fichier: String::new(),
+        ligne: 1,
+        montant: Some(dec!(120.00)),
+    };
+
+    let brouillon = depuis_ligne(&ligne);
+    assert_eq!(brouillon.lignes[0].montant, "120.00");
+
+    let transaction = brouillon.vers_transaction().expect("conversion");
+    let premier = &transaction.postings[0];
+    assert_eq!(premier.value.price.as_deref(), Some(&prix));
+    assert_eq!(transaction.postings[1].value.cost.as_deref(), Some(&cout));
+    let IncompleteAmount::Complete(amount) = premier.value.units.as_ref().expect("unités") else {
+        panic!("unités complètes attendues");
+    };
+    assert_eq!(amount.currency.as_str(), "EUR");
+}
+
+#[test]
+fn edition_transaction_en_devise_refusee() {
+    // spec: saisir-transaction/Fidélité de l'édition/Édition d'une transaction en devise
+    use rpa_gui::viewmodel::PostingVue;
+
+    let ligne = LigneJournal {
+        index: 0,
+        date: "2026-04-10".parse().expect("date"),
+        flag: '*',
+        tiers: None,
+        libelle: "Achat en devise".to_string(),
+        lignes_posting: vec![
+            PostingVue {
+                compte: "Expenses:Divers".to_string(),
+                montant: Some((dec!(90.00), "USD".to_string())),
+                ..PostingVue::default()
+            },
+            PostingVue {
+                compte: "Assets:Bank:Checking".to_string(),
+                montant: Some((dec!(-90.00), "USD".to_string())),
+                ..PostingVue::default()
             },
         ],
         categories: String::new(),
@@ -474,16 +541,13 @@ fn edition_conserve_devise_prix_et_cout() {
 
     let brouillon = depuis_ligne(&ligne);
     assert_eq!(brouillon.lignes[0].montant, "90.00 USD");
-    assert_eq!(brouillon.lignes[1].montant, "-90.00 USD");
-
-    let transaction = brouillon.vers_transaction().expect("conversion");
-    let premier = &transaction.postings[0];
-    assert_eq!(premier.value.price.as_deref(), Some(&prix));
-    assert_eq!(transaction.postings[1].value.cost.as_deref(), Some(&cout));
-    let IncompleteAmount::Complete(amount) = premier.value.units.as_ref().expect("unités") else {
-        panic!("unités complètes attendues");
-    };
-    assert_eq!(amount.currency.as_str(), "USD");
+    let erreurs = brouillon
+        .vers_transaction()
+        .expect_err("l'édition d'une transaction en devise est refusée");
+    assert!(
+        erreurs.iter().any(|e| e.contains("devise non gérée : USD")),
+        "devise nommée dans le motif : {erreurs:?}"
+    );
 }
 
 /// Une transaction annotée : métadonnée et commentaires sur le premier posting.
