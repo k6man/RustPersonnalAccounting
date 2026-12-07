@@ -38,8 +38,22 @@ fn restauration_terminal() {
     );
 }
 
+/// Installe un hook de panic qui restaure le terminal puis délègue au hook
+/// précédent (chaînage) : une panic échappe à la garde `Drop` du processus
+/// appelant, pas à ce hook.
+fn installer_hook_restauration<F>(restauration: F)
+where
+    F: Fn() + Send + Sync + 'static,
+{
+    let precedent = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        restauration();
+        precedent(info);
+    }));
+}
+
 /// Garde `Drop` : la restauration s'exécute à la sortie normale, sur erreur
-/// de démarrage et sur panic (le hook ci-dessous la déclenche aussi).
+/// de démarrage et sur panic (le hook ci-dessus la déclenche aussi).
 struct GardeTerminal<F: FnMut()> {
     restauration: F,
 }
@@ -65,11 +79,7 @@ fn run() -> Result<(), Box<dyn Error>> {
 
     // Écran alternatif + mode raw, avec restauration garantie : une panic
     // ou un `?` après activation ne doit pas laisser le terminal corrompu.
-    let hook_precedent = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        restauration_terminal();
-        hook_precedent(info);
-    }));
+    installer_hook_restauration(restauration_terminal);
     enable_raw_mode()?;
     let _garde = GardeTerminal {
         restauration: restauration_terminal,
@@ -118,5 +128,51 @@ mod tests {
             };
         }
         assert_eq!(appels, 1, "la restauration s'exécute exactement une fois");
+    }
+
+    #[test]
+    fn garde_restaure_apres_un_echec_de_demarrage() {
+        // spec: naviguer-application/Restauration du terminal/Échec au démarrage
+        fn demarrage(compteur: &std::cell::Cell<usize>) -> Result<(), &'static str> {
+            let _garde = GardeTerminal {
+                restauration: || compteur.set(compteur.get() + 1),
+            };
+            Err("terminal indisponible")
+        }
+
+        let compteur = std::cell::Cell::new(0);
+        assert!(demarrage(&compteur).is_err());
+        assert_eq!(
+            compteur.get(),
+            1,
+            "la garde restaure avant de propager l'erreur"
+        );
+    }
+
+    #[test]
+    fn panique_restaure_le_terminal() {
+        // spec: naviguer-application/Restauration du terminal/Panic en cours d'exécution
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+
+        // Le hook est global : on restaure celui du processus après le test.
+        let precedent = std::panic::take_hook();
+        let appels = Arc::new(AtomicUsize::new(0));
+        let compteur = Arc::clone(&appels);
+        installer_hook_restauration(move || {
+            compteur.fetch_add(1, Ordering::SeqCst);
+        });
+
+        let resultat = std::panic::catch_unwind(|| panic!("panique de test"));
+        std::panic::set_hook(precedent);
+
+        assert!(resultat.is_err(), "la panic est bien propagée");
+        assert_eq!(
+            appels.load(Ordering::SeqCst),
+            1,
+            "le hook restaure le terminal avant de propager la panic"
+        );
     }
 }

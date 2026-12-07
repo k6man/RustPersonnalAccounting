@@ -6,11 +6,10 @@ Mis à jour le 2026-12-07.
 ## Ouverts
 
 - **Traçabilité spec → test incomplète** : specs et changes ouverts comptent 237 scénarios pour
-  153 clés marquées `// spec: …`. La règle est désormais vérifiable (`just verifier-specs`, intégré à
-  `just check`) mais la dette reste : les 84 scénarios sans marqueur sont listés dans
-  `openspec/specs-tests-non-couverts.txt`, dont les deux scénarios de restauration du terminal (panic, échec au
-  démarrage), vérifiés au démarrage réel mais pas par un test automatisé. La liste ne peut que rétrécir une fois ce change implémenté. Reste à
-  écrire les tests manquants (ou à marquer les tests existants) puis à vider la liste.
+  155 clés marquées `// spec: …`. La règle est désormais vérifiable (`just verifier-specs`, intégré à
+  `just check`) mais la dette reste : les 82 scénarios sans marqueur sont listés dans
+  `openspec/specs-tests-non-couverts.txt`. La liste ne peut que rétrécir : reste à écrire les
+  tests manquants (ou à marquer les tests existants) puis à vider la liste.
 - **Édition des postings** : une transaction éditée depuis le journal conserve devise, prix `@` et
   coût `{}` ; les métadonnées de posting et ses commentaires restent hors périmètre du formulaire et
   sont perdus à la réécriture.

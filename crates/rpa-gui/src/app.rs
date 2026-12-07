@@ -736,8 +736,25 @@ impl App {
             return false;
         }
 
-        // Journal : toutes les touches vont à on_key (filtres, pagination, navigation).
-        // Seules les commandes globales (q, r, l, Esc) restent globales.
+        // Journal : hors édition de filtre, q et l restent des commandes
+        // globales. Sans ce passage explicite, la délégation ci-dessous
+        // consommait toutes les touches et q ne quittait pas la TUI.
+        if self.ecran_actif == Onglet::Journal.index()
+            && self.journal.champ_filtre_actif.is_none()
+            && key.modifiers.is_empty()
+        {
+            match key.code {
+                KeyCode::Char('q') => return true,
+                KeyCode::Char('l') => {
+                    self.params_ledger = !self.params_ledger;
+                    return false;
+                }
+                _ => {}
+            }
+        }
+
+        // Journal : toutes les autres touches vont à on_key (filtres,
+        // pagination, navigation, r, Esc).
         if self.ecran_actif == Onglet::Journal.index() {
             let lignes_filtrees: Vec<_> = self
                 .donnees
@@ -1550,6 +1567,26 @@ mod tests {
             app.on_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL)),
             "Ctrl+C quitte"
         );
+    }
+
+    #[test]
+    fn q_quitte_depuis_le_journal() {
+        let mut app = app_test();
+        app.ecran_actif = Onglet::Journal.index();
+        assert!(
+            app.on_key(touche(KeyCode::Char('q'))),
+            "q quitte depuis le journal"
+        );
+    }
+
+    #[test]
+    fn q_dans_un_filtre_reste_du_texte() {
+        let mut app = app_test();
+        app.ecran_actif = Onglet::Journal.index();
+        app.journal.champ_filtre_actif = Some(crate::views::journal::ChampFiltre::Texte);
+
+        assert!(!app.on_key(touche(KeyCode::Char('q'))), "q ne quitte pas");
+        assert_eq!(app.journal.filtre.texte, "q", "q est saisi dans le filtre");
     }
 
     #[test]

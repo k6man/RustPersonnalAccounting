@@ -24,8 +24,6 @@ naviguer-application/Esc ne quitte jamais/Esc depuis le Journal
 naviguer-application/Filtrage des événements clavier/Press puis Release
 naviguer-application/Flash de retour utilisateur/Erreur
 naviguer-application/Flash de retour utilisateur/Succès
-naviguer-application/Restauration du terminal/Panic en cours d'exécution
-naviguer-application/Restauration du terminal/Échec au démarrage
 naviguer-application/Routage clavier par priorité/Lettre tapée dans un champ
 naviguer-application/Souris par zones enregistrées/Clic sur un onglet
 naviguer-application/Écran unique à onglets/Changement d'écran
