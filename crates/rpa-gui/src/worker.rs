@@ -1332,7 +1332,7 @@ fn parser_ligne_entete(ligne: &str) -> Result<Entete, String> {
         return Err(format!("flag invalide : {flag}"));
     }
 
-    let chaines = chaines_entete(reste);
+    let (chaines, liens) = jetons_entete(reste);
     let (tiers, libelle) = match chaines.len() {
         0 => (None, reste.to_string()),
         1 => (None, chaines[0].clone()),
@@ -1343,76 +1343,57 @@ fn parser_ligne_entete(ligne: &str) -> Result<Entete, String> {
         flag,
         tiers,
         libelle,
-        liens: liens_entete(reste),
+        liens,
     })
 }
 
-/// Extrait les liens (`^ofx-…`) d'un en-tête beancount, hors chaînes entre
-/// guillemets : le FITID du relevé doit survivre jusqu'au ledger écrit.
-fn liens_entete(reste: &str) -> Vec<String> {
-    let mut mots: Vec<String> = Vec::new();
-    let mut courant = String::new();
+/// Lit en un seul parcours les chaînes entre guillemets (échappement `\"`
+/// respecté) et les liens `^…` d'un en-tête beancount : un `^` dans une chaîne
+/// reste du texte, et un jeton hors chaîne n'est retenu comme lien que s'il est
+/// préfixé par `^`. Le FITID du relevé arrive ainsi sous la forme `^ofx-…`.
+fn jetons_entete(reste: &str) -> (Vec<String>, Vec<String>) {
+    let mut chaines = Vec::new();
+    let mut liens = Vec::new();
+    let mut chaine = String::new();
+    let mut mot = String::new();
     let mut dans_chaine = false;
     let mut echappe = false;
     for c in reste.chars() {
         if dans_chaine {
             if echappe {
+                chaine.push(c);
                 echappe = false;
             } else if c == '\\' {
                 echappe = true;
             } else if c == '"' {
+                chaines.push(std::mem::take(&mut chaine));
                 dans_chaine = false;
+            } else {
+                chaine.push(c);
             }
-            continue;
-        }
-        if c == '"' {
+        } else if c == '"' {
             dans_chaine = true;
+            chaine.clear();
         } else if c.is_whitespace() {
-            if !courant.is_empty() {
-                mots.push(std::mem::take(&mut courant));
-            }
+            retenir_lien(&mut mot, &mut liens);
         } else {
-            courant.push(c);
+            mot.push(c);
         }
     }
-    if !courant.is_empty() {
-        mots.push(courant);
+    retenir_lien(&mut mot, &mut liens);
+    if dans_chaine {
+        chaines.push(chaine);
     }
-    mots.into_iter()
-        .filter_map(|mot| mot.strip_prefix('^').map(str::to_string))
-        .filter(|lien| !lien.is_empty())
-        .collect()
+    (chaines, liens)
 }
 
-/// Extrait les chaînes entre guillemets d'un en-tête beancount (échappement
-/// `\"` respecté). Sans guillemet, renvoie une liste vide.
-fn chaines_entete(reste: &str) -> Vec<String> {
-    let mut chaines = Vec::new();
-    let mut courant = String::new();
-    let mut dans_chaine = false;
-    let mut echappe = false;
-    for c in reste.chars() {
-        if !dans_chaine {
-            if c == '"' {
-                dans_chaine = true;
-                courant.clear();
-            }
-        } else if echappe {
-            courant.push(c);
-            echappe = false;
-        } else if c == '\\' {
-            echappe = true;
-        } else if c == '"' {
-            chaines.push(std::mem::take(&mut courant));
-            dans_chaine = false;
-        } else {
-            courant.push(c);
-        }
+/// Retient un jeton hors chaîne comme lien s'il est préfixé par `^`, puis le
+/// vide : le préfixe est retiré, un `^` seul n'est pas un lien.
+fn retenir_lien(mot: &mut String, liens: &mut Vec<String>) {
+    if let Some(lien) = mot.strip_prefix('^').filter(|lien| !lien.is_empty()) {
+        liens.push(lien.to_string());
     }
-    if dans_chaine {
-        chaines.push(courant);
-    }
-    chaines
+    mot.clear();
 }
 
 /// Parse une ligne de posting : `  Assets:Test   -45.67 EUR` ou, montant
