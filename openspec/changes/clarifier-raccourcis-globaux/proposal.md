@@ -14,8 +14,9 @@ de savoir si l'absence d'effet sur un écran est un bug ou un choix.
 
 - `q` quitte l'application depuis **tout écran**, y compris Journal, Import et
   Épargne, sauf lorsqu'une saisie de texte est active (formulaire Saisie,
-  message Git, filtre Journal, édition Budget, correction Import, édition
-  Épargne). `Ctrl+C` quitte toujours, y compris pendant une saisie.
+  champ message Git, filtre Journal, édition Budget, correction Import, édition
+  Épargne). Sur Git, le bouton Commit ne capture pas `q`. `Ctrl+C` quitte
+  toujours, y compris pendant une saisie.
 - Le traitement de `q` est centralisé avant la délégation à l'écran, après la
   modale de confirmation ; le cas particulier du Journal est supprimé.
 - La priorité de `r`, `l` et `n` est explicitée : **l'écran actif prime** quand
@@ -40,8 +41,8 @@ Aucune.
 
 ## Impact
 
-- `crates/rpa-gui/src/app.rs` : prédicat de saisie de texte active, `q`
-  centralisé, suppression du cas particulier Journal.
+- `crates/rpa-gui/src/app.rs` : prédicat de saisie de texte active (dont
+  `ChampGit::Message`), `q` centralisé, suppression du cas particulier Journal.
 - Tests de `app.rs` (tous les écrans et états de saisie) et marqueurs
   `// spec:` correspondants.
 - `openspec/specs/naviguer-application/spec.md` (via le delta) et

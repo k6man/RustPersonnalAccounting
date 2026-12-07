@@ -38,11 +38,15 @@ if key == q && !self.saisie_texte_active() { return true; }
 | Écran | Condition |
 |---|---|
 | Saisie | toujours (formulaire) |
-| Git | toujours (champ message) |
+| Git | `champ_actif == ChampGit::Message` (bouton Commit : non) |
 | Journal | `champ_filtre_actif.is_some()` |
 | Budget | édition cellule/commentaire, confirmation ou duplication ouvertes |
 | Import | `correction.is_some()` |
 | Épargne | `edition.is_some()` |
+
+Sur Git, seul le champ message capture `q` : le bouton Commit n'est pas une
+saisie, donc `q` y quitte l'application. Le prédicat lit `champ_actif`, pas
+l'écran seul.
 
 Le cas particulier `q` du Journal est supprimé ; `l` y reste. Le `q` du bloc
 global final est supprimé (il devient inatteignable et trompeur).
@@ -80,9 +84,9 @@ filtre ou le panneau. Les tests de vue existants restent inchangés.
 - **`q` pendant un import en cours** → le processus quitte alors que le worker
   peut écrire. Les writers sont atomiques (tmp + rename) et Ctrl+C avait déjà
   ce comportement ; on l'assume et on ne bloque pas `q` pendant le chargement.
-- **`q` dans Git** → toujours du texte, même si le champ message n'a pas le
-  focus ; c'est le comportement actuel et le plus sûr (pas de perte de
-  brouillon).
+- **`q` sur Git** → texte uniquement quand le champ message a le focus ; sur le
+  bouton Commit, `q` quitte et un message non commité est perdu, comme avec
+  Ctrl+C. C'est le prix de la règle « hors saisie, `q` quitte ».
 - **Nouveaux scénarios** → sans marqueurs, la dette grandirait. Chaque scénario
   ajouté reçoit son test et son `// spec:` dans le même change.
 

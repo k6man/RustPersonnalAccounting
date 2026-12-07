@@ -17,10 +17,14 @@ Le système SHALL quitter l'application sur `q` depuis chaque écran, sauf lorsq
 - **WHEN** `q` est pressé sur l'Import hors correction de libellé
 - **THEN** l'application se termine
 
+#### Scenario: q depuis Épargne
+- **WHEN** `q` est pressé sur Épargne hors édition d'une enveloppe
+- **THEN** l'application se termine
+
 ## MODIFIED Requirements
 
 ### Requirement: Routage clavier par priorité
-Le système SHALL router les touches dans l'ordre : modale de confirmation, Ctrl+1..9/F1..F9, écran actif, commandes globales. `q` et Ctrl+C priment sur l'écran sauf saisie de texte active ; pour `r`, `l` et `n`, une commande locale de l'écran prime sur la globale. Les écrans à champ texte (Saisie, Git) et les éditeurs consomment toutes les touches, lettres comprises.
+Le système SHALL router les touches dans l'ordre : modale de confirmation, Ctrl+1..9/F1..F9, écran actif, commandes globales. `q` et Ctrl+C priment sur l'écran sauf saisie de texte active ; pour `r`, `l` et `n`, une commande locale de l'écran prime sur la globale. Le formulaire de Saisie, le champ message de Git et les éditeurs consomment toutes les touches lorsqu'ils ont le focus, lettres comprises.
 
 #### Scenario: Lettre tapée dans un champ
 - **WHEN** l'utilisateur tape `q` dans un champ texte de la Saisie
