@@ -105,3 +105,34 @@
 2024-01-01 open Expenses:Soins-Personnels
 2024-01-01 open Expenses:Animaux
 2024-01-01 open Expenses:Divers
+
+# Comptes techniques du dictionnaire marchand rledger 0.25 (imports CSV).
+# Noms imposés par le dictionnaire : ne pas les renommer sans réauditer la
+# liste à chaque montée de version de rledger.
+2024-01-01 open Expenses:Dining:Coffee
+2024-01-01 open Expenses:Dining:Delivery
+2024-01-01 open Expenses:Dining:FastFood
+2024-01-01 open Expenses:Entertainment
+2024-01-01 open Expenses:Entertainment:Games
+2024-01-01 open Expenses:Groceries
+2024-01-01 open Expenses:Health:Fitness
+2024-01-01 open Expenses:Health:Pharmacy
+2024-01-01 open Expenses:Shopping
+2024-01-01 open Expenses:Shopping:Amazon
+2024-01-01 open Expenses:Shopping:Electronics
+2024-01-01 open Expenses:Shopping:Home
+2024-01-01 open Expenses:Subscriptions:Amazon
+2024-01-01 open Expenses:Subscriptions:Apple
+2024-01-01 open Expenses:Subscriptions:Software
+2024-01-01 open Expenses:Subscriptions:Streaming
+2024-01-01 open Expenses:Transfers:PayPal
+2024-01-01 open Expenses:Transfers:Venmo
+2024-01-01 open Expenses:Transfers:Zelle
+2024-01-01 open Expenses:Transport:Fuel
+2024-01-01 open Expenses:Transport:Parking
+2024-01-01 open Expenses:Transport:Rideshare
+2024-01-01 open Expenses:Transport:Tolls
+2024-01-01 open Expenses:Travel
+2024-01-01 open Expenses:Travel:Lodging
+2024-01-01 open Expenses:Utilities:Internet
+2024-01-01 open Expenses:Utilities:Phone

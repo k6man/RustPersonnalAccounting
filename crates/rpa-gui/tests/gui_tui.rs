@@ -3389,6 +3389,55 @@ fn profils_import_ciblent_des_comptes_ouverts() {
             profil.name,
             profil.account
         );
+        assert_eq!(
+            profil.option_texte("default_expense"),
+            Some("Expenses:Divers"),
+            "profil {} : repli de dépense",
+            profil.name
+        );
+        assert_eq!(
+            profil.option_texte("default_income"),
+            Some("Income:Autres"),
+            "profil {} : repli de revenu",
+            profil.name
+        );
+    }
+
+    // Comptes produits par le dictionnaire marchand de rledger 0.25. La liste
+    // est volontairement figée : toute montée de version doit la réauditer.
+    for compte in [
+        "Expenses:Dining:Coffee",
+        "Expenses:Dining:Delivery",
+        "Expenses:Dining:FastFood",
+        "Expenses:Entertainment",
+        "Expenses:Entertainment:Games",
+        "Expenses:Groceries",
+        "Expenses:Health:Fitness",
+        "Expenses:Health:Pharmacy",
+        "Expenses:Shopping",
+        "Expenses:Shopping:Amazon",
+        "Expenses:Shopping:Electronics",
+        "Expenses:Shopping:Home",
+        "Expenses:Subscriptions:Amazon",
+        "Expenses:Subscriptions:Apple",
+        "Expenses:Subscriptions:Software",
+        "Expenses:Subscriptions:Streaming",
+        "Expenses:Transfers:PayPal",
+        "Expenses:Transfers:Venmo",
+        "Expenses:Transfers:Zelle",
+        "Expenses:Transport:Fuel",
+        "Expenses:Transport:Parking",
+        "Expenses:Transport:Rideshare",
+        "Expenses:Transport:Tolls",
+        "Expenses:Travel",
+        "Expenses:Travel:Lodging",
+        "Expenses:Utilities:Internet",
+        "Expenses:Utilities:Phone",
+    ] {
+        assert!(
+            comptes.iter().any(|ouvert| ouvert == compte),
+            "compte du dictionnaire marchand {compte} absent du plan de comptes"
+        );
     }
 }
 

@@ -16,6 +16,10 @@ Mis à jour le 2026-12-07.
 
 ## Historique
 
+- **2026-12-07 — import livré débloqué** : les neuf profils ont des replis explicites vers
+  `Expenses:Divers` / `Income:Autres`, les 27 comptes techniques du dictionnaire marchand `rledger`
+  0.25 sont ouverts, et un test d'extraction prouve les deux chemins. `eprouver-import-reel` peut
+  reprendre.
 - **2026-12-07 — écritures et import couverts** : les 13 scénarios critiques d'écriture et d'import
   sont tracés (8 tests existants marqués, 5 tests ajoutés) ; la dette passe de 81 à 68.
 - **2026-12-07 — documentation alignée sur le code réel** (lot 4) : `naviguer-application` décrit

@@ -11,6 +11,15 @@ pour la recette (`just run` sans configuration).
 Ce n'est **pas** votre comptabilité réelle. Ne saisissez jamais de données
 vraies ici : le répertoire est versionné et vissé au dépôt de code.
 
+## Comptes techniques d'import
+
+Les profils CSV activent le dictionnaire marchand de `rledger`. Les comptes
+produits par ce dictionnaire (`Expenses:Groceries`, `Expenses:Shopping`, etc.)
+sont ouverts dans `accounts.beancount` pour que l'import du bac à sable puisse
+écrire. Leurs noms sont imposés par `rledger` 0.25 : la liste doit être
+réauditée à chaque montée de version du binaire. Les opérations sans marchand
+reconnu utilisent les replis français `Expenses:Divers` / `Income:Autres`.
+
 ## Le vrai ledger
 
 Le vrai ledger du foyer vit **hors de ce dépôt** (dans sa propre arborescence,

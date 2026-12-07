@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use rpa_core::Snapshot;
 use rpa_core::importer::{ImportersConfig, charger_importers_pour_ledger};
 
 /// Dossier scratch propre au test (jamais `examples/ledger/`).
@@ -124,4 +125,69 @@ fn exemple_accepte_par_le_moteur() {
     ] {
         assert!(stdout.contains(nom), "profil {nom} absent de:\n{stdout}");
     }
+}
+
+/// Preuve minimale que la configuration livrée produit bien une contrepartie
+/// de repli et une contrepartie de dictionnaire marchand, et que les deux sont
+/// ouvertes dans le ledger d'exemple.
+#[test]
+fn extraction_repli_et_categorie_marchande_sont_ouvertes() {
+    let dossier = dossier_scratch("extraction");
+    let releve = dossier.join("releve.csv");
+    std::fs::write(
+        &releve,
+        "Date,Description,Payee,Amount\n\
+         2026-04-02,Boulangerie du coin,Boulangerie,-12.50\n\
+         2026-04-03,NETFLIX,Netflix,-15.99\n",
+    )
+    .expect("relevé synthétique");
+
+    let racine = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let config = racine.join("examples/ledger/importers.toml");
+    let main = racine.join("examples/ledger/main.beancount");
+
+    let sortie = std::process::Command::new("rledger")
+        .arg("extract")
+        .arg("--config")
+        .arg(&config)
+        .arg("--importer")
+        .arg("generic-euro-csv")
+        .arg("--account")
+        .arg("Assets:Banque:CompteCourant")
+        .arg("--currency")
+        .arg("EUR")
+        .arg(&releve)
+        .output();
+    let Ok(sortie) = sortie else {
+        eprintln!("rledger absent → test d'extraction ignoré");
+        nettoyer(&dossier);
+        return;
+    };
+    assert!(
+        sortie.status.success(),
+        "rledger refuse l'extraction : {}",
+        String::from_utf8_lossy(&sortie.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&sortie.stdout);
+    for compte in ["Expenses:Divers", "Expenses:Subscriptions:Streaming"] {
+        assert!(
+            stdout.contains(compte),
+            "contrepartie {compte} absente de l'extraction :\n{stdout}"
+        );
+    }
+
+    let snapshot = Snapshot::load(&main).expect("ledger d'exemple chargeable");
+    let ouverts: Vec<String> = snapshot
+        .accounts()
+        .into_iter()
+        .map(|compte| compte.account)
+        .collect();
+    for compte in ["Expenses:Divers", "Expenses:Subscriptions:Streaming"] {
+        assert!(
+            ouverts.iter().any(|ouvert| ouvert == compte),
+            "contrepartie {compte} absente du plan de comptes"
+        );
+    }
+
+    nettoyer(&dossier);
 }
