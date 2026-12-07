@@ -189,10 +189,12 @@ fn lien_ofx_conserve_jusqu_au_brouillon() {
     );
 }
 
+// spec: importer-releve/Import de relevé/Guillemet dans le nom du marchand
 #[test]
-fn entete_guillemets_echappes_et_chaine_non_refermee() {
-    // Guillemets échappés : la chaîne garde ses guillemets, et le `^` qu'elle
-    // contient reste du texte — seul le lien hors chaîne est retenu.
+fn guillemet_du_marchand_conserve_dans_tiers_et_libelle() {
+    // Guillemets échappés, comme `rledger` les écrit pour un marchand nommé
+    // `BOUTIQUE "DU COIN"` : la chaîne garde ses guillemets, le `^` qu'elle
+    // contient reste du texte et seul le lien hors chaîne est retenu.
     let sortie = concat!(
         "2026-04-21 * \"TIERS \\\"DIT\\\"\" \"CB \\\"SPECIAL\\\" ^PASUNLIEN\" ^ofx-CM-20260421-1\n",
         "  Assets:Boursorama:Cheque   -7.00 EUR\n",
@@ -203,8 +205,14 @@ fn entete_guillemets_echappes_et_chaine_non_refermee() {
     assert_eq!(t.tiers.as_deref(), Some("TIERS \"DIT\""));
     assert_eq!(t.libelle, "CB \"SPECIAL\" ^PASUNLIEN");
     assert_eq!(t.liens, vec!["ofx-CM-20260421-1".to_string()]);
+}
 
-    // Chaîne non refermée : le texte lu reste le libellé, sans lien inventé.
+// Hors spec, garde-fou du parseur : `rledger` sérialise un AST et referme
+// toujours ses chaînes, donc une chaîne ouverte ne vient que d'une sortie
+// corrompue. Le parseur garde alors le texte lu comme libellé plutôt que
+// d'inventer un lien.
+#[test]
+fn entete_chaine_non_refermee_garde_le_libelle() {
     let sortie = concat!(
         "2026-04-22 * \"LIBELLE INCOMPLET\n",
         "  Assets:Boursorama:Cheque   -8.00 EUR\n",
