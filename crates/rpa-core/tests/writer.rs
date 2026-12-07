@@ -179,6 +179,43 @@ fn casser_une_assertion_balance_est_refuse() {
     common::cleanup(&scratch);
 }
 
+// spec: garantir-integrite-ecritures/Pré-vérification sur copie scratch/Écriture introduisant une erreur
+#[test]
+fn transaction_vers_compte_ferme_refusee_et_fichier_intact() {
+    let root = common::scratch_vide();
+    let main = root.join("main.beancount");
+    let contenu = concat!(
+        "option \"operating_currency\" \"EUR\"\n\n",
+        "2026-01-01 open Assets:CC\n",
+        "2026-01-01 open Expenses:X\n",
+        "2026-02-01 close Assets:CC\n",
+    );
+    std::fs::write(&main, contenu).expect("ledger de test");
+    let base = Snapshot::load(&main).expect("ledger de test chargeable");
+    assert!(base.is_valid(), "{:?}", base.errors());
+
+    let transaction = Transaction::new("2026-03-10".parse().expect("date ISO"), "Compte fermé")
+        .with_flag('*')
+        .with_synthesized_posting(Posting::new("Expenses:X", Amount::new(dec!(10.00), "EUR")))
+        .with_synthesized_posting(Posting::new("Assets:CC", Amount::new(dec!(-10.00), "EUR")));
+
+    assert!(
+        append_transaction(&base, &transaction).is_err(),
+        "écrire sur un compte fermé est refusé"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&main).expect("relecture"),
+        contenu,
+        "le ledger réel reste inchangé"
+    );
+    assert!(
+        !monthly_file(&main, "2026-03-10".parse().expect("date")).exists(),
+        "aucun fichier mensuel partiel n'est créé"
+    );
+
+    common::cleanup(&root);
+}
+
 #[test]
 fn replace_changement_de_date_une_seule_mutation() {
     // spec: garantir-integrite-ecritures/Atomicité et revalidation/Remplacement avec changement de date

@@ -2486,6 +2486,7 @@ fn import_a_profils_predefinis_dans_exemple() {
     cleanup(main.parent().unwrap().parent().unwrap());
 }
 
+// spec: importer-releve/Profil d'import par défaut configurable/Profil par défaut présent dans la liste
 #[test]
 fn import_profil_defaut_bnp() {
     use common::{cleanup, ledger_copy};
@@ -2503,6 +2504,7 @@ fn import_profil_defaut_bnp() {
     cleanup(main.parent().unwrap().parent().unwrap());
 }
 
+// spec: importer-releve/Profil d'import par défaut configurable/Profil par défaut absent de la liste
 #[test]
 fn import_profil_defaut_absent_fallback() {
     use common::{cleanup, ledger_copy};
@@ -2517,6 +2519,22 @@ fn import_profil_defaut_absent_fallback() {
     let profil_selectionne = etat.profil_actuel().expect("profil sélectionné");
     assert_eq!(profil_selectionne.name, "credit-mutuel-csv");
     // Nettoyer le scratch
+    cleanup(main.parent().unwrap().parent().unwrap());
+}
+
+// spec: importer-releve/Profil d'import par défaut configurable/Aucun profil par défaut configuré
+#[test]
+fn import_profil_defaut_aucun_selectionne_le_premier() {
+    use common::{cleanup, ledger_copy};
+    let main = ledger_copy();
+    let mut etat = import::UiState::default();
+    etat.charger_profils(&main);
+
+    assert_eq!(
+        etat.profil_actuel().map(|profil| profil.name.as_str()),
+        Some("credit-mutuel-csv"),
+        "le premier profil de la liste est sélectionné"
+    );
     cleanup(main.parent().unwrap().parent().unwrap());
 }
 

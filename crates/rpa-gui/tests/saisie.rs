@@ -33,6 +33,7 @@ fn brouillon_complet() -> Brouillon {
     }
 }
 
+// spec: saisir-transaction/Montants et devises/Montant sans devise
 #[test]
 fn parse_montant_devises_et_virgule() {
     assert_eq!(parse_montant("38.42"), Ok((dec!(38.42), "EUR".to_string())));
@@ -59,6 +60,8 @@ fn parse_symboles_tolere_labsence_de_prefixe() {
     assert!(parse_symboles("  #  ", '#').is_empty());
 }
 
+// spec: saisir-transaction/Ligne d'équilibrage explicite/Une ligne vide
+// spec: saisir-transaction/Tags et liens/Saisie de tags
 #[test]
 fn brouillon_valide_se_convertit_en_transaction_equilibree() {
     let transaction = brouillon_complet().vers_transaction().expect("valide");
@@ -150,6 +153,7 @@ fn brouillon_refuse_comptes_sans_aucun_montant() {
     );
 }
 
+// spec: saisir-transaction/Validation de forme/Brouillon déséquilibré
 #[test]
 fn brouillon_refuse_deux_lignes_elidees_et_desequilibre() {
     let mut brouillon = brouillon_complet();
@@ -168,13 +172,27 @@ fn brouillon_refuse_deux_lignes_elidees_et_desequilibre() {
 
     let mut brouillon = brouillon_complet();
     brouillon.lignes[1].montant = "-20.00".to_string(); // plus d'équilibrage
+    let erreurs = brouillon.erreurs();
     assert!(
-        brouillon
-            .erreurs()
+        erreurs
             .iter()
-            .any(|e| e.contains("déséquilibre")),
-        "{:?}",
-        brouillon.erreurs()
+            .any(|e| e.contains("déséquilibre") && e.contains("5.00 EUR")),
+        "le reste par devise est indiqué : {erreurs:?}"
+    );
+}
+
+// spec: saisir-transaction/Validation de forme/Ligne entièrement vide
+#[test]
+fn brouillon_ignore_une_ligne_entierement_vide() {
+    let mut brouillon = brouillon_complet();
+    brouillon.lignes.insert(0, LigneBrouillon::default());
+
+    assert!(brouillon.erreurs().is_empty());
+    let transaction = brouillon.vers_transaction().expect("ligne vide ignorée");
+    assert_eq!(
+        transaction.postings.len(),
+        2,
+        "seules les deux lignes renseignées produisent des postings"
     );
 }
 

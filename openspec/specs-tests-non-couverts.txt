@@ -13,12 +13,6 @@ consulter-tableau-de-bord/Jauges de plafond à trois états/Remplissage borné
 consulter-tableau-de-bord/Jauges de plafond à trois états/Seuil d'alerte
 consulter-tableau-de-bord/Patrimoine net/Equity d'ouverture
 consulter-tableau-de-bord/Soldes des comptes clés/Ledger d'exemple
-garantir-integrite-ecritures/Pré-vérification sur copie scratch/Écriture introduisant une erreur
-garantir-integrite-ecritures/Verrou d'écriture/Écritures concurrentes
-importer-releve/Détection des doublons/Réimport du même relevé
-importer-releve/Profil d'import par défaut configurable/Aucun profil par défaut configuré
-importer-releve/Profil d'import par défaut configurable/Profil par défaut absent de la liste
-importer-releve/Profil d'import par défaut configurable/Profil par défaut présent dans la liste
 naviguer-application/Affordance de test/Capture d'un écran
 naviguer-application/Esc ne quitte jamais/Esc depuis le Journal
 naviguer-application/Filtrage des événements clavier/Press puis Release
@@ -65,13 +59,6 @@ piloter-budget/Rollover « cumul annuel »/Dépassement
 piloter-budget/Rollover « cumul annuel »/Mois sous le budget
 regler-application/Contenu limité aux réglages/Bascule du rollover
 regler-application/Écriture atomique et démarrage tolérant/TOML corrompu
-saisir-transaction/Ligne d'équilibrage explicite/Une ligne vide
-saisir-transaction/Mode édition/Enregistrer en édition
-saisir-transaction/Montants et devises/Montant sans devise
-saisir-transaction/Refus conservant le brouillon/Compte fermé refusé par le writer
-saisir-transaction/Tags et liens/Saisie de tags
-saisir-transaction/Validation de forme/Brouillon déséquilibré
-saisir-transaction/Validation de forme/Ligne entièrement vide
 valider-et-versionner/Commit validé/Avertissements seuls
 valider-et-versionner/Commit validé/Conflit non résolu
 valider-et-versionner/Commit validé/Identité absente

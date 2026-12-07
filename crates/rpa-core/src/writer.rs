@@ -1222,6 +1222,7 @@ mod tests {
     /// retirer, l'autre attend le verrou frais du gagnant (jamais supprimé).
     #[test]
     fn verrou_perime_reprise_unique() {
+        // spec: garantir-integrite-ecritures/Verrou d'écriture/Écritures concurrentes
         // spec: garantir-integrite-ecritures/Verrou d'écriture/Reprise concurrente d'un verrou périmé
         let dir = temp_dir("rpa-lock-reprise");
         fs::create_dir_all(&dir).expect("scratch");

@@ -285,6 +285,7 @@ fn espace_agit_sur_la_ligne_surlignee_apres_defilement() {
     assert!(etat.est_incluse(4) && etat.est_incluse(6));
 }
 
+// spec: importer-releve/Détection des doublons/Réimport du même relevé
 #[test]
 fn reimport_decoche_les_doublons() {
     let mut etat = import::UiState {

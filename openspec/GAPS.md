@@ -6,8 +6,8 @@ Mis à jour le 2026-12-07.
 ## Ouverts
 
 - **Traçabilité spec → test incomplète** : specs et changes ouverts comptent 243 scénarios pour
-  162 clés marquées `// spec: …`. La règle est désormais vérifiable (`just verifier-specs`, intégré à
-  `just check`) mais la dette reste : les 81 scénarios sans marqueur sont listés dans
+  175 clés marquées `// spec: …`. La règle est désormais vérifiable (`just verifier-specs`, intégré à
+  `just check`) mais la dette reste : les 68 scénarios sans marqueur sont listés dans
   `openspec/specs-tests-non-couverts.txt`. La liste ne peut que rétrécir : reste à écrire les
   tests manquants (ou à marquer les tests existants) puis à vider la liste.
 - **Édition des postings** : une transaction éditée depuis le journal conserve devise, prix `@` et
@@ -16,6 +16,8 @@ Mis à jour le 2026-12-07.
 
 ## Historique
 
+- **2026-12-07 — écritures et import couverts** : les 13 scénarios critiques d'écriture et d'import
+  sont tracés (8 tests existants marqués, 5 tests ajoutés) ; la dette passe de 81 à 68.
 - **2026-12-07 — documentation alignée sur le code réel** (lot 4) : `naviguer-application` décrit
   les neuf écrans et Ctrl+1..9 / F1..F9 (specs et barre d'aide), `ouvrir-ledger` décrit l'include
   manquant comme un ledger invalide (`E0001`, `rpa check` sort en 1) et ne promet plus de span

@@ -2068,4 +2068,61 @@ mod tests {
             "aucune écriture demandée avant confirmation"
         );
     }
+
+    #[test]
+    // spec: saisir-transaction/Mode édition/Enregistrer en édition
+    fn enregistrer_en_edition_envoie_une_modification() {
+        let mut app = app_test();
+        let (tx, rx) = std::sync::mpsc::channel::<Command>();
+        app.cmd_tx = tx;
+        app.saisie.mode = crate::views::saisie::Mode::Modification {
+            index: 7,
+            empreinte: crate::saisie::Empreinte {
+                date: "2026-04-10".parse().expect("date"),
+                tiers: None,
+                libelle: "À modifier".to_string(),
+                montant: None,
+            },
+        };
+
+        app.envoyer_brouillon();
+
+        assert!(
+            matches!(
+                rx.recv().expect("commande envoyée"),
+                Command::Modifier { index: 7, .. }
+            ),
+            "une édition envoie une modification, jamais une création ou une suppression"
+        );
+    }
+
+    #[test]
+    // spec: saisir-transaction/Refus conservant le brouillon/Compte fermé refusé par le writer
+    fn refus_conserve_le_brouillon_editable() {
+        let mut app = app_test();
+        app.ecran_actif = Onglet::Saisie.index();
+        app.saisie = crate::views::saisie::UiState::nouveau("2026-04-10".parse().expect("date"));
+        app.saisie.brouillon.libelle = "À conserver".to_string();
+        let avant = app.saisie.brouillon.clone();
+
+        app.traiter_outcome(LoadOutcome::Refuse(
+            "écriture refusée : compte fermé".to_string(),
+        ));
+
+        assert_eq!(app.saisie.brouillon, avant, "le brouillon est conservé");
+        assert!(
+            app.flash
+                .as_ref()
+                .is_some_and(|(motif, erreur)| *erreur && motif.contains("compte fermé")),
+            "le motif est affiché : {:?}",
+            app.flash
+        );
+
+        // Le brouillon reste éditable : la frappe suivante modifie le champ actif.
+        app.on_key(touche(KeyCode::Char('2')));
+        assert_ne!(
+            app.saisie.brouillon.date, avant.date,
+            "le brouillon accepte encore la saisie"
+        );
+    }
 }
