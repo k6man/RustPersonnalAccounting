@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use rpa_gui::worker::{Command, demarrer_watcher};
 
+// spec: ouvrir-ledger/Worker unique et rechargement automatique/Modification externe du ledger
 #[test]
 fn ecriture_dans_le_ledger_declenche_un_reload() {
     let dir = std::env::temp_dir().join(format!(
@@ -35,4 +36,23 @@ fn ecriture_dans_le_ledger_declenche_un_reload() {
     let _ = std::fs::remove_dir_all(&dir);
     let recu = recu.expect("aucun Reload reçu après écriture");
     assert!(matches!(recu, Command::Reload), "commande inattendue");
+}
+
+// spec: ouvrir-ledger/Worker unique et rechargement automatique/Répertoire du ledger absent
+#[test]
+fn repertoire_absent_desactive_la_surveillance_sans_panique() {
+    // Dossier jamais créé : le watcher se tait au lieu de paniquer, et
+    // l'application démarre avec sa bannière (pas de Reload fantôme).
+    let main = std::env::temp_dir()
+        .join(format!("rpa-watcher-absent-{}", std::process::id()))
+        .join("main.beancount");
+    let (tx, rx) = mpsc::channel();
+    let watcher = demarrer_watcher(&main, tx);
+
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(
+        rx.try_recv().is_err(),
+        "aucun rechargement ne doit être émis sans répertoire surveillé"
+    );
+    drop(watcher);
 }

@@ -5,14 +5,19 @@ Mis à jour le 2026-12-07.
 
 ## Ouverts
 
-- **Traçabilité spec → test incomplète** : specs et changes ouverts comptent 243 scénarios pour
-  175 clés marquées `// spec: …`. La règle est désormais vérifiable (`just verifier-specs`, intégré à
-  `just check`) mais la dette reste : les 68 scénarios sans marqueur sont listés dans
+- **Traçabilité spec → test incomplète** : specs et changes ouverts comptent 250 scénarios pour
+  213 clés marquées `// spec: …`. La règle est désormais vérifiable (`just verifier-specs`, intégré à
+  `just check`) mais la dette reste : les 37 scénarios sans marqueur sont listés dans
   `openspec/specs-tests-non-couverts.txt`. La liste ne peut que rétrécir : reste à écrire les
   tests manquants (ou à marquer les tests existants) puis à vider la liste.
 
 ## Historique
 
+- **2026-12-07 — résolution et versionnement couverts, doublons par FITID** : les 31 scénarios de
+  `ouvrir-ledger` et `valider-et-versionner` sont tracés (marqueurs sur les tests existants,
+  `ouvrir_ledger.rs`, `hook_pre_commit.rs`, `versionnement.rs` ajoutés) ; la dette passe de 68 à 37.
+  L'import tranche désormais par le lien `^ofx-…` : un FITID déjà présent marque le doublon même si la
+  banque a réécrit le libellé, deux FITID distincts ne le sont jamais (`fiabiliser-doublons-fitid`).
 - **2026-12-07 — métadonnées et commentaires de posting conservés** : `PostingVue` et
   `PostingOrigine` transportent les métadonnées et les commentaires du posting, rejoués à l'identique
   tant que le compte et le texte du montant n'ont pas bougé ; la réécriture d'une transaction annotée

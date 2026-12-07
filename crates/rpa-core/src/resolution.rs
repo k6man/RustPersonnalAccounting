@@ -243,6 +243,7 @@ mod tests {
         let _ = std::fs::remove_file(chemin);
     }
 
+    // spec: ouvrir-ledger/Chaîne de résolution par priorité/L'argument prime sur tout
     #[test]
     fn argument_passe_avant_tout() {
         let env_chemin = temporaire("env");
@@ -260,6 +261,7 @@ mod tests {
         nettoyer(&config_chemin);
     }
 
+    // spec: ouvrir-ledger/Chaîne de résolution par priorité/Variable d'environnement avant la config
     #[test]
     fn variable_env_passe_avant_config() {
         let env_chemin = temporaire("env");
@@ -284,6 +286,7 @@ mod tests {
         nettoyer(&config_chemin);
     }
 
+    // spec: ouvrir-ledger/Chaîne de résolution par priorité/Variable d'environnement vide
     #[test]
     fn variable_env_vide_ignoree() {
         let config_chemin = temporaire("config");
@@ -294,6 +297,7 @@ mod tests {
         nettoyer(&config_chemin);
     }
 
+    // spec: ouvrir-ledger/Pas de repli silencieux/Chemin configuré absent
     #[test]
     fn chemin_configure_absent_ne_replie_pas_sur_lexemple() {
         let resolu = resoudre_ledger(None, Some("/non/existant/main.beancount"), None);
@@ -303,6 +307,8 @@ mod tests {
         assert!(avertissement.contains("pas de repli"), "{avertissement}");
     }
 
+    // spec: ouvrir-ledger/Chaîne de résolution par priorité/Aucune configuration
+    // spec: ouvrir-ledger/Badge ledger d'exemple/Repli sur l'exemple
     #[test]
     fn sans_configuration_repli_exemple() {
         let resolu = resoudre_ledger(None, None, None);
@@ -318,6 +324,7 @@ mod tests {
         assert!(ModeLedger::Exemple.est_exemple());
     }
 
+    // spec: ouvrir-ledger/Surcharge de la configuration/Réglages désactivés
     #[test]
     fn surcharge_de_la_config_uniquement_par_arg_ou_env() {
         assert!(SourceResolution::Argument.surcharge_config());
@@ -334,6 +341,7 @@ mod tests {
             .join(EXEMPLE_RELATIF)
     }
 
+    // spec: ouvrir-ledger/Détection du mode exemple/Argument pointant vers l'exemple
     #[test]
     fn argument_explicite_vers_exemple_est_mode_exemple() {
         let exemple = exemple_absolu();

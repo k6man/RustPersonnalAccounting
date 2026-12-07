@@ -1798,6 +1798,82 @@ mod tests {
         assert!(texte.contains("F1..F9"), "buffer : {texte:?}");
     }
 
+    /// Rend l'app dans un terminal de test et renvoie le texte du tampon.
+    fn rendu_app(app: &mut App) -> String {
+        let backend = ratatui::backend::TestBackend::new(120, 20);
+        let mut terminal = ratatui::Terminal::new(backend).expect("terminal de test");
+        terminal.draw(|f| app.ui(f)).expect("rendu");
+        terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|cellule| cellule.symbol())
+            .collect()
+    }
+
+    // spec: ouvrir-ledger/Badge ledger d'exemple/Repli sur l'exemple
+    #[test]
+    fn entete_affiche_le_badge_du_ledger_d_exemple() {
+        let main = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/ledger/main.beancount");
+        if !main.exists() {
+            return;
+        }
+        let mut app = App::new(
+            ResolutionLedger {
+                chemin: main,
+                mode: rpa_core::ModeLedger::Exemple,
+                source: rpa_core::SourceResolution::RepliExemple,
+                avertissement: None,
+            },
+            None,
+            false,
+        );
+        let texte = rendu_app(&mut app);
+        assert!(texte.contains("LEDGER D'EXEMPLE"), "buffer : {texte:?}");
+        assert!(texte.contains("données fictives"), "buffer : {texte:?}");
+    }
+
+    // spec: ouvrir-ledger/Bannière d'erreurs et échec de chargement/Échec au démarrage
+    #[test]
+    fn echec_au_demarrage_affiche_le_message() {
+        let mut app = app_test();
+        app.en_chargement = false;
+        app.donnees = None;
+        let texte = rendu_app(&mut app);
+        assert!(
+            texte.contains("Chargement impossible"),
+            "buffer : {texte:?}"
+        );
+    }
+
+    // spec: ouvrir-ledger/Bannière d'erreurs et échec de chargement/Échec au rechargement
+    #[test]
+    fn echec_au_rechargement_conserve_l_etat_precedent() {
+        let Some(mut app) = app_test_donnees_exemple() else {
+            return;
+        };
+        let avant = app.donnees.as_ref().map(Arc::as_ptr);
+
+        app.traiter_outcome(LoadOutcome::Echec("include absent".to_string()));
+
+        assert!(
+            app.donnees.is_some(),
+            "les données précédentes restent affichées"
+        );
+        assert_eq!(
+            app.donnees.as_ref().map(Arc::as_ptr),
+            avant,
+            "mêmes données, pas un écran vide"
+        );
+        assert_eq!(
+            app.echec.as_deref(),
+            Some("include absent"),
+            "l'erreur est portée pour la bannière"
+        );
+    }
+
     #[test]
     fn touches_fonction_changent_d_ecran() {
         // spec: consulter-tableau-de-bord/Onglet Épargne / Allocations/Affichage de l'onglet

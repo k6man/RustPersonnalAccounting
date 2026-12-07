@@ -20,26 +20,6 @@ naviguer-application/Flash de retour utilisateur/Erreur
 naviguer-application/Flash de retour utilisateur/Succès
 naviguer-application/Souris par zones enregistrées/Clic sur un onglet
 naviguer-application/Écran unique à onglets/Changement d'écran
-ouvrir-ledger/Badge ledger d'exemple/Repli sur l'exemple
-ouvrir-ledger/Bannière d'erreurs et échec de chargement/Échec au démarrage
-ouvrir-ledger/Bannière d'erreurs et échec de chargement/Échec au rechargement
-ouvrir-ledger/Chargement complet et immuable/Include manquant
-ouvrir-ledger/Chargement complet et immuable/Ledger avec erreur de validation
-ouvrir-ledger/Chaîne de résolution par priorité/Aucune configuration
-ouvrir-ledger/Chaîne de résolution par priorité/L'argument prime sur tout
-ouvrir-ledger/Chaîne de résolution par priorité/Variable d'environnement avant la config
-ouvrir-ledger/Chaîne de résolution par priorité/Variable d'environnement vide
-ouvrir-ledger/Directives sourcées/Directive synthétisée
-ouvrir-ledger/Détection du mode exemple/Argument pointant vers l'exemple
-ouvrir-ledger/Métadonnées de comptes/Plafond déclaré
-ouvrir-ledger/Pas de repli silencieux/Chemin configuré absent
-ouvrir-ledger/Prise en charge du fichier allocations_epargnes.beancount/Include allocations absent
-ouvrir-ledger/Prise en charge du fichier allocations_epargnes.beancount/Include allocations présent
-ouvrir-ledger/Soldes à une échelle de date/Solde de fin de ledger
-ouvrir-ledger/Soldes à une échelle de date/Solde en début de journée
-ouvrir-ledger/Surcharge de la configuration/Réglages désactivés
-ouvrir-ledger/Worker unique et rechargement automatique/Modification externe du ledger
-ouvrir-ledger/Worker unique et rechargement automatique/Répertoire du ledger absent
 parcourir-journal/Liste des transactions/Plus de 100 transactions
 parcourir-journal/Liste des transactions/Plus de 50 transactions
 parcourir-journal/Modification par empreinte/Directives avant les transactions
@@ -59,14 +39,3 @@ piloter-budget/Rollover « cumul annuel »/Dépassement
 piloter-budget/Rollover « cumul annuel »/Mois sous le budget
 regler-application/Contenu limité aux réglages/Bascule du rollover
 regler-application/Écriture atomique et démarrage tolérant/TOML corrompu
-valider-et-versionner/Commit validé/Avertissements seuls
-valider-et-versionner/Commit validé/Conflit non résolu
-valider-et-versionner/Commit validé/Identité absente
-valider-et-versionner/Commit validé/Ledger invalide
-valider-et-versionner/Historique et résumé de diff/Dépôt introuvable
-valider-et-versionner/Hook pre-commit/Avertissements seuls
-valider-et-versionner/Hook pre-commit/Commit invalide
-valider-et-versionner/Hook pre-commit/Hook partagé avec le dépôt du vrai ledger
-valider-et-versionner/Message suggéré/Plusieurs mois
-valider-et-versionner/Statut par fichier/Fichier modifié et indexé
-valider-et-versionner/Séparation des dépôts/Écran Git

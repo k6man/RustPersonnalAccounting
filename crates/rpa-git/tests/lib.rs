@@ -258,6 +258,7 @@ fn resume_diff_compte_le_contenu_non_suivi() {
 }
 
 // spec: valider-et-versionner/Statut par fichier/Fichier en conflit
+// spec: valider-et-versionner/Commit validé/Conflit non résolu
 #[test]
 fn conflit_de_fusion_visible_et_commit_refuse() {
     let repo_dir = scratch_racine();
@@ -467,6 +468,19 @@ fn message_suggere_pluriel_un_seul_fichier_budget() {
     );
 }
 
+// spec: valider-et-versionner/Message suggéré/Plusieurs mois
+#[test]
+fn message_suggere_plusieurs_mois_indique_la_plage() {
+    assert_eq!(
+        rpa_git::suggere_message(&[
+            etat("transactions/2026/06.beancount"),
+            etat("transactions/2026/03.beancount"),
+        ]),
+        "ledger: 2026-03 → 2026-06 — saisie/édition (2 fichiers)",
+        "du premier au dernier mois, quel que soit l'ordre du statut"
+    );
+}
+
 // spec: valider-et-versionner/Message suggéré/Un seul mois
 #[test]
 fn message_suggere_un_mois() {
@@ -474,4 +488,63 @@ fn message_suggere_un_mois() {
         rpa_git::suggere_message(&[etat("transactions/2026/04.beancount")]),
         "ledger: 2026-04 — saisie/édition (1 fichier)"
     );
+}
+
+// spec: valider-et-versionner/Statut par fichier/Fichier modifié et indexé
+#[test]
+fn statut_cumule_modifie_et_indexe_dans_une_seule_entree() {
+    let repo_dir = scratch_racine();
+    let repo = rpa_git::decouvrir(&repo_dir).expect("dépôt");
+    let chemin = "transactions/2026/04.beancount";
+    ecrire(&repo_dir, chemin, "2026-04-01 * \"Test\"\n");
+    rpa_git::tout_indexer(&repo).expect("indexation");
+    rpa_git::commit(&repo, "ledger: 2026-04").expect("commit");
+
+    // Modifié dans l'arborescence **puis** indexé : deux états bruts côté
+    // libgit2, une seule entrée dans le statut.
+    ecrire(&repo_dir, chemin, "2026-04-01 * \"Test v2\"\n");
+    rpa_git::tout_indexer(&repo).expect("indexation");
+
+    let statuts = rpa_git::statut(&repo).expect("statut");
+    let entrees: Vec<_> = statuts.iter().filter(|f| f.chemin == chemin).collect();
+    assert_eq!(entrees.len(), 1, "une seule entrée : {statuts:?}");
+    assert!(
+        entrees[0].etats.contains(&EtatFichier::Modifie),
+        "états = {:?}",
+        entrees[0].etats
+    );
+    assert_eq!(
+        entrees[0]
+            .etats
+            .iter()
+            .filter(|e| **e == EtatFichier::Modifie)
+            .count(),
+        1,
+        "l'état n'est pas dupliqué : {:?}",
+        entrees[0].etats
+    );
+    let _ = fs::remove_dir_all(&repo_dir);
+}
+
+// spec: valider-et-versionner/Commit validé/Identité absente
+#[test]
+fn identite_absente_utilise_le_repli_local() {
+    let repo_dir = scratch_racine();
+    let repo = rpa_git::decouvrir(&repo_dir).expect("dépôt");
+    // Config locale vide : elle masque la config globale de la machine et
+    // déclenche le repli du code (`identite`).
+    {
+        let mut config = repo.config().expect("config");
+        config.set_str("user.name", "").expect("user.name");
+        config.set_str("user.email", "").expect("user.email");
+    }
+    ecrire(&repo_dir, "main.beancount", "option \"title\" \"Test\"\n");
+    rpa_git::tout_indexer(&repo).expect("indexation");
+    rpa_git::commit(&repo, "ledger: initial").expect("commit avec identité de repli");
+
+    let commit = repo.head().expect("HEAD").peel_to_commit().expect("commit");
+    assert_eq!(commit.author().name(), Ok("Comptabilité du foyer"));
+    assert_eq!(commit.author().email(), Ok("ledger@local"));
+    assert_eq!(commit.committer().name(), Ok("Comptabilité du foyer"));
+    let _ = fs::remove_dir_all(&repo_dir);
 }

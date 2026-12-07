@@ -9,6 +9,7 @@
 //! - la boucle UI (ratatui) redessine à chaque itération : le worker n'a pas
 //!   besoin de demander un repaint explicite.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
@@ -1426,9 +1427,10 @@ fn parser_posting(ligne: &str) -> Option<PostingLu> {
     Some(PostingLu::Complet(compte, montant, devise))
 }
 
-/// Marque les transactions déjà présentes dans le ledger (même date et même
-/// posting significatif) : au réimport du même relevé, elles sont décochées
-/// par défaut et restent visibles avec une marque.
+/// Marque les transactions déjà présentes dans le ledger (même FITID, ou
+/// même date et même posting significatif pour un relevé sans FITID) : au
+/// réimport du même relevé, elles sont décochées par défaut et restent
+/// visibles avec une marque.
 fn marquer_doublons(main: &Path, transactions: &[TransactionImportee]) -> Vec<bool> {
     let Ok(snapshot) = rpa_core::Snapshot::load(main) else {
         return vec![false; transactions.len()];
@@ -1436,11 +1438,17 @@ fn marquer_doublons(main: &Path, transactions: &[TransactionImportee]) -> Vec<bo
     // Clé complète : date, compte, montant, devise et libellé. Sans la devise
     // ni le libellé, deux achats identiques le même jour étaient confondus
     // avec un réimport (revue 0.2.2, M20).
-    let mut existants: Vec<(NaiveDate, String, Decimal, String, String)> = Vec::new();
+    let mut existants: Vec<CleDoublon> = Vec::new();
+    // FITID (liens `ofx-…`) déjà écrits : identifiant stable d'une écriture,
+    // que la banque réécrive ou non le libellé du relevé.
+    let mut fitids: BTreeSet<String> = BTreeSet::new();
     for entree in snapshot.entries() {
         let Directive::Transaction(t) = &entree.value else {
             continue;
         };
+        for lien in t.links() {
+            fitids.insert(lien.as_str().to_string());
+        }
         for posting in &t.postings {
             if let Some(IncompleteAmount::Complete(a)) = &posting.value.units {
                 existants.push((
@@ -1455,14 +1463,32 @@ fn marquer_doublons(main: &Path, transactions: &[TransactionImportee]) -> Vec<bo
     }
     transactions
         .iter()
-        .map(|t| est_doublon(&existants, t))
+        .map(|t| est_doublon(&existants, &fitids, t))
         .collect()
 }
 
 /// Clé d'une écriture déjà présente : date, compte, montant, devise, libellé.
 type CleDoublon = (NaiveDate, String, Decimal, String, String);
 
-fn est_doublon(existants: &[CleDoublon], t: &TransactionImportee) -> bool {
+/// FITID porté par un brouillon : lien `ofx-…` du relevé, sans le `^`.
+fn fitid_de(t: &TransactionImportee) -> Option<&str> {
+    t.liens
+        .iter()
+        .map(String::as_str)
+        .find(|lien| lien.starts_with("ofx-"))
+}
+
+fn est_doublon(
+    existants: &[CleDoublon],
+    fitids: &BTreeSet<String>,
+    t: &TransactionImportee,
+) -> bool {
+    // Avec un FITID, ce seul lien fait foi : une reformulation du libellé ne
+    // doit pas réinsérer une écriture, et deux achats à FITID distincts ne
+    // sont pas jumeaux.
+    if let Some(fitid) = fitid_de(t) {
+        return fitids.contains(fitid);
+    }
     let significatifs: Vec<&(String, Decimal, String)> =
         t.postings.iter().filter(|(_, m, _)| !m.is_zero()).collect();
     !significatifs.is_empty()
@@ -1548,17 +1574,136 @@ mod tests {
             avertissements: Vec::new(),
         };
         assert!(
-            !est_doublon(&existants, &t),
+            !est_doublon(&existants, &BTreeSet::new(), &t),
             "libellé différent → pas doublon"
         );
         t.libelle = "Achat A".to_string();
-        assert!(est_doublon(&existants, &t), "même écriture → doublon");
+        assert!(
+            est_doublon(&existants, &BTreeSet::new(), &t),
+            "même écriture → doublon"
+        );
         t.postings[0].2 = "USD".to_string();
         t.postings[1].2 = "USD".to_string();
         assert!(
-            !est_doublon(&existants, &t),
+            !est_doublon(&existants, &BTreeSet::new(), &t),
             "devise différente → pas doublon"
         );
+    }
+
+    /// Brouillon minimal équilibré, pour les règles de doublons.
+    fn transaction_importee(date: NaiveDate, libelle: &str) -> TransactionImportee {
+        TransactionImportee {
+            date,
+            flag: '*',
+            tiers: None,
+            libelle: libelle.to_string(),
+            tags: Vec::new(),
+            liens: Vec::new(),
+            postings: vec![
+                (
+                    "Expenses:Divers".to_string(),
+                    Decimal::new(1000, 2),
+                    "EUR".to_string(),
+                ),
+                (
+                    "Assets:Banque:CompteCourant".to_string(),
+                    Decimal::new(-1000, 2),
+                    "EUR".to_string(),
+                ),
+            ],
+            compte_cible: "Assets:Banque:CompteCourant".to_string(),
+            devise: "EUR".to_string(),
+            avertissements: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn doublon_par_fitid_malgre_libelle_reecrit() {
+        // spec: importer-releve/Détection des doublons/Libellé réécrit par la banque
+        let date: NaiveDate = "2026-04-14".parse().expect("date");
+        let fitids: BTreeSet<String> = ["ofx-CM-20260414-1".to_string()].into_iter().collect();
+        let mut t = transaction_importee(date, "CARREFOUR MARKET");
+        t.liens = vec!["ofx-CM-20260414-1".to_string()];
+        assert!(
+            est_doublon(&[], &fitids, &t),
+            "le FITID déjà écrit suffit, quel que soit le libellé"
+        );
+
+        // FITID inconnu : nouveauté, même à libellé et montant identiques.
+        t.liens = vec!["ofx-CM-20260414-2".to_string()];
+        let existants: Vec<CleDoublon> = vec![(
+            date,
+            "Expenses:Divers".to_string(),
+            Decimal::new(1000, 2),
+            "EUR".to_string(),
+            "CARREFOUR MARKET".to_string(),
+        )];
+        assert!(
+            !est_doublon(&existants, &fitids, &t),
+            "un FITID absent du ledger n'est pas un doublon"
+        );
+    }
+
+    #[test]
+    fn fitids_distincts_ne_sont_pas_doublons() {
+        // spec: importer-releve/Détection des doublons/Deux achats identiques avec des FITID distincts
+        let date: NaiveDate = "2026-04-14".parse().expect("date");
+        let mut premier = transaction_importee(date, "CARTE 14/04 BOULANGERIE");
+        premier.liens = vec!["ofx-CM-1".to_string()];
+        let mut second = premier.clone();
+        second.liens = vec!["ofx-CM-2".to_string()];
+
+        let fitids: BTreeSet<String> = BTreeSet::new();
+        assert!(!est_doublon(&[], &fitids, &premier));
+        assert!(
+            !est_doublon(&[], &fitids, &second),
+            "deux FITID distincts ne sont pas jumeaux"
+        );
+    }
+
+    #[test]
+    fn marquer_doublons_lit_les_liens_du_ledger() {
+        // spec: importer-releve/Détection des doublons/Libellé réécrit par la banque
+        let root = std::env::temp_dir().join(format!(
+            "rpa-doublons-fitid-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default()
+        ));
+        std::fs::create_dir_all(&root).expect("scratch");
+        let main = root.join("main.beancount");
+        std::fs::write(
+            &main,
+            concat!(
+                "option \"operating_currency\" \"EUR\"\n\n",
+                "2026-01-01 open Assets:CC\n",
+                "2026-01-01 open Expenses:X\n\n",
+                "2026-04-14 * \"CARTE 14/04 CARREFOUR\" ^ofx-CM-1\n",
+                "  Expenses:X  10.00 EUR\n",
+                "  Assets:CC  -10.00 EUR\n",
+            ),
+        )
+        .expect("ledger de test");
+
+        // Libellé réécrit par la banque, FITID inchangé : doublon.
+        let mut t = transaction_importee("2026-04-14".parse().expect("date"), "CARREFOUR MARKET");
+        t.liens = vec!["ofx-CM-1".to_string()];
+        assert_eq!(
+            marquer_doublons(&main, std::slice::from_ref(&t)),
+            vec![true],
+            "le lien écrit dans le ledger fait le doublon"
+        );
+
+        // Même brouillon avec un FITID inconnu : nouveauté.
+        t.liens = vec!["ofx-CM-9".to_string()];
+        assert_eq!(
+            marquer_doublons(&main, std::slice::from_ref(&t)),
+            vec![false],
+            "un FITID absent du ledger ne fait pas un doublon"
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

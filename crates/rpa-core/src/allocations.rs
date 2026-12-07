@@ -185,6 +185,7 @@ mod tests {
         }
     }
 
+    // spec: ouvrir-ledger/Prise en charge du fichier allocations_epargnes.beancount/Include allocations absent
     #[test]
     fn parse_allocations_empty_when_no_file() {
         // spec: epargne-allocations/Lecture du fichier allocations/Fichier allocations absent
@@ -209,6 +210,7 @@ mod tests {
         cleanup(&main);
     }
 
+    // spec: ouvrir-ledger/Prise en charge du fichier allocations_epargnes.beancount/Include allocations présent
     #[test]
     fn parse_allocations_exemple() {
         // spec: epargne-allocations/Lecture du fichier allocations/Fichier allocations présent avec plusieurs enveloppes

@@ -35,6 +35,7 @@ fn ledger_est_valide() {
     );
 }
 
+// spec: ouvrir-ledger/Soldes à une échelle de date/Solde en début de journée
 #[test]
 fn soldes_controles_au_1er_avril() {
     let Some(snapshot) = snapshot() else {
@@ -63,6 +64,7 @@ fn soldes_controles_au_1er_avril() {
     }
 }
 
+// spec: ouvrir-ledger/Métadonnées de comptes/Plafond déclaré
 #[test]
 fn plafonds_lus_des_metas_open() {
     let Some(snapshot) = snapshot() else {
@@ -79,6 +81,7 @@ fn plafonds_lus_des_metas_open() {
     assert_eq!(ceilings.len(), 2, "seul les deux livrets ont un plafond");
 }
 
+// spec: ouvrir-ledger/Soldes à une échelle de date/Solde de fin de ledger
 #[test]
 fn fin_de_ledger_au_dernier_jour_transactionne() {
     let Some(snapshot) = snapshot() else {
