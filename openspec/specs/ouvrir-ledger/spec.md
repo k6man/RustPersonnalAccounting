@@ -63,14 +63,6 @@ immuable ; toute écriture produit un nouveau `Snapshot`.
   `is_valid()` est faux, l'erreur est remontée à l'utilisateur (bannière) et `rpa check` sort en 1
 - **AND** il ne s'agit pas d'un échec fatal de chargement (`CoreError`)
 
-### Requirement: Directives sourcées
-Le système SHALL conserver pour chaque directive son fichier et sa ligne (1-based), pour permettre
-l'édition chirurgicale fichier + ligne.
-
-#### Scenario: Directive synthétisée
-- **WHEN** une directive n'a pas de source (ex. transaction de pad)
-- **THEN** la demande de localisation retourne une erreur explicite
-
 ### Requirement: Soldes à une échelle de date
 Le système SHALL calculer les soldes par compte et par devise selon la sémantique beancount v3 : une
 assertion `balance` à la date D est vérifiée à 00:00 de D. Les soldes acceptent `StartOfDay` ou `EndOfDay`.
@@ -147,3 +139,13 @@ Le système SHALL exposer les comptes `Assets:Epargne:Bloque:*` (PEE, AssuranceV
 #### Scenario: Comptes bloqués ouverts
 - **WHEN** le ledger contient `open Assets:Epargne:Bloque:PEE` et `open Assets:Epargne:Bloque:AssuranceVie`
 - **THEN** ces comptes apparaissent dans la liste des comptes avec préfixe `Assets:Epargne:Bloque:`
+
+### Requirement: Localisation des directives
+Le système SHALL conserver pour chaque directive son fichier et sa ligne (1-based), pour permettre
+l'édition chirurgicale fichier + ligne. Toute directive exposée par le `Snapshot` provient du
+parseur : aucune n'est synthétisée, donc chacune porte sa source.
+
+#### Scenario: Index périmé après rechargement
+- **WHEN** la localisation est demandée pour un index qui ne correspond plus à une directive du
+  `Snapshot` (index périmé ou hors bornes)
+- **THEN** la demande retourne `CoreError::NoSource` avec cet index et aucun fichier n'est modifié

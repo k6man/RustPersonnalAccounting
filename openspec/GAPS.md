@@ -6,19 +6,21 @@ Mis à jour le 2026-12-07.
 ## Ouverts
 
 - **Traçabilité spec → test incomplète** : specs et changes ouverts comptent 250 scénarios pour
-  212 clés marquées `// spec: …`. La règle est désormais vérifiable (`just verifier-specs`, intégré à
-  `just check`) mais la dette reste : les 38 scénarios sans marqueur sont listés dans
+  213 clés marquées `// spec: …`. La règle est désormais vérifiable (`just verifier-specs`, intégré à
+  `just check`) mais la dette reste : les 37 scénarios sans marqueur sont listés dans
   `openspec/specs-tests-non-couverts.txt`. La liste ne peut que rétrécir : reste à écrire les
   tests manquants (ou à marquer les tests existants) puis à vider la liste.
-- **`Directive synthétisée` sans objet** : le scénario de `ouvrir-ledger/Directives sourcées` n'a pas
-  de test possible en l'état. Toutes les entrées du `Snapshot` viennent du parseur et portent leur
-  source ; rien dans le code ne produit de directive synthétisée (le cas typique serait une
-  transaction de pad). Un test d'index hors bornes sur `source_of` ne dit rien du scénario : il a été
-  démarqué et le scénario est revenu en dette. À trancher par un change : retirer le scénario de la
-  spec, ou faire produire au code une directive sans source et son erreur de localisation.
 
 ## Historique
 
+- **2026-12-07 — `Directive synthétisée` tranché** : le scénario promettait une erreur de localisation
+  pour une directive sans source qu'aucun code ne produit — `rustledger` synthétise ses pads en
+  interne sans les exposer, et le `Snapshot` ne connaît que les entrées du parseur, toutes localisées.
+  Décision : retirer le cas plutôt que fabriquer des directives qu'aucune écriture ne pourrait viser.
+  `Localisation des directives` (qui remplace `Directives sourcées`) spécifie à la place l'erreur
+  réellement atteignable : un index périmé rend `CoreError::NoSource` et aucun fichier n'est modifié,
+  testé dans `ouvrir_ledger.rs`. Dette : 213 couverts, 37 sans marqueur
+  (`arbitrer-directive-synthetisee`).
 - **2026-12-07 — marqueurs de traçabilité audités** : relecture à froid des marqueurs du commit
   `6330682` — un marqueur faux retiré (`Directive synthétisée`), un test rendu significatif (le
   ledger de validation avait des postings non indentés : il testait un parse cassé, pas une assertion

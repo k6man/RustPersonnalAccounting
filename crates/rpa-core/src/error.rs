@@ -23,7 +23,8 @@ pub enum CoreError {
     #[error("présentation inventaires : {0}")]
     Presentation(#[from] rustledger_core::OverflowError),
 
-    /// Directive sans source (directive synthétisée, ex. transaction de pad).
+    /// Directive introuvable à l'index demandé (index périmé après rechargement,
+    /// hors bornes) : toute directive du `Snapshot` vient du parseur et a sa source.
     #[error("directive sans localisation source (index {0})")]
     NoSource(usize),
 

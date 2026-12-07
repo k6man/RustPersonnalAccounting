@@ -9,7 +9,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use rpa_core::{Snapshot, Through};
+use rpa_core::{CoreError, Snapshot, Through};
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
 
@@ -76,6 +76,52 @@ fn ledger_avec_erreur_de_validation_reste_consultable() {
     assert!(
         !snapshot.errors().is_empty(),
         "les erreurs restent consultables après un chargement réussi"
+    );
+    nettoyer(&main);
+}
+
+// spec: ouvrir-ledger/Localisation des directives/Index périmé après rechargement
+#[test]
+fn index_perime_rend_no_source_sans_toucher_au_fichier() {
+    let main = scratch(
+        "index-perime",
+        r#"option "operating_currency" "EUR"
+2026-01-01 open Assets:Banque:CompteCourant EUR
+2026-01-01 open Income:Unknown EUR
+2026-01-02 * "Salaire"
+  Assets:Banque:CompteCourant  100.00 EUR
+  Income:Unknown              -100.00 EUR
+"#,
+    );
+    let snapshot = Snapshot::load(&main).expect("chargement");
+    let perime = snapshot.entries().len();
+
+    let erreur = snapshot
+        .source_of(perime)
+        .expect_err("un index absent du Snapshot n'a pas de source");
+    assert!(
+        matches!(&erreur, CoreError::NoSource(index) if *index == perime),
+        "l'erreur nomme l'index demandé : {erreur:?}"
+    );
+    assert_eq!(
+        erreur.to_string(),
+        format!("directive sans localisation source (index {perime})"),
+        "message explicite pour l'utilisateur"
+    );
+
+    // Une écriture qui viserait cet index échoue avant de toucher au fichier.
+    let avant = std::fs::read(&main).expect("lecture avant écriture");
+    let refus = rpa_core::writer::remove_transaction(&snapshot, perime)
+        .expect_err("retirer une directive qui n'existe plus doit échouer");
+    assert_eq!(
+        refus.to_string(),
+        erreur.to_string(),
+        "même refus explicite"
+    );
+    assert_eq!(
+        std::fs::read(&main).expect("lecture après écriture"),
+        avant,
+        "aucun octet du ledger ne bouge sur un index périmé"
     );
     nettoyer(&main);
 }
