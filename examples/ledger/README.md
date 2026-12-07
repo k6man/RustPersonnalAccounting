@@ -20,6 +20,11 @@ sont ouverts dans `accounts.beancount` pour que l'import du bac à sable puisse
 réauditée à chaque montée de version du binaire. Les opérations sans marchand
 reconnu utilisent les replis français `Expenses:Divers` / `Income:Autres`.
 
+Les profils OFX ignorent `default_expense` / `default_income` : le moteur OFX
+de `rledger` 0.25 poste toujours `Expenses:Unknown` / `Income:Unknown`. Ces deux
+comptes techniques sont ouverts pour que l'import OFX du bac à sable puisse
+écrire ; leurs noms sont eux aussi imposés par la version du binaire.
+
 ## Le vrai ledger
 
 Le vrai ledger du foyer vit **hors de ce dépôt** (dans sa propre arborescence,

@@ -189,5 +189,33 @@ fn extraction_repli_et_categorie_marchande_sont_ouvertes() {
         );
     }
 
+    // Le moteur OFX ignore `default_expense` du profil et poste un compte
+    // fixe, qui doit lui aussi être ouvert.
+    let releve_ofx = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../rpa-gui/tests/fixtures/import/bnp-2026-04.ofx");
+    let sortie = std::process::Command::new("rledger")
+        .arg("extract")
+        .arg("--config")
+        .arg(&config)
+        .arg("--importer")
+        .arg("bnp-ofx")
+        .arg(&releve_ofx)
+        .output()
+        .expect("rledger disponible pour l'OFX");
+    assert!(
+        sortie.status.success(),
+        "rledger refuse l'extraction OFX : {}",
+        String::from_utf8_lossy(&sortie.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&sortie.stdout);
+    assert!(
+        stdout.contains("Expenses:Unknown"),
+        "le repli OFX doit être Expenses:Unknown :\n{stdout}"
+    );
+    assert!(
+        ouverts.iter().any(|ouvert| ouvert == "Expenses:Unknown"),
+        "Expenses:Unknown absent du plan de comptes"
+    );
+
     nettoyer(&dossier);
 }

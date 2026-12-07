@@ -999,7 +999,9 @@ fn importer(
         Ok(rt) => rt,
         Err(e) => return LoadOutcome::Echec(format!("échec création runtime tokio : {e}")),
     };
-    let output = rt.block_on(cmd.output());
+    // Le processus doit être lancé *dans* le runtime : `cmd.output()` crée
+    // immédiatement le processus et panique sans réacteur Tokio.
+    let output = rt.block_on(async { cmd.output().await });
 
     let output = match output {
         Ok(o) => o,

@@ -5,6 +5,11 @@ Mis à jour le 2026-12-07.
 
 ## Ouverts
 
+- **FITID OFX non vérifiés (2026-12-07)** : la tâche 3.3 revendique la vérification des FITID OFX,
+  alors que le test ne contrôle que les libellés et que `parser_ligne_entete` ignore les liens
+  `^ofx-…`. Le harnais E2E exige désormais `rledger 0.25.0` en CI et asserte que la configuration
+  résolue est bien celle du scratch ; reste à décider si les FITID doivent être conservés/testés ou
+  si la tâche doit être amendée.
 - **Traçabilité spec → test incomplète** : specs et changes ouverts comptent 243 scénarios pour
   175 clés marquées `// spec: …`. La règle est désormais vérifiable (`just verifier-specs`, intégré à
   `just check`) mais la dette reste : les 68 scénarios sans marqueur sont listés dans
@@ -16,6 +21,14 @@ Mis à jour le 2026-12-07.
 
 ## Historique
 
+- **2026-12-07 — harnais E2E durci** : `import_reel` échoue si `rledger` manque en CI, exige
+  explicitement la version `0.25.0` et vérifie que `charger_importers_pour_ledger` résout
+  l'`importers.toml` du scratch.
+- **2026-12-07 — import réel éprouvé** : les neuf profils livrés importent leurs fixtures CSV/OFX,
+  écrivent dans un ledger scratch, rechargent les soldes et marquent les doublons au réimport. Le
+  correctif `ouvrir-replis-ofx` ouvre `Expenses:Unknown` / `Income:Unknown`. L'E2E a aussi révélé
+  que `Command::Importer` lançait `rledger` hors du runtime Tokio ; corrigé dans le worker avec le
+  test de non-régression `import_reel`.
 - **2026-12-07 — import livré débloqué** : les neuf profils ont des replis explicites vers
   `Expenses:Divers` / `Income:Autres`, les 27 comptes techniques du dictionnaire marchand `rledger`
   0.25 sont ouverts, et un test d'extraction prouve les deux chemins. `eprouver-import-reel` peut

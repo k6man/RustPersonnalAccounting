@@ -136,3 +136,9 @@
 2024-01-01 open Expenses:Travel:Lodging
 2024-01-01 open Expenses:Utilities:Internet
 2024-01-01 open Expenses:Utilities:Phone
+
+# Comptes techniques imposés par le moteur OFX de rledger 0.25 (imports OFX).
+# Le moteur ignore `default_expense` / `default_income` pour l'OFX et poste
+# toujours ces deux noms ; ne pas les renommer sans réauditer la version.
+2024-01-01 open Expenses:Unknown
+2024-01-01 open Income:Unknown

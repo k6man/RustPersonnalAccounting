@@ -3403,6 +3403,15 @@ fn profils_import_ciblent_des_comptes_ouverts() {
         );
     }
 
+    // Replis effectifs du moteur OFX : il ignore les options du profil et
+    // poste ces deux noms fixes.
+    for compte in ["Expenses:Unknown", "Income:Unknown"] {
+        assert!(
+            comptes.iter().any(|ouvert| ouvert == compte),
+            "compte de repli OFX {compte} absent du plan de comptes"
+        );
+    }
+
     // Comptes produits par le dictionnaire marchand de rledger 0.25. La liste
     // est volontairement figée : toute montée de version doit la réauditer.
     for compte in [

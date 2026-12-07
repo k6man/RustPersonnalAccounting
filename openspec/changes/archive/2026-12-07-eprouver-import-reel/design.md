@@ -19,10 +19,33 @@ public. `rledger` est épinglé à 0.25.0 et présent en CI.
 - Conséquence : l'extraction produisait une preview, mais le writer refusait
   l'écriture pour compte non ouvert.
 
-Le correctif `debloquer-import-livre`, archivé, a explicité les replis vers
-`Expenses:Divers` / `Income:Autres` et ouvert les 27 comptes du dictionnaire. La
-sonde de ce change doit maintenant confirmer, fixture par fixture, que chaque
-preview ne référence que des comptes ouverts.
+Le correctif `debloquer-import-livre`, archivé, a explicité les replis CSV vers
+`Expenses:Divers` / `Income:Autres` et ouvert les 27 comptes du dictionnaire.
+L'extraction brute des six CSV confirme ces chemins ; la sonde Rust est branchée
+dans `import_reel.rs`, qui vérifie tous les comptes de posting des neuf profils.
+
+### Constat OFX (2026-12-07, bloquant)
+
+Les trois profils OFX ignorent `default_expense` et `default_income` : la
+sortie réelle de `rledger extract` reste
+
+```text
+  Assets:BNP:CompteCourant  -12.58 EUR
+  Expenses:Unknown
+```
+
+`Expenses:Unknown` et `Income:Unknown` ne sont pas ouverts. L'écriture E2E OFX
+ne peut donc pas aboutir. Le correctif `ouvrir-replis-ofx`, archivé, ouvre ces
+deux comptes techniques ; ce change ne modifie ni les profils ni le plan de
+comptes.
+
+### Bug de lancement Tokio (2026-12-07, corrigé)
+
+Le premier E2E a révélé que `Command::Importer` paniquait : `cmd.output()`
+créait le processus avant l'entrée dans le runtime Tokio (« there is no reactor
+running »). Le worker construit pourtant un runtime courant. Le correctif
+appelle `cmd.output()` **dans** `rt.block_on(async { … })`, ce qui rétablit le
+comportement déjà spécifié de l'import. Le test E2E sert de non-régression.
 
 ## Goals / Non-Goals
 
@@ -92,15 +115,17 @@ Pour chaque profil, le helper lance `Command::Importer` sur sa fixture, attend
    `default_income` du profil ou défauts moteur) ;
 5. n'écrit rien.
 
-Si un compte manque, le test échoue avec un message qui liste profil, compte,
-fichier et transaction. L'implémentation s'arrête alors : le constat est ajouté
-à `design.md`/`GAPS.md`. Le correctif est `debloquer-import-livre` ; aucun test
-E2E d'écriture n'est ajouté avant son archivage.
+Si un compte manque, la sonde s'arrête avec un message qui liste profil, compte,
+fichier et transaction. Le constat a été ajouté à `design.md`/`GAPS.md` et les
+correctifs séparés ont été archivés : `debloquer-import-livre` pour les CSV,
+`ouvrir-replis-ofx` pour les OFX. Les tests E2E d'écriture OFX ont été ajoutés
+après l'archivage de ce second correctif.
 
 ### 4. Tests E2E après levée du blocage
 
-Une fois les comptes de contrepartie ouverts par `debloquer-import-livre`, le helper
-envoie `Command::ImporterEcrire`, attend `Ecrit`, recharge le ledger et vérifie :
+Une fois les comptes de contrepartie ouverts par `debloquer-import-livre` et
+`ouvrir-replis-ofx`, le helper envoie `Command::ImporterEcrire`, attend `Ecrit`,
+recharge le ledger et vérifie :
 
 - date, libellé, tiers et compte cible ;
 - montant signé et devise (EUR ou USD) ;
@@ -119,14 +144,15 @@ le worker marque localement les transactions déjà présentes via
 moteur. Le test ne réécrit rien.
 
 Si `rledger` est absent, le test l'annonce explicitement et s'arrête, comme le
-test existant de compatibilité du fichier d'exemple. En CI, le binaire épinglé
-est présent et le chemin complet est réellement joué.
+test existant de compatibilité du fichier d'exemple. La CI doit fournir le
+binaire épinglé ; l'écart entre ce contrat et le saut silencieux actuel est
+consigné dans `openspec/GAPS.md`.
 
 ## Risks / Trade-offs
 
-- **Blocage des comptes de contrepartie** → levé par `debloquer-import-livre`,
-  qui ouvre les replis et les comptes du dictionnaire ; le change peut
-  maintenant dérouler sa sonde puis ses tests E2E.
+- **Blocage des comptes de contrepartie** → levé par `debloquer-import-livre`
+  puis `ouvrir-replis-ofx`, qui ouvrent les replis CSV et OFX ; le change
+  déroule sa sonde puis ses tests E2E.
 - **Fixtures trop éloignées des profils** → chaque fixture est associée à un
   profil livré et à ses options exactes, vérifiées par la preview.
 - **Catégorisation instable** → aucune assertion sur une catégorie précise ;
@@ -136,6 +162,6 @@ est présent et le chemin complet est réellement joué.
 
 ## Migration Plan
 
-Aucune migration. Le change n'ajoute que des fixtures, une sonde et des tests ;
-le blocage de configuration est levé et archivé. La dette de traçabilité reste
-à 68.
+Aucune migration. Le change ajoute des fixtures, une sonde et des tests, et
+corrige le lancement Tokio du worker. Les blocages de configuration sont levés
+et archivés. La dette de traçabilité reste à 68.

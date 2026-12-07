@@ -13,8 +13,13 @@ La vérification préalable des **neuf profils livrés** avait révélé un bloc
 aucun ne déclarait `default_expense` ni `default_income`, et les 27 comptes de
 contrepartie du dictionnaire marchand (`Expenses:Groceries`,
 `Expenses:Shopping`, etc.) n'étaient pas ouverts. Le correctif
-`debloquer-import-livre` est archivé : les replis pointent vers
+`debloquer-import-livre` est archivé pour les CSV : les replis pointent vers
 `Expenses:Divers` / `Income:Autres` et les comptes du dictionnaire sont ouverts.
+
+La sonde OFX révèle un second blocage : les profils `type = "ofx"` ignorent
+`default_expense`/`default_income` et produisent `Expenses:Unknown`, absent du
+plan. Le correctif `ouvrir-replis-ofx` est archivé : les deux comptes techniques
+sont ouverts et les E2E OFX peuvent être joués.
 
 ## What Changes
 
@@ -31,19 +36,20 @@ contrepartie du dictionnaire marchand (`Expenses:Groceries`,
   aux comptes ouverts du ledger d'exemple. La sonde documente les comptes
   manquants par profil.
 - Si un compte de contrepartie manque, **arrêter le change** : consigner le
-  profil, le compte et le fichier concerné. Le correctif correspondant est
-  `debloquer-import-livre` (replis explicites et ouverture des comptes du
-  dictionnaire marchand). Ne pas contourner le blocage avec une configuration
-  de test.
-- Une fois `debloquer-import-livre` implémenté et archivé, ajouter
+  profil, le compte et le fichier concerné. Les correctifs correspondants sont
+  `debloquer-import-livre` (replis CSV) et `ouvrir-replis-ofx` (replis OFX). Ne
+  pas contourner le blocage avec une configuration de test.
+- Une fois `debloquer-import-livre` et `ouvrir-replis-ofx` implémentés et archivés, ajouter
   `crates/rpa-gui/tests/import_reel.rs` : `Command::Importer` →
   `LoadOutcome::Importe` → `Command::ImporterEcrire` → rechargement du ledger
   scratch, pour les neuf profils, avec vérification des dates, libellés,
   montants, devises, contreparties et fichiers mensuels.
 - Réimporter un relevé après écriture pour vérifier le marquage local des
   doublons.
-- Ne modifier aucun comportement, aucune spec, aucun profil livré et aucun
-  writer dans ce change.
+- Ne modifier aucun comportement attendu, aucune spec, aucun profil livré et
+  aucun writer dans ce change. Le bug de lancement Tokio du worker, qui empêchait
+  `Command::Importer` de fonctionner, est corrigé comme bug rétablissant le
+  comportement déjà spécifié, avec ce test de non-régression.
 
 ## Capabilities
 
@@ -59,8 +65,11 @@ blocage, des tests. `.openspec.yaml` porte `skip_specs: true`.
 ## Impact
 
 - `crates/rpa-gui/tests/fixtures/import/` (9 relevés, README).
-- `crates/rpa-gui/tests/import_reel.rs` (nouveau, conditionnel).
-- Aucun changement dans `crates/rpa-gui/src/`, `rpa-core`, les writers, les
-  specs, `examples/ledger/importers.toml` ou le plan de comptes.
-- La dépendance `debloquer-import-livre` est **levée** ; le change peut être
-  implémenté.
+- `crates/rpa-gui/tests/import_reel.rs` (nouveau).
+- `crates/rpa-gui/src/worker.rs` : lancement de `rledger` dans le runtime Tokio.
+- `examples/ledger/accounts.beancount` et son README : comptes OFX ouverts par
+  `ouvrir-replis-ofx`, pas par ce change.
+- Aucun changement de code dans `rpa-core` ; son test d'extraction est étendu
+  pour couvrir le repli OFX. Aucun changement dans les writers, les specs ou
+  `examples/ledger/importers.toml`.
+- Les dépendances `debloquer-import-livre` et `ouvrir-replis-ofx` sont **levées**.
