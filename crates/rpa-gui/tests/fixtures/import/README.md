@@ -21,3 +21,8 @@ Ils couvrent les neuf profils livrés dans `examples/ledger/importers.toml` :
 Chaque relevé contient deux dépenses d'avril 2026 : une boulangerie sans
 correspondance marchande et un abonnement `NETFLIX`. Les dates et montants
 diffèrent d'un profil à l'autre pour que les doublons ne se confondent pas.
+
+`bnp-2026-04.ofx` porte en plus un virement de salaire (2026-04-20) : le moteur
+OFX de `rledger` poste un crédit sur `Income:Unknown`, comme il poste les débits
+sur `Expenses:Unknown`. Le test d'import réel exerce ainsi les deux comptes de
+repli.

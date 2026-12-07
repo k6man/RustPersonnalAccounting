@@ -189,6 +189,14 @@ const BNP_OFX: &[Operation] = &[
         centimes: -1591,
         contrepartie: "Expenses:Unknown",
     },
+    // Crédit du relevé : le moteur OFX poste un revenu sur `Income:Unknown`.
+    Operation {
+        date: "2026-04-20",
+        tiers: "VIREMENT SALAIRE",
+        libelle: "VIREMENT SALAIRE - VIR RECU EMPLOYEUR FICTIF",
+        centimes: 185_000,
+        contrepartie: "Income:Unknown",
+    },
 ];
 
 const PROFILS: &[Profil] = &[
@@ -261,7 +269,11 @@ const PROFILS: &[Profil] = &[
         fichier: "bnp-2026-04.ofx",
         compte: "Assets:BNP:CompteCourant",
         devise: "EUR",
-        liens: &["ofx-BNP-20260418-1", "ofx-BNP-20260419-1"],
+        liens: &[
+            "ofx-BNP-20260418-1",
+            "ofx-BNP-20260419-1",
+            "ofx-BNP-20260420-1",
+        ],
         operations: BNP_OFX,
     },
 ];
@@ -455,7 +467,8 @@ fn import_reel_ecrit_puis_marque_les_doublons() {
 
         let recu = attendre_import(&out_rx);
         assert!(
-            recu.message.contains("2 transaction(s)"),
+            recu.message
+                .contains(&format!("{} transaction(s)", profil.operations.len())),
             "profil {} : message = {}",
             profil.nom,
             recu.message
