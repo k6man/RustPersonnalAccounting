@@ -5,11 +5,13 @@ Mis à jour le 2026-12-07.
 
 ## Ouverts
 
-- **Traçabilité spec → test incomplète** : `openspec/specs/` compte 228 scénarios pour 145 clés
-  marquées `// spec: …`. La règle est désormais vérifiable (`just verifier-specs`, intégré à
-  `just check`) mais la dette reste : les 83 scénarios sans marqueur sont listés dans
-  `openspec/specs-tests-non-couverts.txt`, et la liste ne peut que rétrécir. Reste à écrire les
-  tests manquants (ou à marquer les tests existants) puis à vider la liste.
+- **Traçabilité spec → test incomplète** : specs et changes ouverts comptent 237 scénarios pour
+  145 clés marquées `// spec: …`. La règle est désormais vérifiable (`just verifier-specs`, intégré à
+  `just check`) mais la dette reste : les 92 scénarios sans marqueur sont listés dans
+  `openspec/specs-tests-non-couverts.txt`, dont les 9 scénarios des changes
+  `corriger-exactitude-chiffres` et `durcir-ui-robustesse` en attente de leurs tests. La liste ne
+  peut que rétrécir une fois ces changes implémentés. Reste à écrire les tests manquants (ou à
+  marquer les tests existants) puis à vider la liste.
 
 ## Historique
 
