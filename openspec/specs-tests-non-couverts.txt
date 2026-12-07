@@ -21,6 +21,7 @@ naviguer-application/Flash de retour utilisateur/Succès
 naviguer-application/Souris par zones enregistrées/Clic sur un onglet
 naviguer-application/Écran unique à onglets/Changement d'écran
 ouvrir-ledger/Directives sourcées/Directive synthétisée
+ouvrir-ledger/Localisation des directives/Index périmé après rechargement
 parcourir-journal/Liste des transactions/Plus de 100 transactions
 parcourir-journal/Liste des transactions/Plus de 50 transactions
 parcourir-journal/Modification par empreinte/Directives avant les transactions
