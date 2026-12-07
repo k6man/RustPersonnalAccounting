@@ -69,6 +69,10 @@ retournent `Option<NaiveDate>`.
 - **WHEN** un mois hors 1..=12 est fourni
 - **THEN** la fonction retourne `None`
 
+#### Scenario: Année hors bornes
+- **WHEN** la grille budgétaire est construite pour une année que le calendrier ne représente pas
+- **THEN** la construction aboutit à une grille vide, sans panic
+
 ### Requirement: Modification d'une cellule
 Le système SHALL modifier une cellule (mois, compte, devise) en visant la directive de budget en
 vigueur au 1er du mois : réécriture sur place si elle est datée du 1er, insertion d'une directive

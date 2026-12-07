@@ -225,6 +225,15 @@ impl App {
         // Propager le profil d'import par défaut depuis la config vers l'écran Import
         app.import.profil_defaut = app.config.profil_import_defaut.clone();
 
+        // Un TOML illisible reste intact (aucune sauvegarde ne l'écrasera) :
+        // l'utilisateur doit en être averti, pas seulement stderr.
+        if app.config.corrompu {
+            app.notifier(
+                "préférences illisibles — corrigez ou supprimez le fichier de configuration",
+                true,
+            );
+        }
+
         if app.ecran_actif == Onglet::Git.index() {
             app.cmd_tx.send(Command::GitStatut).ok();
         }

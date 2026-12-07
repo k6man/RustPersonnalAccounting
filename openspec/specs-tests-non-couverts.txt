@@ -19,7 +19,6 @@ importer-releve/Détection des doublons/Réimport du même relevé
 importer-releve/Profil d'import par défaut configurable/Aucun profil par défaut configuré
 importer-releve/Profil d'import par défaut configurable/Profil par défaut absent de la liste
 importer-releve/Profil d'import par défaut configurable/Profil par défaut présent dans la liste
-importer-releve/État de l'écran Import/Écriture réussie
 naviguer-application/Affordance de test/Capture d'un écran
 naviguer-application/Esc ne quitte jamais/Esc depuis le Journal
 naviguer-application/Filtrage des événements clavier/Press puis Release
@@ -58,7 +57,6 @@ parcourir-journal/Navigation clavier et molette/Molette
 parcourir-journal/Pagination du journal/Filtre réduisant le total
 parcourir-journal/Suppression avec confirmation/Annulation
 piloter-budget/Budget d'épargne/Compte d'épargne budgété
-piloter-budget/Calendrier sûr/Année hors bornes
 piloter-budget/Calendrier sûr/Mois invalide
 piloter-budget/Commentaires de lignes budgétaires/Commentaire multi-lignes édité à la main
 piloter-budget/Commentaires de lignes budgétaires/Commentaire non adjacent
@@ -70,7 +68,6 @@ piloter-budget/Rollover « cumul annuel »/Dépassement
 piloter-budget/Rollover « cumul annuel »/Mois sous le budget
 regler-application/Contenu limité aux réglages/Bascule du rollover
 regler-application/Écriture atomique et démarrage tolérant/TOML corrompu
-regler-application/Écriture atomique et démarrage tolérant/TOML corrompu non écrasé
 saisir-transaction/Ligne d'équilibrage explicite/Une ligne vide
 saisir-transaction/Mode édition/Enregistrer en édition
 saisir-transaction/Montants et devises/Montant sans devise

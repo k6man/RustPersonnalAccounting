@@ -119,8 +119,13 @@ impl BudgetGrid {
         let mut warnings: BTreeSet<String> = BTreeSet::new();
 
         for month in 1..=12u8 {
-            let from = month_start(year, month).expect("mois valide");
-            let to = month_start_exclusive(year, month).expect("mois suivant valide");
+            // Année que le calendrier ne représente pas : aucun mois à
+            // construire, jamais de panic (spec Calendrier sûr).
+            let (Some(from), Some(to)) =
+                (month_start(year, month), month_start_exclusive(year, month))
+            else {
+                continue;
+            };
             let comparison = budgets.compare(directives, types, from, to, true, None);
 
             for row in &comparison.rows {
@@ -249,8 +254,11 @@ fn montants_propres(budgets: &Budgets, year: i16) -> (Propres, Mixtes) {
         entrees.sort_by_key(|(date, _)| *date);
         let mut mois_valeurs = [Decimal::ZERO; 12];
         for month in 1..=12u8 {
-            let debut = month_start(year, month).expect("mois valide");
-            let fin = month_start_exclusive(year, month).expect("mois suivant valide");
+            let (Some(debut), Some(fin)) =
+                (month_start(year, month), month_start_exclusive(year, month))
+            else {
+                continue;
+            };
             let index = usize::from(month) - 1;
             if let Some((_, montant)) = entrees.iter().rev().find(|(date, _)| *date <= debut) {
                 mois_valeurs[index] = *montant;
@@ -286,7 +294,43 @@ pub fn month_start(year: i16, month: u8) -> Option<NaiveDate> {
 pub fn month_start_exclusive(year: i16, month: u8) -> Option<NaiveDate> {
     if month == 12 {
         NaiveDate::new(year.checked_add(1)?, 1, 1).ok()
+    } else if month == 0 {
+        // Le mois 0 n'existe pas ; sans cette borne il renvoyait le 1er
+        // janvier (revue 0.2.2, M17).
+        None
     } else {
         NaiveDate::new(year, i8::try_from(month).ok()? + 1, 1).ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn types() -> AccountTypes {
+        AccountTypes {
+            assets: "Assets".to_string(),
+            liabilities: "Liabilities".to_string(),
+            equity: "Equity".to_string(),
+            income: "Income".to_string(),
+            expenses: "Expenses".to_string(),
+        }
+    }
+
+    #[test]
+    fn annee_hors_bornes_ne_panique_pas() {
+        // spec: piloter-budget/Calendrier sûr/Année hors bornes
+        let grille = BudgetGrid::build(&[], &types(), 9999);
+        assert!(grille.rows.is_empty());
+    }
+
+    #[test]
+    fn mois_zero_n_a_pas_de_borne_suivante() {
+        assert!(month_start_exclusive(2026, 0).is_none());
+        assert!(month_start_exclusive(2026, 13).is_none());
+        assert_eq!(
+            month_start_exclusive(2026, 12),
+            Some(NaiveDate::new(2027, 1, 1).expect("janvier"))
+        );
     }
 }

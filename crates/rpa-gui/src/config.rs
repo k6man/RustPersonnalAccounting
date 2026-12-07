@@ -30,6 +30,10 @@ pub struct Config {
     /// modifications sont re-persistées à cet endroit.
     #[serde(skip)]
     pub chemin_charge: Option<PathBuf>,
+    /// Le fichier chargé était illisible : toute sauvegarde est refusée
+    /// jusqu'à correction ou suppression explicite (non sérialisé).
+    #[serde(skip)]
+    pub corrompu: bool,
 }
 
 impl Config {
@@ -68,10 +72,23 @@ impl Config {
                         "⚠ préférences illisibles ({}) : {e} — valeurs par défaut utilisées",
                         chemin.display()
                     );
-                    Self::default()
+                    Self {
+                        corrompu: true,
+                        ..Self::default()
+                    }
                 }
             },
-            Err(_) => Self::default(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::default(),
+            Err(e) => {
+                eprintln!(
+                    "⚠ préférences illisibles ({}) : {e} — valeurs par défaut utilisées",
+                    chemin.display()
+                );
+                Self {
+                    corrompu: true,
+                    ..Self::default()
+                }
+            }
         };
         config.chemin_charge = Some(chemin.to_path_buf());
         config
@@ -90,6 +107,13 @@ impl Config {
                         persistées"
                 .to_string());
         };
+        if self.corrompu {
+            return Err(format!(
+                "préférences illisibles ({}) : corrigez ou supprimez le fichier avant toute \
+                 sauvegarde",
+                chemin.display()
+            ));
+        }
         let texte = toml::to_string_pretty(self)
             .map_err(|e| format!("sérialisation des préférences : {e}"))?;
         if let Some(parent) = chemin.parent() {
@@ -204,6 +228,27 @@ mod tests {
         config.sauver_vers(Some(&chemin)).expect("sauvegarde");
         let relu = Config::charger_de(Some(&chemin));
         assert_eq!(relu.chemin_ledger, config.chemin_ledger);
+        let _ = std::fs::remove_file(&chemin);
+    }
+
+    #[test]
+    fn config_corrompue_n_est_pas_ecrasee() {
+        // spec: regler-application/Écriture atomique et démarrage tolérant/TOML corrompu non écrasé
+        let chemin = chemin_temporaire("corrompue");
+        std::fs::write(&chemin, "ceci n'est pas du toml = [").expect("écriture");
+        let avant = std::fs::read_to_string(&chemin).expect("relecture");
+
+        let config = Config::charger_de(Some(&chemin));
+        assert!(config.corrompu, "le fichier illisible est marqué");
+        assert!(
+            config.sauver_vers(Some(&chemin)).is_err(),
+            "la sauvegarde est refusée"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&chemin).expect("relecture"),
+            avant,
+            "le fichier fautif reste intact"
+        );
         let _ = std::fs::remove_file(&chemin);
     }
 

@@ -198,19 +198,33 @@ impl UiState {
         self.ligne_selectionne.min(nb - 1)
     }
 
-    /// Passe à la ligne suivante.
+    /// Passe à la ligne suivante, en faisant défiler la fenêtre quand la
+    /// sélection en sort (↓ ne sautait pas de ligne au-delà du cadre).
     pub fn ligne_suivante(&mut self, grille: Option<&BudgetGrid>) {
         let nb = self.nb_lignes(grille);
         if nb == 0 {
             return;
         }
         self.ligne_selectionne = (self.ligne_selectionne + 1).min(nb - 1);
+        self.borner_defilement_a_selection();
     }
 
     /// Passe à la ligne précédente.
     pub fn ligne_precedente(&mut self) {
         if self.ligne_selectionne > 0 {
             self.ligne_selectionne -= 1;
+        }
+        self.borner_defilement_a_selection();
+    }
+
+    /// Garde la sélection dans la fenêtre visible (`visibles` mesuré au
+    /// rendu ; 0 = terminal minuscule, traité comme 1).
+    fn borner_defilement_a_selection(&mut self) {
+        let visibles = self.visibles.max(1);
+        if self.ligne_selectionne < self.defilement {
+            self.defilement = self.ligne_selectionne;
+        } else if self.ligne_selectionne >= self.defilement + visibles {
+            self.defilement = self.ligne_selectionne + 1 - visibles;
         }
     }
 
@@ -1011,5 +1025,33 @@ pub fn on_key(
             None
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selection_hors_fenetre_fait_defiler() {
+        let mut etat = UiState::nouveau(2026);
+        etat.visibles = 3;
+        etat.defilement = 0;
+        etat.ligne_selectionne = 3;
+        etat.borner_defilement_a_selection();
+        assert_eq!(etat.defilement, 1, "↓ au-delà du cadre fait défiler");
+
+        etat.ligne_selectionne = 1;
+        etat.borner_defilement_a_selection();
+        assert_eq!(etat.defilement, 1, "↑ dans la fenêtre ne défile pas");
+
+        etat.ligne_selectionne = 0;
+        etat.borner_defilement_a_selection();
+        assert_eq!(etat.defilement, 0, "↑ au-dessus du cadre remonte");
+
+        etat.visibles = 0; // terminal minuscule : pas de division par zéro
+        etat.ligne_selectionne = 2;
+        etat.borner_defilement_a_selection();
+        assert_eq!(etat.defilement, 2);
     }
 }

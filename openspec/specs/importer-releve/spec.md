@@ -131,6 +131,11 @@ l'écran en chargement.
 - **WHEN** l'écriture des brouillons échoue
 - **THEN** l'onglet Import quitte l'état de chargement, affiche le motif et conserve la preview
 
+#### Scenario: Écriture réussie
+
+- **WHEN** l'écriture des brouillons réussit
+- **THEN** un retour sur l'onglet Import montre un écran prêt pour un nouvel import, jamais un chargement permanent ni le message « import annulé »
+
 #### Scenario: Sélection stable après défilement
 
 - **WHEN** l'utilisateur fait défiler la preview puis inclut, corrige ou ignore une ligne

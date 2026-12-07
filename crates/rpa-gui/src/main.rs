@@ -15,6 +15,7 @@ use std::path::Path;
 
 use crossterm::{
     ExecutableCommand,
+    cursor::Show,
     event::{DisableMouseCapture, EnableMouseCapture},
     execute,
     terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
@@ -24,6 +25,30 @@ use rpa_core::{VAR_ENV, resoudre_ledger};
 
 use rpa_gui::app::{App, Onglet};
 use rpa_gui::config::Config;
+
+/// Restaure le terminal : chaque action est tentée indépendamment des
+/// autres (un échec de `disable_raw_mode` ne saute pas l'écran principal).
+fn restauration_terminal() {
+    let _ = disable_raw_mode();
+    let _ = execute!(
+        io::stdout(),
+        LeaveAlternateScreen,
+        DisableMouseCapture,
+        Show
+    );
+}
+
+/// Garde `Drop` : la restauration s'exécute à la sortie normale, sur erreur
+/// de démarrage et sur panic (le hook ci-dessous la déclenche aussi).
+struct GardeTerminal<F: FnMut()> {
+    restauration: F,
+}
+
+impl<F: FnMut()> Drop for GardeTerminal<F> {
+    fn drop(&mut self) {
+        (self.restauration)();
+    }
+}
 
 fn run() -> Result<(), Box<dyn Error>> {
     // Chaîne de résolution partagée (rpa-core::resolution) : jamais de
@@ -38,9 +63,18 @@ fn run() -> Result<(), Box<dyn Error>> {
         eprintln!("⚠ {avertissement}");
     }
 
-    // Écran alternatif + mode raw.
-    io::stdout().execute(EnterAlternateScreen)?;
+    // Écran alternatif + mode raw, avec restauration garantie : une panic
+    // ou un `?` après activation ne doit pas laisser le terminal corrompu.
+    let hook_precedent = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        restauration_terminal();
+        hook_precedent(info);
+    }));
     enable_raw_mode()?;
+    let _garde = GardeTerminal {
+        restauration: restauration_terminal,
+    };
+    io::stdout().execute(EnterAlternateScreen)?;
     io::stdout().execute(EnableMouseCapture)?;
 
     let backend = CrosstermBackend::new(io::stdout());
@@ -61,11 +95,6 @@ fn run() -> Result<(), Box<dyn Error>> {
 
     let resultat = app.run(&mut terminal);
 
-    // Restauration du terminal.
-    disable_raw_mode()?;
-    execute!(io::stdout(), LeaveAlternateScreen, DisableMouseCapture)?;
-    terminal.show_cursor()?;
-
     Ok(resultat?)
 }
 
@@ -73,5 +102,21 @@ fn main() {
     if let Err(e) = run() {
         eprintln!("Erreur fatale : {e}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn garde_restaure_a_la_sortie() {
+        let mut appels = 0;
+        {
+            let _garde = GardeTerminal {
+                restauration: || appels += 1,
+            };
+        }
+        assert_eq!(appels, 1, "la restauration s'exécute exactement une fois");
     }
 }

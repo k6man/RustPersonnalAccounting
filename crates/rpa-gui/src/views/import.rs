@@ -172,6 +172,11 @@ impl UiState {
         self.defilement = 0;
         self.champ_fichier = TextInput::new();
         self.doublons.clear();
+        // Un import réussi ne doit jamais laisser l'onglet en chargement
+        // (spinner permanent, touches avalées, Échap qui annonce « annulé »).
+        self.en_chargement = false;
+        self.derniere_erreur = None;
+        self.message_import = Some("import terminé — écran prêt pour un nouvel import".to_string());
     }
 
     /// Ouvre l'explorateur intégré, positionné sur le dossier du dernier
@@ -1250,6 +1255,30 @@ mod tests {
         assert_eq!(
             etat.message_import.as_deref(),
             Some("profil changé — relancez l'extraction")
+        );
+    }
+
+    #[test]
+    fn import_reussi_quitte_l_etat_de_chargement() {
+        // spec: importer-releve/État de l'écran Import/Écriture réussie
+        let mut etat = UiState {
+            en_chargement: true,
+            preview: vec![transaction()],
+            ..UiState::default()
+        };
+        etat.reset_apres_ecriture();
+        assert!(
+            !etat.en_chargement,
+            "plus de spinner après un import réussi"
+        );
+        assert_eq!(etat.derniere_erreur, None);
+        assert!(
+            etat.message_import
+                .as_deref()
+                .unwrap_or_default()
+                .contains("prêt pour un nouvel import"),
+            "message de succès : {:?}",
+            etat.message_import
         );
     }
 }
