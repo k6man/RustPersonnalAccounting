@@ -1424,12 +1424,9 @@ impl App {
     }
 }
 
-/// Touche à traiter pour un événement, s'il y en a une.
-///
-/// Seuls les appuis comptent : certains terminaux/OS émettent aussi des
-/// `Release` (et parfois `Repeat`) — sans filtre, chaque touche serait traitée
-/// deux fois. Les autres événements (souris, redimensionnement, focus, paste)
-/// ne sont pas des touches.
+/// Touche à traiter pour un événement, s'il y en a une : seuls les appuis
+/// comptent — certains terminaux/OS émettent aussi `Release` (et parfois
+/// `Repeat`), sans quoi chaque touche serait traitée deux fois.
 #[must_use]
 fn touche_appuyee(event: &Event) -> Option<KeyEvent> {
     match event {
@@ -2266,34 +2263,30 @@ mod tests {
     #[test]
     // spec: naviguer-application/Filtrage des événements clavier/Press puis Release
     fn press_puis_release_ne_traite_la_touche_qu_une_fois() {
-        let evenement = |kind| {
-            let mut key = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE);
-            key.kind = kind;
-            Event::Key(key)
-        };
+        let appui = touche(KeyCode::Char('g'));
+        let evenement = |kind| Event::Key(KeyEvent { kind, ..appui });
 
+        // Ce qu'émet un terminal Press+Release : un seul des deux est traité.
         assert_eq!(
             touche_appuyee(&evenement(KeyEventKind::Press)),
-            Some(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE)),
+            Some(appui),
             "un appui est traité"
         );
         assert_eq!(
             touche_appuyee(&evenement(KeyEventKind::Release)),
             None,
-            "le relâchement ne l'est pas"
+            "le relâchement ne l'est pas : la touche n'est traitée qu'une fois"
         );
         assert_eq!(
             touche_appuyee(&evenement(KeyEventKind::Repeat)),
             None,
             "un Repeat ne double pas la touche"
         );
-
-        // Ce qu'émet un terminal Press+Release : une seule touche traitée.
-        let traitees = [KeyEventKind::Press, KeyEventKind::Release]
-            .into_iter()
-            .filter(|kind| touche_appuyee(&evenement(*kind)).is_some())
-            .count();
-        assert_eq!(traitees, 1, "la touche n'est traitée qu'une fois");
+        assert_eq!(
+            touche_appuyee(&Event::Resize(80, 24)),
+            None,
+            "un événement qui n'est pas une touche n'en produit pas"
+        );
     }
 
     #[test]
@@ -2315,7 +2308,17 @@ mod tests {
                 _ => None,
             })
             .expect("l'onglet Budget a une zone cliquable au rendu");
-        assert_eq!(zone.height, 1, "la zone couvre la ligne de la barre");
+
+        // La zone couvre exactement l'onglet tel qu'il est dessiné : une
+        // arithmétique qui divergerait du rendu se verrait ici.
+        let libelle: String = (zone.x..zone.x + zone.width)
+            .map(|x| terminal.backend().buffer().get(x, zone.y).symbol())
+            .collect();
+        assert_eq!(
+            libelle,
+            format!(" {} ", titres_onglets()[cible]),
+            "la zone couvre le libellé rendu, padding compris"
+        );
 
         let (column, row) = centre(zone);
         app.on_mouse(MouseEvent {
@@ -2360,22 +2363,19 @@ mod tests {
             ("allocations", Onglet::EpargneAllocations),
         ];
         for (nom, attendu) in attendus {
-            assert_eq!(
-                Onglet::depuis_env(Some(nom)),
-                Some(attendu),
-                "COMPTA_ECRAN={nom}"
-            );
-            let en_majuscules = nom.to_ascii_uppercase();
-            assert_eq!(
-                Onglet::depuis_env(Some(&en_majuscules)),
-                Some(attendu),
-                "casse tolérée pour {nom}"
-            );
-            assert_eq!(
-                Onglet::depuis_env(Some(&format!("  {nom} "))),
-                Some(attendu),
-                "espaces tolérés autour de {nom}"
-            );
+            // Nom exact, casse indifférente, espaces autour : `main` transmet
+            // la variable brute, la résolution normalise.
+            for variante in [
+                nom.to_string(),
+                nom.to_ascii_uppercase(),
+                format!("  {nom} "),
+            ] {
+                assert_eq!(
+                    Onglet::depuis_env(Some(&variante)),
+                    Some(attendu),
+                    "COMPTA_ECRAN={variante:?}"
+                );
+            }
         }
 
         assert_eq!(
