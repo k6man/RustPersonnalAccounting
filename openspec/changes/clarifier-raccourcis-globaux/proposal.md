@@ -14,9 +14,9 @@ de savoir si l'absence d'effet sur un écran est un bug ou un choix.
 
 - `q` quitte l'application depuis **tout écran**, y compris Journal, Import et
   Épargne, sauf lorsqu'une saisie de texte est active (formulaire Saisie,
-  champ message Git, filtre Journal, édition Budget, correction Import, édition
-  Épargne). Sur Git, le bouton Commit ne capture pas `q`. `Ctrl+C` quitte
-  toujours, y compris pendant une saisie.
+  champs texte de la Saisie, message Git, filtre Journal, éditions Budget et
+  Épargne, champ fichier ou correction Import). Sur Git, le bouton Commit ne
+  capture pas `q`. `Ctrl+C` quitte toujours, y compris pendant une saisie.
 - Le traitement de `q` est centralisé avant la délégation à l'écran, après la
   modale de confirmation ; le cas particulier du Journal est supprimé.
 - La priorité de `r`, `l` et `n` est explicitée : **l'écran actif prime** quand

@@ -308,6 +308,17 @@ impl UiState {
             .set_focused(self.champ_actif == Champ::Liens);
     }
 
+    /// `true` quand le focus est dans un vrai champ texte (ou l'éditeur de
+    /// posting) : `q` y est du texte, pas une commande globale. Le flag et la
+    /// liste des postings n'en sont pas.
+    pub fn saisie_texte_active(&self) -> bool {
+        self.edition_posting.is_some()
+            || matches!(
+                self.champ_actif,
+                Champ::Date | Champ::Tiers | Champ::Libelle | Champ::Tags | Champ::Liens
+            )
+    }
+
     /// Retourne le TextInput du champ actif — `None` pour Flag (bascule)
     /// et Postings (table), qui n'ont pas de champ texte.
     fn input_actif(&mut self) -> Option<&mut TextInput> {

@@ -37,11 +37,11 @@ if key == q && !self.saisie_texte_active() { return true; }
 
 | Écran | Condition |
 |---|---|
-| Saisie | toujours (formulaire) |
+| Saisie | champ texte ou éditeur de posting (`saisie_texte_active()`) |
 | Git | `champ_actif == ChampGit::Message` (bouton Commit : non) |
 | Journal | `champ_filtre_actif.is_some()` |
 | Budget | édition cellule/commentaire, confirmation ou duplication ouvertes |
-| Import | `correction.is_some()` |
+| Import | `correction.is_some()` ou `champ_fichier.focused` |
 | Épargne | `edition.is_some()` |
 
 Sur Git, seul le champ message capture `q` : le bouton Commit n'est pas une

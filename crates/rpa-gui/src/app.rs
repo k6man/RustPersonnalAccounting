@@ -396,21 +396,26 @@ impl App {
         }
     }
 
-    /// `true` quand la frappe doit aller à un champ texte et non aux
-    /// commandes globales. Sur Git, seul le champ message capture `q` : le
-    /// bouton Commit n'est pas une saisie.
-    fn saisie_texte_active(&self) -> bool {
+    /// `true` quand l'écran doit recevoir `q` : saisie de texte active, ou
+    /// modale locale qui consomme toutes les touches. Sur Git, seul le champ
+    /// message capture `q` : le bouton Commit n'est pas une saisie.
+    fn q_reste_a_l_ecran(&self) -> bool {
         match Onglet::TOUS.get(self.ecran_actif).copied() {
-            Some(Onglet::Saisie) => true,
+            Some(Onglet::Saisie) => self.saisie.saisie_texte_active(),
             Some(Onglet::Git) => self.git.champ_actif == git::ChampGit::Message,
             Some(Onglet::Journal) => self.journal.champ_filtre_actif.is_some(),
             Some(Onglet::Budget) => {
+                // Cellule, commentaire et duplication sont des saisies texte ;
+                // la confirmation de diff est une modale sans texte, mais elle
+                // consomme elle aussi toutes les touches.
                 self.budget.edition.is_some()
                     || self.budget.edition_commentaire.is_some()
                     || self.budget.confirmation.is_some()
                     || self.budget.duplication.is_some()
             }
-            Some(Onglet::Import) => self.import.correction.is_some(),
+            Some(Onglet::Import) => {
+                self.import.correction.is_some() || self.import.champ_fichier.focused
+            }
             Some(Onglet::EpargneAllocations) => self.epargne_allocations.edition.is_some(),
             _ => false,
         }
@@ -466,7 +471,7 @@ impl App {
         // q quitte partout sauf saisie de texte active. Placé après la
         // modale et les onglets pour qu'ils gardent la priorité ; Ctrl+C est
         // traité plus haut, au-dessus de tout.
-        if key.code == KeyCode::Char('q') && !self.saisie_texte_active() {
+        if key.code == KeyCode::Char('q') && !self.q_reste_a_l_ecran() {
             return true;
         }
 
@@ -1641,7 +1646,6 @@ mod tests {
         // spec: naviguer-application/q quitte depuis tout écran/q depuis l'Import
         let mut app = app_test();
         app.ecran_actif = Onglet::Import.index();
-        app.import.correction = None;
 
         assert!(
             app.on_key(touche(KeyCode::Char('q'))),
@@ -1654,7 +1658,6 @@ mod tests {
         // spec: naviguer-application/q quitte depuis tout écran/q depuis Épargne
         let mut app = app_test();
         app.ecran_actif = Onglet::EpargneAllocations.index();
-        app.epargne_allocations.edition = None;
 
         assert!(
             app.on_key(touche(KeyCode::Char('q'))),
@@ -1671,6 +1674,22 @@ mod tests {
         assert!(
             app.on_key(touche(KeyCode::Char('q'))),
             "le bouton Commit ne capture pas q"
+        );
+    }
+
+    #[test]
+    fn q_dans_le_champ_fichier_import_reste_du_texte() {
+        let mut app = app_test();
+        app.ecran_actif = Onglet::Import.index();
+        app.import.champ_fichier.set_focused(true);
+
+        assert!(
+            !app.on_key(touche(KeyCode::Char('q'))),
+            "le champ fichier capture q"
+        );
+        assert_eq!(
+            app.import.champ_fichier.value, "q",
+            "q est saisi dans le champ fichier"
         );
     }
 
@@ -1699,6 +1718,18 @@ mod tests {
             "q ne quitte pas la Saisie"
         );
         assert_eq!(app.saisie.brouillon.tiers, "q", "q est saisi dans le champ");
+    }
+
+    #[test]
+    fn q_quitte_hors_des_champs_texte_de_la_saisie() {
+        let mut app = app_test();
+        app.ecran_actif = Onglet::Saisie.index();
+        app.saisie.champ_actif = saisie::Champ::Postings;
+
+        assert!(
+            app.on_key(touche(KeyCode::Char('q'))),
+            "la liste des postings n'est pas une saisie de texte"
+        );
     }
 
     #[test]

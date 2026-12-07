@@ -192,9 +192,9 @@ de dépendance sans effet de comportement. **En cas de doute, ouvrez un change.*
   terminaux/OS qui émettent Press+Release traitent chaque touche deux fois.
 - **Routing clavier par priorité** : modale de confirmation > Ctrl+1..9 /
   F1..F9 > écran actif > commandes globales. `q` et Ctrl+C priment sur
-  l'écran sauf saisie de texte active (Saisie, champ message Git, filtre
-  Journal, éditions Budget/Import/Épargne) ; sur Git, le bouton Commit ne
-  capture pas `q`. Pour `r`/`l`/`n`, une commande locale de l'écran prime sur
+  l'écran sauf saisie de texte active (champs texte de la Saisie, message Git,
+  filtre Journal, éditions Budget/Épargne, champ fichier/correction Import) ;
+  sur Git, le bouton Commit ne capture pas `q`. Pour `r`/`l`/`n`, une commande locale de l'écran prime sur
   la globale (Journal : `r` filtres, `l` panneau ; Git : `r` statut ; Import :
   `r` profils, `l` profil suivant ; Épargne : `n` enveloppe). Les éditeurs
   (posting, cellule budgétaire) consomment **toutes** les touches — les
