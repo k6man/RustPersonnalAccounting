@@ -10,9 +10,9 @@ Gérer l'import de relevés bancaires (CSV/OFX) vers le ledger : extraction des 
 
 Le système SHALL transformer un relevé CSV ou OFX en brouillons de transactions proposés à
 l'utilisateur, sans rien écrire avant validation explicite ; chaque brouillon MUST pouvoir être
-accepté, corrigé (libellé et compte de contrepartie) ou ignoré. Un posting sans montant produit par
-l'extraction MUST être conservé comme posting de contrepartie, et une en-tête portant un tiers et un
-libellé MUST restituer les deux champs sans guillemets parasites.
+accepté, corrigé (libellé et contrepartie) ou ignoré. Un posting sans montant MUST être conservé
+comme posting de contrepartie, et une en-tête portant un tiers et un libellé MUST restituer les deux
+champs sans les guillemets qui les délimitent, un guillemet du relevé étant conservé.
 
 #### Scenario: Relevé valide
 
@@ -33,6 +33,11 @@ libellé MUST restituer les deux champs sans guillemets parasites.
 
 - **WHEN** l'extraction produit une en-tête avec une chaîne de tiers puis une chaîne de libellé
 - **THEN** le tiers et le libellé du brouillon correspondent aux deux chaînes, sans guillemets résiduels
+
+#### Scenario: Guillemet dans le nom du marchand
+
+- **WHEN** l'extraction produit une en-tête dont le nom de marchand contient un guillemet, échappé par le moteur d'extraction
+- **THEN** le tiers et le libellé du brouillon portent ce guillemet sans barre oblique résiduelle, un `^` présent dans le libellé reste du texte, et le lien `^ofx-…` qui suit les chaînes reste un lien
 
 ### Requirement: Détection des doublons
 Le système SHALL signaler tout brouillon dont la date, le montant, la devise et le libellé
