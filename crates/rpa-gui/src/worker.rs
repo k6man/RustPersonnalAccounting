@@ -1217,6 +1217,9 @@ pub fn parser_sortie_beancount(
                 break; // Fin de cette transaction
             }
             lignes.next(); // Consommer
+            if ligne_non_posting(trimmed) {
+                continue; // commentaire ou métadonnée : ce n'est pas un posting
+            }
             match parser_posting(trimmed) {
                 Some(PostingLu::Complet(compte, montant, devise)) => {
                     postings.push((compte, montant, devise));
@@ -1396,6 +1399,17 @@ fn retenir_lien(mot: &mut String, liens: &mut Vec<String>) {
     mot.clear();
 }
 
+/// Une ligne indentée qui n'est pas un posting : commentaire beancount (`; …`)
+/// ou métadonnée (`clé: valeur`). Le moteur d'extraction n'en produit pas ;
+/// les prendre pour un compte donnerait un posting nommé `;` ou `idon:`.
+fn ligne_non_posting(ligne: &str) -> bool {
+    ligne.starts_with(';')
+        || ligne
+            .split_whitespace()
+            .next()
+            .is_some_and(|jeton| jeton.len() > 1 && jeton.ends_with(':'))
+}
+
 /// Parse une ligne de posting : `  Assets:Test   -45.67 EUR` ou, montant
 /// élidé, `  Expenses:Unknown`.
 fn parser_posting(ligne: &str) -> Option<PostingLu> {
@@ -1478,6 +1492,17 @@ fn extraire_tiers_libelle(narration: &str) -> (Option<String>, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lignes_non_posting_ignorees() {
+        // Hors spec, garde-fou : le moteur n'émet ni commentaire ni métadonnée,
+        // mais le parseur ne doit pas en faire des comptes.
+        assert!(ligne_non_posting("; commentaire"));
+        assert!(ligne_non_posting("idon: \"2026-0001\""));
+        assert!(ligne_non_posting(";"));
+        assert!(!ligne_non_posting("Expenses:Unknown"));
+        assert!(!ligne_non_posting("Assets:Test   -45.67 EUR"));
+    }
 
     #[test]
     fn doublons_distinguent_libelle_et_devise() {

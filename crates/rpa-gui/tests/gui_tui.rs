@@ -100,6 +100,7 @@ fn donnees_test() -> Arc<UiData> {
                         montant: Some((Decimal::new(8500, 2), "EUR".to_string())),
                         prix: None,
                         cout: None,
+                        ..Default::default()
                     }],
                     categories: "Alimentation".to_string(),
                     tags: vec!["courses".to_string()],
@@ -119,6 +120,7 @@ fn donnees_test() -> Arc<UiData> {
                         montant: Some((Decimal::new(4500, 2), "EUR".to_string())),
                         prix: None,
                         cout: None,
+                        ..Default::default()
                     }],
                     categories: "Transport".to_string(),
                     tags: vec![],

@@ -16,7 +16,9 @@
 use std::collections::BTreeMap;
 
 use rust_decimal::Decimal;
-use rustledger_core::{Amount, CostSpec, NaiveDate, Posting, PriceAnnotation, Transaction};
+use rustledger_core::{
+    Amount, CostSpec, MetaMap, NaiveDate, Posting, PostingComments, PriceAnnotation, Transaction,
+};
 
 use crate::viewmodel::{InfoCompte, LigneJournal};
 
@@ -29,14 +31,17 @@ pub struct LigneBrouillon {
 }
 
 /// Caractéristiques d'un posting d'origine qu'un formulaire ne sait pas
-/// éditer : prix `@`/`@@` et coût `{}`/`{{}}`, rejoués si la ligne n'a pas
-/// changé (une transaction en devise ne perd pas son prix au passage).
+/// éditer : prix `@`/`@@`, coût `{}`/`{{}}`, métadonnées et commentaires,
+/// rejoués si la ligne n'a pas changé (une transaction annotée ne perd ni son
+/// prix ni ses notes au passage).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PostingOrigine {
     pub compte: String,
     pub montant: String,
     pub prix: Option<Box<PriceAnnotation>>,
     pub cout: Option<Box<CostSpec>>,
+    pub meta: MetaMap,
+    pub comments: PostingComments,
 }
 
 /// Brouillon complet d'une transaction — l'état de l'écran Saisie.
@@ -225,6 +230,8 @@ impl Brouillon {
             {
                 posting.price.clone_from(&origine.prix);
                 posting.cost.clone_from(&origine.cout);
+                posting.meta.clone_from(&origine.meta);
+                posting.comments.clone_from(&origine.comments);
             }
             postings.push(posting);
             *residus.entry(devise).or_default() += valeur;
@@ -300,6 +307,8 @@ pub fn depuis_ligne(ligne: &LigneJournal) -> Brouillon {
             montant,
             prix: posting.prix.clone(),
             cout: posting.cout.clone(),
+            meta: posting.meta.clone(),
+            comments: posting.comments.clone(),
         }));
     }
     Brouillon {

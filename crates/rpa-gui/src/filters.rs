@@ -219,12 +219,14 @@ mod tests {
                     montant: Some(("38.42".parse().unwrap(), "EUR".to_string())),
                     prix: None,
                     cout: None,
+                    ..Default::default()
                 },
                 crate::viewmodel::PostingVue {
                     compte: "Assets:Banque:CompteCourant".to_string(),
                     montant: Some(("-38.42".parse().unwrap(), "EUR".to_string())),
                     prix: None,
                     cout: None,
+                    ..Default::default()
                 },
             ],
             categories: "Expenses:Alimentation:Courses".to_string(),

@@ -43,6 +43,86 @@ fn courses(day: &str, amount: impl Into<rust_decimal::Decimal>, narration: &str)
         ))
 }
 
+/// Métadonnées et commentaires de posting : le writer les écrit dans le
+/// fichier mensuel, et le rechargement les retrouve. Le scénario parle de
+/// l'enregistrement, pas de la simple conversion en `Transaction`.
+#[test]
+fn ecriture_conserve_metadonnees_et_commentaires_de_posting() {
+    // spec: saisir-transaction/Fidélité de l'édition/Métadonnées et commentaires conservés
+    use rustledger_core::{Directive, MetaMap, MetaValue, PostingComments};
+
+    let main = ledger_copy();
+    let root = main.parent().unwrap().parent().unwrap().to_path_buf();
+    let base = Snapshot::load(&main).expect("copie valide");
+
+    let mut premier = Posting::new(
+        "Expenses:Alimentation:Restaurants",
+        Amount::new(dec!(21.50), "EUR"),
+    );
+    let mut meta = MetaMap::default();
+    meta.insert(
+        "idon".to_string(),
+        MetaValue::String("2026-0001".to_string()),
+    );
+    premier.meta = meta;
+    // Le formateur écrit le texte du commentaire tel quel : le `;` en fait
+    // partie, comme après relecture d'un fichier existant.
+    premier.comments = PostingComments::from_parts(
+        vec!["; achat note".to_string()],
+        vec!["; fin de ligne".to_string()],
+    );
+    let txn = Transaction::new("2026-04-12".parse().expect("date ISO"), "Dejeuner annote")
+        .with_flag('*')
+        .with_synthesized_posting(premier)
+        .with_synthesized_posting(Posting::new(
+            "Assets:Banque:CompteCourant",
+            Amount::new(dec!(-21.50), "EUR"),
+        ));
+
+    let apres = append_transaction(&base, &txn).expect("écriture valide");
+    assert!(apres.is_valid(), "revalidation : {:?}", apres.errors());
+
+    let fichier = common::monthly(&main, 2026, 4);
+    assert!(
+        fichier.contains("idon: \"2026-0001\""),
+        "métadonnée écrite dans le fichier :\n{fichier}"
+    );
+    assert!(
+        fichier.contains("achat note") && fichier.contains("fin de ligne"),
+        "commentaires écrits dans le fichier :\n{fichier}"
+    );
+
+    // Rechargement : la transaction relue porte toujours ses annotations.
+    let relu = Snapshot::load(&main).expect("rechargement");
+    let transaction = relu
+        .entries()
+        .iter()
+        .find_map(|entree| match &entree.value {
+            Directive::Transaction(t) if t.narration.as_str() == "Dejeuner annote" => Some(t),
+            _ => None,
+        })
+        .expect("transaction relue dans le ledger scratch");
+    let posting = &transaction.postings[0].value;
+    assert_eq!(
+        posting.meta.get("idon"),
+        Some(&MetaValue::String("2026-0001".to_string())),
+        "métadonnée relue : {:?}",
+        posting.meta
+    );
+    assert_eq!(
+        posting.comments.leading(),
+        ["; achat note".to_string()],
+        "commentaire précédent relu"
+    );
+    assert_eq!(
+        posting.comments.trailing(),
+        ["; fin de ligne".to_string()],
+        "commentaire de fin relu"
+    );
+
+    common::cleanup(&root);
+}
+
 #[test]
 fn append_replace_remove_boucle_complete() {
     let main = ledger_copy();

@@ -10,12 +10,15 @@ Mis à jour le 2026-12-07.
   `just check`) mais la dette reste : les 68 scénarios sans marqueur sont listés dans
   `openspec/specs-tests-non-couverts.txt`. La liste ne peut que rétrécir : reste à écrire les
   tests manquants (ou à marquer les tests existants) puis à vider la liste.
-- **Édition des postings** : une transaction éditée depuis le journal conserve devise, prix `@` et
-  coût `{}` ; les métadonnées de posting et ses commentaires restent hors périmètre du formulaire et
-  sont perdus à la réécriture.
 
 ## Historique
 
+- **2026-12-07 — métadonnées et commentaires de posting conservés** : `PostingVue` et
+  `PostingOrigine` transportent les métadonnées et les commentaires du posting, rejoués à l'identique
+  tant que le compte et le texte du montant n'ont pas bougé ; la réécriture d'une transaction annotée
+  ne perd plus ses notes. Le parseur d'extraction n'invente plus de posting à partir d'un commentaire
+  ou d'une métadonnée. Restent hors périmètre, signalés : le flag de posting (`!`) et les
+  commentaires de transaction hors postings.
 - **2026-12-07 — FITID OFX conservés** : la décision est de garder l'identifiant fourni par la
   banque. `parser_ligne_entete` lit les liens `^…` de l'en-tête d'extraction (hors chaînes entre
   guillemets) et les porte jusqu'au ledger écrit ; `import_gui` teste le parseur et le brouillon,

@@ -300,12 +300,14 @@ fn prefill_depuis_le_journal_round_trip() {
                 montant: Some((dec!(3.20), "EUR".to_string())),
                 prix: None,
                 cout: None,
+                ..Default::default()
             },
             rpa_gui::viewmodel::PostingVue {
                 compte: "Assets:Banque:CompteCourant".to_string(),
                 montant: None, // élidée dans le ledger
                 prix: None,
                 cout: None,
+                ..Default::default()
             },
         ],
         categories: "Expenses:Alimentation:Restaurants".to_string(),
@@ -452,12 +454,14 @@ fn edition_conserve_devise_prix_et_cout() {
                 montant: Some((dec!(90.00), "USD".to_string())),
                 prix: Some(Box::new(prix.clone())),
                 cout: None,
+                ..Default::default()
             },
             PostingVue {
                 compte: "Assets:Bank:Checking".to_string(),
                 montant: Some((dec!(-90.00), "USD".to_string())),
                 prix: None,
                 cout: Some(Box::new(cout.clone())),
+                ..Default::default()
             },
         ],
         categories: String::new(),
@@ -480,4 +484,92 @@ fn edition_conserve_devise_prix_et_cout() {
         panic!("unités complètes attendues");
     };
     assert_eq!(amount.currency.as_str(), "USD");
+}
+
+/// Une transaction annotée : métadonnée et commentaires sur le premier posting.
+fn ligne_annotee() -> LigneJournal {
+    use rustledger_core::{MetaMap, MetaValue, PostingComments};
+
+    use rpa_gui::viewmodel::PostingVue;
+
+    let mut meta = MetaMap::default();
+    meta.insert(
+        "idon".to_string(),
+        MetaValue::String("2026-0001".to_string()),
+    );
+    let comments = PostingComments::from_parts(
+        vec!["ligne precedente".to_string()],
+        vec!["note de fin".to_string()],
+    );
+    LigneJournal {
+        index: 0,
+        date: "2026-04-10".parse().expect("date"),
+        flag: '*',
+        tiers: None,
+        libelle: "Achat annote".to_string(),
+        lignes_posting: vec![
+            PostingVue {
+                compte: "Expenses:Divers".to_string(),
+                montant: Some((dec!(12.00), "EUR".to_string())),
+                prix: None,
+                cout: None,
+                meta,
+                comments,
+            },
+            PostingVue {
+                compte: "Assets:Banque:CompteCourant".to_string(),
+                montant: None,
+                ..PostingVue::default()
+            },
+        ],
+        categories: String::new(),
+        tags: Vec::new(),
+        liens: Vec::new(),
+        fichier: String::new(),
+        ligne: 1,
+        montant: Some(dec!(12.00)),
+    }
+}
+
+#[test]
+fn edition_conserve_metadonnees_et_commentaires() {
+    // spec: saisir-transaction/Fidélité de l'édition/Métadonnées et commentaires conservés
+    use rustledger_core::MetaValue;
+
+    let brouillon = depuis_ligne(&ligne_annotee());
+    let transaction = brouillon.vers_transaction().expect("conversion");
+    let premier = &transaction.postings[0].value;
+    assert_eq!(
+        premier.meta.get("idon"),
+        Some(&MetaValue::String("2026-0001".to_string())),
+        "métadonnée du posting conservée : {:?}",
+        premier.meta
+    );
+    assert_eq!(
+        premier.comments.leading(),
+        ["ligne precedente".to_string()],
+        "commentaire précédent conservé"
+    );
+    assert_eq!(
+        premier.comments.trailing(),
+        ["note de fin".to_string()],
+        "commentaire de fin de ligne conservé"
+    );
+}
+
+#[test]
+fn edition_ligne_modifiee_ne_reprend_pas_les_annotations() {
+    // spec: saisir-transaction/Fidélité de l'édition/Ligne modifiée sans héritage
+    let mut brouillon = depuis_ligne(&ligne_annotee());
+    brouillon.lignes[0].montant = "13.00".to_string();
+
+    let transaction = brouillon.vers_transaction().expect("conversion");
+    let premier = &transaction.postings[0].value;
+    assert!(
+        premier.meta.is_empty(),
+        "métadonnée non rejouée : {:?}",
+        premier.meta
+    );
+    assert!(premier.comments.is_empty(), "commentaires non rejoués");
+    assert!(premier.price.is_none() && premier.cost.is_none());
 }

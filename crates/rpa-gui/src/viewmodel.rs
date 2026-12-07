@@ -9,7 +9,8 @@ use std::path::PathBuf;
 
 use rust_decimal::Decimal;
 use rustledger_core::{
-    AccountTypes, CostSpec, Directive, IncompleteAmount, NaiveDate, PriceAnnotation,
+    AccountTypes, CostSpec, Directive, IncompleteAmount, MetaMap, NaiveDate, PostingComments,
+    PriceAnnotation,
 };
 
 use rpa_budget::BudgetGrid;
@@ -287,7 +288,7 @@ pub struct LigneJournal {
 }
 
 /// Un posting (ligne d'écriture) de la vue journal.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct PostingVue {
     pub compte: String,
     /// `None` = montant élidé (équilibrage automatique).
@@ -296,6 +297,11 @@ pub struct PostingVue {
     pub prix: Option<Box<PriceAnnotation>>,
     /// Coût d'origine (`{}`/`{{}}`) — conservé tel quel par l'édition.
     pub cout: Option<Box<CostSpec>>,
+    /// Métadonnées d'origine — conservées telles quelles par l'édition.
+    pub meta: MetaMap,
+    /// Commentaires d'origine (avant la ligne, en fin de ligne) — conservés
+    /// tels quels par l'édition.
+    pub comments: PostingComments,
 }
 
 /// Assemble tout le view-model depuis un snapshot.
@@ -918,6 +924,8 @@ fn lignes_journal(snapshot: &Snapshot) -> Result<Vec<LigneJournal>, String> {
                 montant: nombre,
                 prix: posting.price.clone(),
                 cout: posting.cost.clone(),
+                meta: posting.value.meta.clone(),
+                comments: posting.value.comments.clone(),
             });
         }
         let source = snapshot
