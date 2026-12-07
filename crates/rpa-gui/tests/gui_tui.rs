@@ -2404,18 +2404,41 @@ fn budget_commentaire_absent_bande_par_defaut() {
 // ----------------------------------------------------------------- Graphiques ---
 
 #[test]
+// spec: analyser-annee/Mini-onglets des graphiques/Onglet suivant
 fn graphiques_bascule_onglets() {
-    let _donnees = donnees_test();
+    let donnees = donnees_test();
+    let texte = |etat: &mut graphiques::UiState| {
+        texte_rendu(buffer_rect(), |frame| {
+            graphiques::afficher(frame, buffer_rect(), &donnees, etat, &mut Vec::new());
+        })
+    };
+
     let mut etat = graphiques::UiState::nouveau();
     assert_eq!(etat.onglet, 0);
+    assert!(
+        texte(&mut etat).contains("Répartition des dépenses — année"),
+        "l'onglet initial dessine la répartition"
+    );
 
-    etat.onglet_suivant();
+    let _ = graphiques::on_key(key(KeyCode::Right, KeyModifiers::NONE), &mut etat);
     assert_eq!(etat.onglet, 1);
+    assert!(
+        texte(&mut etat).contains("Cascade annuelle — identité comptable"),
+        "l'onglet suivant dessine la cascade"
+    );
 
-    etat.onglet_suivant();
+    let _ = graphiques::on_key(key(KeyCode::Right, KeyModifiers::NONE), &mut etat);
+    assert_eq!(etat.onglet, 2);
+    assert!(
+        texte(&mut etat).contains("Budget vs réel — 2026-11"),
+        "le dernier onglet dessine le budget vs réel"
+    );
+
+    // Borne haute : une flèche de plus ne sort pas des trois mini-onglets.
+    let _ = graphiques::on_key(key(KeyCode::Right, KeyModifiers::NONE), &mut etat);
     assert_eq!(etat.onglet, 2);
 
-    etat.onglet_precedent();
+    let _ = graphiques::on_key(key(KeyCode::Left, KeyModifiers::NONE), &mut etat);
     assert_eq!(etat.onglet, 1);
 }
 
@@ -2439,6 +2462,84 @@ fn graphiques_render_ne_panique_pas() {
     render_safe(buffer_rect(), |frame| {
         graphiques::afficher(frame, buffer_rect(), &_donnees, &mut etat, &mut Vec::new());
     });
+}
+
+#[test]
+// spec: analyser-annee/Budget vs réel groupé/Cohérence des écrans
+fn budget_vs_reel_meme_ordre_sur_les_deux_ecrans() {
+    let mut donnees = (*donnees_test()).clone();
+    donnees.tableau_de_bord.budget_mois = vec![
+        BudgetVsReel {
+            compte: "Expenses:Habillement".to_string(),
+            budgete: dec!(100),
+            reel: dec!(150),
+        },
+        BudgetVsReel {
+            compte: "Expenses:Logement".to_string(),
+            budgete: dec!(800),
+            reel: dec!(800),
+        },
+        BudgetVsReel {
+            compte: "Expenses:Courses".to_string(),
+            budgete: dec!(500),
+            reel: dec!(200),
+        },
+    ];
+
+    let tableau_de_bord = texte_rendu(buffer_rect(), |frame| {
+        let _ = dashboard::afficher(
+            frame,
+            buffer_rect(),
+            &donnees.tableau_de_bord,
+            &mut dashboard::UiState::default(),
+            &mut Vec::new(),
+        );
+    });
+    let mut etat = graphiques::UiState::nouveau();
+    etat.onglet = 2;
+    let graphiques_tab = texte_rendu(buffer_rect(), |frame| {
+        graphiques::afficher(frame, buffer_rect(), &donnees, &mut etat, &mut Vec::new());
+    });
+
+    // Les deux écrans affichent bien la même section…
+    for texte in [&tableau_de_bord, &graphiques_tab] {
+        assert!(
+            texte.contains("Budget vs réel — 2026-11"),
+            "section budget vs réel dessinée : {texte:?}"
+        );
+    }
+
+    // … et les postes y apparaissent dans le même ordre (position dans le
+    // buffer), sans quoi les deux écrans se contrediraient à la lecture.
+    let ordre = |texte: &str| -> Vec<String> {
+        let mut vus: Vec<(usize, String)> = donnees
+            .tableau_de_bord
+            .budget_mois
+            .iter()
+            .map(|poste| {
+                let position = texte.find(&poste.compte).unwrap_or_else(|| {
+                    panic!("poste {} absent du rendu : {texte:?}", poste.compte)
+                });
+                (position, poste.compte.clone())
+            })
+            .collect();
+        vus.sort_by_key(|(position, _)| *position);
+        vus.into_iter().map(|(_, compte)| compte).collect()
+    };
+    assert_eq!(
+        ordre(&tableau_de_bord),
+        vec![
+            "Expenses:Habillement",
+            "Expenses:Logement",
+            "Expenses:Courses",
+        ],
+        "ordre du view-model dans le tableau de bord"
+    );
+    assert_eq!(
+        ordre(&graphiques_tab),
+        ordre(&tableau_de_bord),
+        "l'ordre des postes est identique sur les deux écrans"
+    );
 }
 
 // ----------------------------------------------------------------- Git ---

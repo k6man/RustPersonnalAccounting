@@ -2,12 +2,6 @@
 # traçabilité connue, vérifiée par `just verifier-specs` : la liste ne doit pas
 # grandir, et chaque entrée corrigée doit en être retirée.
 # Régénérer après ajout de marqueurs : python3 scripts/verifier_specs.py --ecrire-dette
-analyser-annee/Agrégats du rapport annuel/Aucune transaction l'an dernier
-analyser-annee/Agrégats du rapport annuel/Catégorie à un seul segment
-analyser-annee/Budget vs réel groupé/Cohérence des écrans
-analyser-annee/Cascade annuelle/Pas de double compte
-analyser-annee/Mini-onglets des graphiques/Onglet suivant
-analyser-annee/Répartition des dépenses/Plus de huit catégories
 consulter-tableau-de-bord/Budget vs réel du mois courant/Poste en dépassement
 consulter-tableau-de-bord/Jauges de plafond à trois états/Remplissage borné
 consulter-tableau-de-bord/Jauges de plafond à trois états/Seuil d'alerte

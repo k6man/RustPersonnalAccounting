@@ -102,6 +102,69 @@ fn repartition_couvre_les_depenses() {
     );
 }
 
+#[test]
+// spec: analyser-annee/Cascade annuelle/Pas de double compte
+fn interets_credites_ne_sont_pas_comptes_deux_fois() {
+    // Salaire + intérêts crédités sur le Livret A + une dépense : les
+    // intérêts apparaissent dans les revenus **et** dans la variation
+    // d'épargne, mais l'identité ne les additionne qu'une fois.
+    let dossier = std::env::temp_dir().join(format!(
+        "rpa-cascade-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("horloge")
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dossier).expect("scratch");
+    let main = dossier.join("main.beancount");
+    std::fs::write(
+        &main,
+        "\
+2026-01-01 open Assets:Banque:CompteCourant\n\
+2026-01-01 open Assets:Epargne:LivretA\n\
+2026-01-01 open Income:Salaire\n\
+2026-01-01 open Income:Interets\n\
+2026-01-01 open Expenses:Divers\n\
+\n\
+2026-01-05 * \"Salaire\"\n\
+\x20 Assets:Banque:CompteCourant  1000.00 EUR\n\
+\x20 Income:Salaire              -1000.00 EUR\n\
+\n\
+2026-01-20 * \"Courses\"\n\
+\x20 Expenses:Divers               200.00 EUR\n\
+\x20 Assets:Banque:CompteCourant  -200.00 EUR\n\
+\n\
+2026-02-01 * \"Interets du Livret A\"\n\
+\x20 Assets:Epargne:LivretA         10.00 EUR\n\
+\x20 Income:Interets               -10.00 EUR\n",
+    )
+    .expect("ledger synthétique");
+
+    let snapshot = Snapshot::load(&main).expect("chargement");
+    let aujourdhui: NaiveDate = "2026-03-20".parse().expect("date");
+    let data = viewmodel::build(&snapshot, aujourdhui).expect("view-model");
+    let cascade = &data.graphiques.cascade;
+
+    assert_eq!(cascade.revenus, dec!(1010), "salaire + intérêts, une fois");
+    assert_eq!(cascade.depenses, dec!(200));
+    // Δ patrimoine : CC 1000 − 200, Livret A + 10.
+    assert_eq!(cascade.variation_patrimoine, dec!(810));
+    assert_eq!(cascade.epargne, dec!(10), "barre d'information séparée");
+    assert_eq!(
+        cascade.revenus - cascade.depenses,
+        cascade.variation_patrimoine,
+        "identité Revenus − Dépenses = Δ patrimoine"
+    );
+    assert_ne!(
+        cascade.revenus - cascade.depenses + cascade.epargne,
+        cascade.variation_patrimoine,
+        "l'épargne n'est pas additive : les intérêts ne comptent qu'une fois"
+    );
+
+    let _ = std::fs::remove_dir_all(&dossier);
+}
+
 /// Budget vs réel de la fenêtre = cellules du mois de la grille budget
 /// (même donnée que la carte du tableau de bord, même tri).
 #[test]

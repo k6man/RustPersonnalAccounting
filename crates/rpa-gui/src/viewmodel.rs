@@ -970,3 +970,50 @@ fn postings_categoriees(
         .collect::<Vec<_>>()
         .join(", ")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // spec: analyser-annee/Agrégats du rapport annuel/Catégorie à un seul segment
+    #[test]
+    fn categorie_de_garde_entier_un_compte_sans_sous_categorie() {
+        assert_eq!(categorie_de("Expenses:Divers"), "Expenses:Divers");
+        assert_eq!(
+            categorie_de("Expenses:Alimentation:Courses"),
+            "Expenses:Alimentation",
+            "deux segments nomment la catégorie"
+        );
+    }
+
+    // spec: analyser-annee/Répartition des dépenses/Plus de huit catégories
+    #[test]
+    fn repartition_regroupe_les_categories_au_dela_de_huit() {
+        let mut categories = BTreeMap::new();
+        for montant in 1..=10u32 {
+            let mut mois = [Decimal::ZERO; 12];
+            mois[0] = Decimal::from(montant);
+            categories.insert(format!("Expenses:Cat{montant:02}"), mois);
+        }
+
+        let lignes = repartition(&categories, None, TOP_CATEGORIES);
+
+        assert_eq!(lignes.len(), TOP_CATEGORIES + 1, "huit postes + Autres");
+        let (nom, montant) = lignes.last().expect("ligne Autres");
+        assert_eq!(nom, "Autres (2 postes)");
+        assert_eq!(*montant, Decimal::from(3), "Cat01 + Cat02 regroupées");
+        let top: Vec<Decimal> = lignes[..TOP_CATEGORIES]
+            .iter()
+            .map(|(_, montant)| *montant)
+            .collect();
+        assert!(
+            top.windows(2).all(|paire| paire[0] > paire[1]),
+            "top huit décroissant : {top:?}"
+        );
+        assert_eq!(
+            lignes.iter().map(|(_, montant)| *montant).sum::<Decimal>(),
+            Decimal::from(55),
+            "le regroupement conserve le total"
+        );
+    }
+}

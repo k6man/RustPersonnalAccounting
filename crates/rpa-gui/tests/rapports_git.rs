@@ -88,6 +88,7 @@ fn rapports_epargne_revenus_taux() {
 }
 
 #[test]
+// spec: analyser-annee/Agrégats du rapport annuel/Aucune transaction l'an dernier
 fn rapports_comparaison_n_vs_n1_absente_ou_presente_selon_les_donnees() {
     let Some((directives, types, _)) = donnees(2026) else {
         return;
