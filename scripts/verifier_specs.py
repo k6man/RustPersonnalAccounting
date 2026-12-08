@@ -9,14 +9,19 @@ La dette de traçabilité est soldée (250 scénarios, 250 marqueurs) :
 
 - un scénario n'a aucun marqueur (nouvelle dette interdite) ;
 - un marqueur n'annote pas un test réel : posé devant une fonction sans
-  `#[test]` (ou devant un `mod`, qui n'annote aucune fonction), ou devant un
-  test `#[ignore]` que la CI ne lance jamais ;
+  `#[test]` (ou devant un `mod`, qui n'annote aucune fonction), sur un test
+  `#[ignore]` que la CI ne lance jamais, ou sur un test désactivé par
+  `#[cfg(any())]` ;
 - une entrée non-commentaire apparaît dans ce fichier de dette ;
 - un marqueur ne correspond à aucun scénario (nom de scénario renommé).
 
 Un marqueur est rattaché à sa fonction, pas à la ligne suivante : il peut être
 posé au-dessus de `#[test]`, entre l'attribut et `fn`, ou au fil du corps du
-test — les trois formes existent dans le dépôt.
+test — les trois formes existent dans le dépôt. Sa portée se lit à
+l'indentation, que rustfmt garantit (`cargo fmt --check` la contrôle) : on
+remonte jusqu'à la première ligne moins indentée que lui ; une `fn` y ouvre son
+corps, un `mod`, un `impl` ou le début du fichier signifient qu'il annonce la
+fonction suivante.
 
 Usage :
     python3 scripts/verifier_specs.py     # contrôle (just verifier-specs)
@@ -41,11 +46,27 @@ MARQUEUR = re.compile(r"^\s*//\s*spec:\s*(.+?)\s*$")
 # Rust : ce qui distingue un test d'une fonction ordinaire.
 TEST = re.compile(r"^\s*#\[(?:[A-Za-z_]\w*::)*test\b")
 IGNORE = re.compile(r"^\s*#\[ignore\b")
+DESACTIVE = re.compile(r"^\s*#\[cfg\(any\(\)\)\]")
 ATTRIBUT = re.compile(r"^\s*#!?\[")
 FONCTION = re.compile(
     r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:default\s+)?(?:async\s+)?(?:const\s+)?"
     r"(?:unsafe\s+)?(?:extern\s+(?:\"[^\"]*\"|C)\s+)?fn\b"
 )
+# Élément qui ouvre une portée sans corps de fonction : le marqueur y annonce
+# l'élément suivant au lieu de courir dans un corps.
+ELEMENT = re.compile(
+    r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:unsafe\s+)?"
+    r"(?:mod|impl|trait|struct|enum|union|type|use|macro_rules!)\b"
+)
+
+TITRES_REFUS = {
+    "aucun": "marqueurs // spec: … sans `#[test]` (le marqueur n'annote pas un test : "
+    "le poser sur la fonction de test)",
+    "ignore": "marqueurs // spec: … sur un test `#[ignore]` (jamais lancé : retirer "
+    "`#[ignore]` ou le marqueur)",
+    "desactive": "marqueurs // spec: … sur un test désactivé par `#[cfg(any())]` "
+    "(jamais compilé : retirer l'attribut ou le marqueur)",
+}
 
 USAGE = "usage : python3 scripts/verifier_specs.py"
 
@@ -79,6 +100,11 @@ def scenarios() -> list[str]:
     return sorted(set(cles))
 
 
+def _marge(ligne: str) -> int:
+    """Indentation d'une ligne, en caractères."""
+    return len(ligne) - len(ligne.lstrip())
+
+
 def _bloc(lignes: list[str], depart: int, pas: int) -> tuple[list[str], int | None]:
     """Attributs rencontrés en parcourant blancs et commentaires depuis `depart`,
     et index de la première ligne de code (None si on sort du fichier)."""
@@ -97,66 +123,54 @@ def _bloc(lignes: list[str], depart: int, pas: int) -> tuple[list[str], int | No
     return attributs, None
 
 
-def _dans_le_corps(lignes: list[str], i: int, fonction: int) -> bool:
-    """Le marqueur en ligne `i` court-il dans le corps de `fonction` ?
+def _fonction_englobante(lignes: list[str], i: int) -> int | None:
+    """Fonction dont le corps contient le marqueur en ligne `i`, sinon None.
 
-    Approximation volontairement simple : la signature ouvre un bloc et aucun
-    `}` de même indentation ne le referme avant le marqueur (les accolades d'un
-    corps sont plus indentées que sa signature). C'est ce qui distingue un
-    marqueur posé au fil d'un test (forme fréquente du dépôt) d'un marqueur posé
-    devant la fonction suivante, après la fin d'un test.
+    La portée se lit à l'indentation : on remonte les lignes au moins aussi
+    indentées que le marqueur, puis on s'arrête à la première moins indentée
+    qui ouvre une portée — `fn` (son corps) ou `mod`/`impl`/… (élément, donc le
+    marqueur annonce la fonction suivante).
     """
-    signature = lignes[fonction]
-    if not signature.rstrip().endswith("{"):
-        return False
-    marge = len(signature) - len(signature.lstrip())
-    return not any(
-        lignes[j].strip() == "}" and len(lignes[j]) - len(lignes[j].lstrip()) <= marge
-        for j in range(fonction + 1, i)
-    )
+    marge = _marge(lignes[i])
+    for j in range(i - 1, -1, -1):
+        ligne = lignes[j]
+        if not ligne.strip() or _marge(ligne) >= marge:
+            continue
+        if FONCTION.match(ligne):
+            return j
+        if ELEMENT.match(ligne):
+            return None
+    return None
 
 
-def _attributs_de_la_fonction(lignes: list[str], i: int) -> list[str]:
-    """Attributs de la fonction que le marqueur en ligne `i` annote.
-
-    Deux positions possibles : dans le corps d'une fonction (la plus proche
-    au-dessus), ou devant la fonction suivante (au-dessus de ses attributs ou
-    entre eux et `fn`). Un marqueur posé devant un `mod` ou un autre élément
-    n'annote aucune fonction.
-    """
-    au_dessus = next((j for j in range(i - 1, -1, -1) if FONCTION.match(lignes[j])), None)
-    if au_dessus is not None and _dans_le_corps(lignes, i, au_dessus):
-        cible = au_dessus
+def _test_de(lignes: list[str], i: int) -> str:
+    """`test`, `ignore`, `desactive` ou `aucun` pour le marqueur en ligne `i`."""
+    englobante = _fonction_englobante(lignes, i)
+    if englobante is not None:
+        cible = englobante
     else:
-        _, dessous = _bloc(lignes, i + 1, +1)
-        if dessous is None or not FONCTION.match(lignes[dessous]):
-            return []
-        cible = dessous
+        _, cible = _bloc(lignes, i + 1, +1)
+        if cible is None or not FONCTION.match(lignes[cible]):
+            return "aucun"
+
     attributs, _ = _bloc(lignes, cible - 1, -1)
-    return attributs
-
-
-def _verdict(lignes: list[str], i: int) -> str:
-    """`test`, `ignore` ou `aucun` pour le marqueur en ligne `i`."""
-    attributs = _attributs_de_la_fonction(lignes, i)
+    if any(DESACTIVE.match(a) for a in attributs):
+        return "desactive"
     if any(IGNORE.match(a) for a in attributs):
         return "ignore"
-    if any(TEST.match(a) for a in attributs):
-        return "test"
-    return "aucun"
+    return "test" if any(TEST.match(a) for a in attributs) else "aucun"
 
 
-def marqueurs() -> tuple[set[str], set[str], list[str], list[str]]:
+def marqueurs() -> tuple[set[str], set[str], dict[str, list[str]]]:
     """(clés attachées à un `#[test]`, toutes les clés vues, marqueurs refusés
-    situés `crates/…/f.rs:12 → clé` : sur un test `#[ignore]`, et sans test).
+    par verdict, situés `crates/…/f.rs:12 → clé`).
 
     Toutes les clés vues servent à repérer un scénario renommé, même si son
     marqueur ne couvre rien.
     """
     couverts: set[str] = set()
     vues: set[str] = set()
-    ignores: list[str] = []
-    sans_test: list[str] = []
+    refus: dict[str, list[str]] = {"aucun": [], "ignore": [], "desactive": []}
     for chemin in sorted(CODE.rglob("*.rs")):
         lignes = chemin.read_text(encoding="utf-8", errors="ignore").splitlines()
         relatif = chemin.relative_to(CODE.parent).as_posix()
@@ -166,13 +180,12 @@ def marqueurs() -> tuple[set[str], set[str], list[str], list[str]]:
                 continue
             cle = normaliser(trouve.group(1))
             vues.add(cle)
-            verdict = _verdict(lignes, i)
+            verdict = _test_de(lignes, i)
             if verdict == "test":
                 couverts.add(cle)
             else:
-                situe = f"{relatif}:{i + 1} → {cle}"
-                (ignores if verdict == "ignore" else sans_test).append(situe)
-    return couverts, vues, ignores, sans_test
+                refus[verdict].append(f"{relatif}:{i + 1} → {cle}")
+    return couverts, vues, refus
 
 
 def lire_dette() -> list[str]:
@@ -204,7 +217,7 @@ def main() -> int:
         return 2
 
     attendus = scenarios()
-    couverts, vues, ignores, sans_test = marqueurs()
+    couverts, vues, refus = marqueurs()
     non_couverts = sorted(set(attendus) - couverts)
     dette = lire_dette()
 
@@ -220,20 +233,10 @@ def main() -> int:
             non_couverts,
         )
         erreurs = True
-    if sans_test:
-        afficher(
-            "marqueurs // spec: … sans `#[test]` (le marqueur n'annote pas un test : "
-            "le poser sur la fonction de test)",
-            sans_test,
-        )
-        erreurs = True
-    if ignores:
-        afficher(
-            "marqueurs // spec: … sur un test `#[ignore]` (jamais lancé : retirer "
-            "`#[ignore]` ou le marqueur)",
-            ignores,
-        )
-        erreurs = True
+    for verdict, situes in refus.items():
+        if situes:
+            afficher(TITRES_REFUS[verdict], situes)
+            erreurs = True
     if dette:
         afficher(
             "entrées interdites dans openspec/specs-tests-non-couverts.txt "

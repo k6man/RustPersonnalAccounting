@@ -104,7 +104,7 @@ de dépendance sans effet de comportement. **En cas de doute, ouvrez un change.*
   l'attribut et `fn`, ou au fil du corps du test). `just verifier-specs` (dans `just check` et dans
   `githooks/pre-commit`) échoue sur un scénario sans marqueur, sur un marqueur qui n'annote aucun
   `#[test]` (fonction ordinaire, `mod`), sur un marqueur posé sur un test `#[ignore]` — qui ne
-  tourne jamais —, sur une entrée dans `openspec/specs-tests-non-couverts.txt` et sur un marqueur
+  tourne jamais — ou désactivé par `#[cfg(any())]`, sur une entrée dans `openspec/specs-tests-non-couverts.txt` et sur un marqueur
   qui ne correspond à aucun scénario.
   La dette de traçabilité est soldée : la liste est close, toute entrée est une régression —
   on ajoute le marqueur `// spec: …`, jamais une ligne dans le fichier.

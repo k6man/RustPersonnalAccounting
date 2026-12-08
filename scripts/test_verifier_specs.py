@@ -163,6 +163,49 @@ class VerifierSpecsTest(unittest.TestCase):
         self.assertEqual(code, 1, sortie)
         self.assertIn("sans `#[test]`", sortie)
 
+    def test_marqueur_dans_une_signature_multiligne_accepte(self) -> None:
+        self.test_rs.write_text(
+            f"#[test]\nfn t(\n) {{\n    // spec: {CLE}\n    assert!(true);\n}}\n",
+            encoding="utf-8",
+        )
+        self.ecrire_dette()
+        code, sortie, _ = self.executer()
+        self.assertEqual(code, 0, sortie)
+
+    def test_marqueur_au_niveau_d_un_module_apres_une_fonction(self) -> None:
+        # Cas réel (viewmodel.rs) : le marqueur est plus indenté que la fonction
+        # du module au-dessus, mais il est au niveau du `mod`, pas dans un corps.
+        self.test_rs.write_text(
+            "fn autre() {}\n\nmod tests {\n    use super::*;\n\n"
+            f"    // spec: {CLE}\n    #[test]\n    fn t() {{}}\n}}\n",
+            encoding="utf-8",
+        )
+        self.ecrire_dette()
+        code, sortie, _ = self.executer()
+        self.assertEqual(code, 0, sortie)
+
+    def test_marqueur_apres_un_test_ferme_refuse(self) -> None:
+        # Le marqueur ne doit pas emprunter le `#[test]` du test précédent.
+        self.test_rs.write_text(
+            f"#[test]\nfn t() {{}}\n\n// spec: {CLE}\nfn helper() {{}}\n", encoding="utf-8"
+        )
+        self.ecrire_dette()
+        code, sortie, _ = self.executer()
+        self.assertEqual(code, 1, sortie)
+        self.assertIn("sans `#[test]`", sortie)
+        self.assertIn("crates/test.rs:4", sortie)
+
+    def test_marqueur_sur_un_test_desactive_refuse(self) -> None:
+        # `#[cfg(any())]` : le test n'est jamais compilé, donc jamais lancé.
+        self.test_rs.write_text(
+            f"#[cfg(any())]\n#[test]\n// spec: {CLE}\nfn t() {{}}\n", encoding="utf-8"
+        )
+        self.ecrire_dette()
+        code, sortie, _ = self.executer()
+        self.assertEqual(code, 1, sortie)
+        self.assertIn("`#[cfg(any())]`", sortie)
+        self.assertIn("crates/test.rs:3", sortie)
+
     def test_marqueur_sans_scenario_refuse(self) -> None:
         self.test_rs.write_text("// spec: cap/Un besoin/Un autre cas\n", encoding="utf-8")
         self.ecrire_dette()

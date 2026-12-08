@@ -12,10 +12,11 @@ entrée dans `openspec/specs-tests-non-couverts.txt`, qui ne garde que son en-t�
 ## Historique
 
 - **2026-12-08 — marqueur attaché à un test réel, CI alignée** : `verifier-specs` ne compte plus un
-  marqueur posé devant une fonction ordinaire, un `mod` ou un test `#[ignore]` — les 277 marqueurs
-  existants (250 clés) restent valides ; la CI exécute `just check` dans un seul job au lieu d'en
-  recopier les recettes ; `githooks/pre-commit` lance `verifier-specs` et `test-scripts` dès que
-  `crates/`, `openspec/` ou `scripts/` bougent (`durcir-tracabilite-et-ci`).
+  marqueur posé devant une fonction ordinaire, un `mod`, un test `#[ignore]` ou un test désactivé
+  par `#[cfg(any())]` — les 277 marqueurs existants (250 clés) restent valides ; la CI exécute
+  `just check` dans un seul job au lieu d'en recopier les recettes ; `githooks/pre-commit` lance
+  `verifier-specs` et `test-scripts` dès que `crates/`, `openspec/` ou `scripts/` bougent
+  (`durcir-tracabilite-et-ci`).
 - **2026-12-08 — liste de dette close** : la dette étant à zéro, `verifier-specs` refuse désormais
   toute entrée dans `openspec/specs-tests-non-couverts.txt` (le fichier est figé à son en-tête), le
   mode `--ecrire-dette` et la recette `verifier-specs-dette` disparaissent : la seule sortie est de
