@@ -53,17 +53,27 @@ jobs:
 
   # La dette de traçabilité est gelée : `verifier-specs` échoue sur un scénario
   # sans marqueur, sur toute entrée dans openspec/specs-tests-non-couverts.txt
-  # et sur un marqueur orphelin ; `test-scripts` couvre ce script. Mêmes
-  # recettes que `just check` en local (`just` n'est pas préinstallé sur le
-  # runner, d'où l'installation).
+  # et sur un marqueur orphelin ; `test-scripts` couvre ce script. `openspec
+  # validate --strict` vérifie en plus la forme des specs et des changes
+  # ouverts. Ni `just` ni `openspec` ne sont préinstallés sur le runner ;
+  # `openspec` est épinglé sur la version locale (2.3.0), comme `rledger`.
   tracabilite:
-    name: Traçabilité spec → test
+    name: Spécifications et traçabilité
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: taiki-e/install-action@v2
         with:
           tool: just
+      # openspec 2.3.0 exige Node >= 22.20 : on fixe la version au lieu de
+      # dépendre de celle de l'image du runner.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Installer openspec
+        run: npm install -g @fission-ai/openspec@2.3.0
+      - name: Specs et changes valides (openspec validate --strict)
+        run: openspec validate --all --strict
       - name: Scénarios couverts (liste de dette gelée)
         run: just verifier-specs
       - name: Tests du script de traçabilité

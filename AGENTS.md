@@ -40,9 +40,10 @@ just verifier-specs # traçabilité spec → test (déjà dans `just check`)
 
 - Clippy et tests doivent être verts avec `-D warnings` ; `unsafe_code = "forbid"` (lints workspace).
 - **`just setup` à faire après un clone** : active `githooks/` (pre-commit valide le ledger).
-- CI (`.github/workflows/ci.yml`) rejoue fmt, clippy, tests, `rledger check`, la traçabilité
-  spec → test (`verifier-specs` et `test-scripts`) puis `cargo audit` et `cargo deny` sur
-  main/develop ; `just check` n'exécute pas ces deux derniers.
+- CI (`.github/workflows/ci.yml`) rejoue fmt, clippy, tests, `rledger check`,
+  `openspec validate --all --strict` avec la traçabilité spec → test (`verifier-specs` et
+  `test-scripts`) puis `cargo audit` et `cargo deny` sur main/develop ; `just check` n'exécute
+  pas ces deux derniers.
 
 ## OpenSpec — comportements attendus et changes
 
