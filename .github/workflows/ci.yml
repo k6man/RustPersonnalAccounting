@@ -8,25 +8,25 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+# Une seule porte : la CI rejoue `just check` au lieu d'en tenir une copie.
+# Le YAML avait sa propre liste (fmt, clippy, tests, traçabilité) à garder
+# synchronisée avec le `justfile`, et elle a divergé deux fois : `--strict`
+# puis `test-scripts` sont arrivés ici après le local. Les outils de la
+# recette sont donc installés, pas réimplémentés.
+#
+# Conséquence à vérifier au premier push : les noms des status checks changent
+# (`Format`, `Clippy`, `Tests`, `Spécifications et traçabilité`, `Ledger` →
+# `just check`). Une protection de branche qui exigerait un ancien nom
+# resterait en attente.
 jobs:
-  fmt:
-    name: Format
+  check:
+    name: just check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: rustfmt
-      - run: cargo fmt --all -- --check
-
-  clippy:
-    name: Clippy
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
+          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       # rpa-gui tire rfd/winit dont les build scripts exigent pkg-config : sans
       # ces paquets, wayland-sys échoue avant même la compilation du projet.
@@ -35,33 +35,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libwayland-dev libxkbcommon-dev libgtk-3-dev libx11-dev
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-
-  test:
-    name: Tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - name: Bibliothèques système (rfd/winit)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libwayland-dev libxkbcommon-dev libgtk-3-dev libx11-dev
-      - run: cargo test --workspace
-
-  # La dette de traçabilité est gelée : `verifier-specs` échoue sur un scénario
-  # sans marqueur, sur toute entrée dans openspec/specs-tests-non-couverts.txt
-  # et sur un marqueur orphelin ; `test-scripts` couvre ce script. `openspec
-  # validate --strict` vérifie en plus la forme des specs et des changes
-  # ouverts. Ni `just` ni `openspec` ne sont préinstallés sur le runner ;
-  # `openspec` est épinglé sur la version locale (2.3.0), comme `rledger`.
-  tracabilite:
-    name: Spécifications et traçabilité
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
       - uses: taiki-e/install-action@v2
         with:
           tool: just
@@ -72,19 +45,6 @@ jobs:
           node-version: "22"
       - name: Installer openspec
         run: npm install -g @fission-ai/openspec@2.3.0
-      - name: Specs et changes valides (openspec validate --strict)
-        run: openspec validate --all --strict
-      - name: Scénarios couverts (liste de dette gelée)
-        run: just verifier-specs
-      - name: Tests du script de traçabilité
-        run: just test-scripts
-
-  ledger:
-    name: Ledger (rledger check)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-binstall
@@ -93,13 +53,17 @@ jobs:
         # `cargo binstall` suit les publications amont et casse la validation du
         # ledger sans qu'aucune ligne du dépôt n'ait bougé (0.25.0 refuse `#` seul).
         run: cargo binstall -y rustledger@0.25.0
-      - name: Valider le ledger
-        run: rledger check examples/ledger/main.beancount
+      # fmt-check, clippy -D warnings, cargo test --workspace, rledger check,
+      # openspec validate --all --strict, verifier-specs (dette gelée, marqueur
+      # attaché à un `#[test]`), test-scripts.
+      - name: just check
+        run: just check
 
   # Audit des vulnérabilités transitives (advisories RustSec). Les écarts
   # connus et justifiés sont listés dans `[advisories] ignore` de deny.toml ;
   # `cargo audit` n'a pas de fichier de configuration, d'où les mêmes
-  # exemptions passées ici.
+  # exemptions passées ici. Hors `just check` : réseau et base d'advisories,
+  # pas la compilation.
   cargo-audit:
     name: Cargo audit (advisories)
     runs-on: ubuntu-latest

@@ -39,11 +39,11 @@ just verifier-specs # traçabilité spec → test (déjà dans `just check`)
 ```
 
 - Clippy et tests doivent être verts avec `-D warnings` ; `unsafe_code = "forbid"` (lints workspace).
-- **`just setup` à faire après un clone** : active `githooks/` (pre-commit valide le ledger).
-- CI (`.github/workflows/ci.yml`) rejoue fmt, clippy, tests, `rledger check`,
-  `openspec validate --all --strict` avec la traçabilité spec → test (`verifier-specs` et
-  `test-scripts`) puis `cargo audit` et `cargo deny` sur main/develop ; `just check` n'exécute
-  pas ces deux derniers.
+- **`just setup` à faire après un clone** : active `githooks/` (pre-commit valide le ledger et,
+  dans ce dépôt, la traçabilité spec → test dès que `crates/`, `openspec/` ou `scripts/` bougent).
+- CI (`.github/workflows/ci.yml`) rejoue **`just check`** dans un seul job — mêmes recettes, mêmes
+  versions d'outils (`openspec` 2.3.0, `rledger` 0.25.0) — puis `cargo audit` et `cargo deny` sur
+  main/develop, que `just check` n'exécute pas (réseau, base d'advisories).
 
 ## OpenSpec — comportements attendus et changes
 
@@ -100,9 +100,12 @@ de dépendance sans effet de comportement. **En cas de doute, ouvrez un change.*
   soit une spec fausse. Dans les deux cas, ouvrez un change (le delta corrige la spec ou la tâche
   corrige le code).
 - Chaque `#### Scenario` doit avoir un test. Convention : un commentaire
-  `// spec: <capability>/<Requirement>/<Scenario>` au-dessus du test. `just verifier-specs`
-  (dans `just check`) échoue sur un scénario sans marqueur, sur une entrée dans
-  `openspec/specs-tests-non-couverts.txt` et sur un marqueur qui ne correspond à aucun scénario.
+  `// spec: <capability>/<Requirement>/<Scenario>` sur le test (au-dessus de `#[test]`, entre
+  l'attribut et `fn`, ou au fil du corps du test). `just verifier-specs` (dans `just check` et dans
+  `githooks/pre-commit`) échoue sur un scénario sans marqueur, sur un marqueur qui n'annote aucun
+  `#[test]` (fonction ordinaire, `mod`), sur un marqueur posé sur un test `#[ignore]` — qui ne
+  tourne jamais —, sur une entrée dans `openspec/specs-tests-non-couverts.txt` et sur un marqueur
+  qui ne correspond à aucun scénario.
   La dette de traçabilité est soldée : la liste est close, toute entrée est une régression —
   on ajoute le marqueur `// spec: …`, jamais une ligne dans le fichier.
 - `garantir-integrite-ecritures` est transversale : tout nouveau chemin d'écriture (import, nouvelle

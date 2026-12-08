@@ -18,7 +18,7 @@ recette, jamais éditées par des outils).
 
 ```sh
 just check          # fmt-check + clippy -D warnings + cargo test --workspace + rledger check
-                    # + openspec validate + verifier-specs
+                    # + openspec validate --strict + verifier-specs + test-scripts
 just run            # TUI (cargo run -p rpa-gui)
 cargo test -p rpa-gui --test gui_tui                  # tous les tests TUI
 cargo test -p rpa-gui --test budget_gui grille_2026   # un seul test
@@ -28,7 +28,8 @@ cargo run -q -p rpa-core --bin rpa -- check examples/ledger/main.beancount   # r
 - **Clippy et tests verts avec `-D warnings`** ; `unsafe_code = "forbid"` (lints
   workspace).
 - **`just setup`** après un clone (active les hooks `githooks/`).
-- Le **commit** revalide le ledger via le hook `pre-commit` (ou l'écran Git).
+- Le **commit** revalide le ledger via le hook `pre-commit` (ou l'écran Git), ainsi que la
+  traçabilité spec → test quand l'index touche `crates/`, `openspec/` ou `scripts/`.
   Le message type est `ledger: AAAA-MM — saisie/édition (N fichiers)`.
 
 ## Structure du dépôt

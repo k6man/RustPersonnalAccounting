@@ -49,7 +49,8 @@ openspec-validate:
     openspec validate --all --strict
 
 # Traçabilité spec → test : chaque scénario doit avoir un marqueur
-# « // spec: … » ; la liste de dette est close (aucune entrée acceptée).
+# « // spec: … » attaché à un `#[test]` ; la liste de dette est close
+# (aucune entrée acceptée, aucun test `#[ignore]` compté).
 verifier-specs:
     python3 scripts/verifier_specs.py
 

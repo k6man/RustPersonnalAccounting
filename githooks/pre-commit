@@ -1,40 +1,57 @@
 #!/usr/bin/env bash
-# Hook pre-commit : refuse tout commit qui invalide le ledger.
-# Valide seulement quand des fichiers .beancount sont dans la zone d'index.
+# Hook pre-commit : refuse un commit qui casse le ledger ou la traçabilité.
 #
-# Fonctionne dans n'importe quel dépôt beancount (ADR-004) : le point
-# d'entrée est trouvé dans le dépôt courant —
+# Deux contrôles indépendants, chacun ne s'exécutant que si l'index le concerne :
+#   - ledger : dès qu'un fichier .beancount est indexé ;
+#   - traçabilité spec → test : dès qu'une source, une spec ou un script
+#     Python l'est, et seulement dans le dépôt logiciel — le hook sert aussi
+#     au dépôt du ledger réel (ADR-004), qui n'a ni crates/ ni scripts/.
+#
+# Point d'entrée du ledger trouvé dans le dépôt courant :
 #   - dépôt logiciel : examples/ledger/main.beancount (recette, CI) ;
 #   - dépôt du ledger réel : main.beancount à la racine.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
+indexes="$(git diff --cached --name-only --diff-filter=ACMR)"
 
-if ! git diff --cached --name-only --diff-filter=ACMR | grep -q '\.beancount$'; then
-  exit 0
+# ---------------------------------------------------------------- ledger ---
+if printf '%s\n' "$indexes" | grep -q '\.beancount$'; then
+  if [ -f examples/ledger/main.beancount ]; then
+    cible=examples/ledger/main.beancount
+  elif [ -f main.beancount ]; then
+    cible=main.beancount
+  else
+    echo "ERREUR: point d'entrée du ledger introuvable — ni" >&2
+    echo "        examples/ledger/main.beancount, ni main.beancount à la racine." >&2
+    exit 1
+  fi
+
+  echo "pre-commit: validation du ledger ($cible)…"
+
+  if command -v rledger >/dev/null 2>&1; then
+    rledger check "$cible"
+  elif [ -f Cargo.toml ]; then
+    # Repli : la CLI maison (crate rpa-core, depuis le jalon 2).
+    cargo run -q -p rpa-core --bin rpa -- check "$cible"
+  else
+    echo "ERREUR: ni 'rledger' ni le workspace Cargo pour valider le ledger." >&2
+    echo "Installez rustledger : brew install rustledger" >&2
+    exit 1
+  fi
 fi
 
-# Point d'entrée du ledger : recette du dépôt logiciel, sinon main.beancount
-# à la racine (dépôt du ledger réel, cf. docs/ADR-004).
-if [ -f examples/ledger/main.beancount ]; then
-  cible=examples/ledger/main.beancount
-elif [ -f main.beancount ]; then
-  cible=main.beancount
-else
-  echo "ERREUR: point d'entrée du ledger introuvable — ni" >&2
-  echo "        examples/ledger/main.beancount, ni main.beancount à la racine." >&2
-  exit 1
-fi
-
-echo "pre-commit: validation du ledger ($cible)…"
-
-if command -v rledger >/dev/null 2>&1; then
-  rledger check "$cible"
-elif [ -f Cargo.toml ]; then
-  # Repli : la CLI maison (crate rpa-core, depuis le jalon 2).
-  cargo run -q -p rpa-core --bin rpa -- check "$cible"
-else
-  echo "ERREUR: ni 'rledger' ni le workspace Cargo pour valider le ledger." >&2
-  echo "Installez rustledger : brew install rustledger" >&2
-  exit 1
+# ---------------------------------------------------- traçabilité → test ---
+# Mêmes scripts et mêmes règles que `just check`, une étape plus tôt : un
+# scénario sans marqueur, un marqueur sans `#[test]` ou un marqueur sur un test
+# `#[ignore]` ne passe plus un commit.
+if [ -f scripts/verifier_specs.py ] \
+  && printf '%s\n' "$indexes" | grep -Eq '^(crates/.*\.rs|openspec/|scripts/.*\.py)$'; then
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "ERREUR: python3 requis pour la traçabilité spec → test (just verifier-specs)." >&2
+    exit 1
+  fi
+  echo "pre-commit: traçabilité spec → test…"
+  python3 scripts/verifier_specs.py
+  python3 -m unittest discover -s scripts -p "test_*.py" -q
 fi

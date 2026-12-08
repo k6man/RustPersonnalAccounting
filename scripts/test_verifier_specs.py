@@ -116,6 +116,53 @@ class VerifierSpecsTest(unittest.TestCase):
         self.assertIn("scénarios sans test", sortie)
         self.assertIn("entrées interdites", sortie)
 
+    def test_marqueur_dans_le_corps_du_test_accepte(self) -> None:
+        # Forme réelle du dépôt : le marqueur court dans le corps du test.
+        self.test_rs.write_text(
+            f"#[test]\nfn t() {{\n    let x = 1;\n    // spec: {CLE}\n    assert_eq!(x, 1);\n}}\n",
+            encoding="utf-8",
+        )
+        self.ecrire_dette()
+        code, sortie, _ = self.executer()
+        self.assertEqual(code, 0, sortie)
+
+    def test_marqueur_au_dessus_de_l_attribut_accepte(self) -> None:
+        self.test_rs.write_text(f"// spec: {CLE}\n#[test]\nfn t() {{}}\n", encoding="utf-8")
+        self.ecrire_dette()
+        code, sortie, _ = self.executer()
+        self.assertEqual(code, 0, sortie)
+
+    def test_marqueur_devant_une_fonction_ordinaire_refuse(self) -> None:
+        self.test_rs.write_text(f"// spec: {CLE}\nfn pas_un_test() {{}}\n", encoding="utf-8")
+        self.ecrire_dette()
+        code, sortie, _ = self.executer()
+        self.assertEqual(code, 1, sortie)
+        self.assertIn("sans `#[test]`", sortie)
+        self.assertIn("crates/test.rs:1", sortie)
+        # Le scénario n'est plus couvert : il redevient visible, deux messages.
+        self.assertIn("scénarios sans test", sortie)
+
+    def test_marqueur_sur_un_test_ignore_refuse(self) -> None:
+        self.test_rs.write_text(
+            f"#[test]\n// spec: {CLE}\n#[ignore]\nfn t() {{}}\n", encoding="utf-8"
+        )
+        self.ecrire_dette()
+        code, sortie, _ = self.executer()
+        self.assertEqual(code, 1, sortie)
+        self.assertIn("`#[ignore]`", sortie)
+        self.assertIn("crates/test.rs:2", sortie)
+
+    def test_marqueur_devant_un_module_refuse(self) -> None:
+        # Un `mod tests {` n'est pas un test : le marqueur n'annote rien.
+        self.test_rs.write_text(
+            f"// spec: {CLE}\nmod tests {{\n    #[test]\n    fn t() {{}}\n}}\n",
+            encoding="utf-8",
+        )
+        self.ecrire_dette()
+        code, sortie, _ = self.executer()
+        self.assertEqual(code, 1, sortie)
+        self.assertIn("sans `#[test]`", sortie)
+
     def test_marqueur_sans_scenario_refuse(self) -> None:
         self.test_rs.write_text("// spec: cap/Un besoin/Un autre cas\n", encoding="utf-8")
         self.ecrire_dette()
