@@ -197,24 +197,85 @@ mod tests {
         let _ = std::fs::remove_file(&chemin);
     }
 
+    // spec: regler-application/Écriture atomique et démarrage tolérant/TOML corrompu
     #[test]
     fn fichier_absent_ou_corrompu_defauts() {
-        assert!(Config::charger_de(None).rollover.is_empty());
-        let chemin = chemin_temporaire("casse");
-        std::fs::write(&chemin, "=== pas du toml ===").unwrap();
-        assert!(Config::charger_de(Some(&chemin)).rollover.is_empty());
-        let _ = std::fs::remove_file(&chemin);
+        // Fichier absent : les défauts s'appliquent, mais rien n'est signalé.
+        let absent = chemin_temporaire("absent");
+        let config = Config::charger_de(Some(&absent));
+        assert!(!config.corrompu, "un fichier absent n'est pas une erreur");
+        assert!(config.rollover.is_empty());
+        assert!(config.chemin_ledger.is_none());
+        assert!(config.profil_import_defaut.is_none());
+
+        // TOML invalide : défauts **et** diagnostic. Le drapeau `corrompu`
+        // porte ce diagnostic : l'application le convertit en bandeau
+        // d'erreur au démarrage (le message stderr, lui, n'est pas capturable).
+        let casse = chemin_temporaire("casse");
+        std::fs::write(&casse, "=== pas du toml ===").unwrap();
+        let config = Config::charger_de(Some(&casse));
+        assert!(config.corrompu, "TOML invalide signalé");
+        assert!(config.rollover.is_empty(), "valeurs par défaut");
+        assert!(config.chemin_ledger.is_none());
+        assert!(config.profil_import_defaut.is_none());
+        let _ = std::fs::remove_file(&casse);
+
+        // Illisible sans être du TOML (un dossier) : la branche d'erreur
+        // d'E/S, distincte du parse, produit le même diagnostic.
+        let dossier = chemin_temporaire("dossier");
+        std::fs::create_dir_all(&dossier).unwrap();
+        let config = Config::charger_de(Some(&dossier));
+        assert!(config.corrompu, "chemin illisible signalé");
+        assert!(config.rollover.is_empty());
+        let _ = std::fs::remove_dir_all(&dossier);
+
+        // Sans $HOME, la config reste en mémoire sans diagnostic.
+        let sans_home = Config::charger_de(None);
+        assert!(!sans_home.corrompu);
+        assert!(sans_home.rollover.is_empty());
     }
 
+    // spec: regler-application/Contenu limité aux réglages/Bascule du rollover
     #[test]
     fn bascule_persiste_au_chemin_charge() {
         let chemin = chemin_temporaire("bascule");
         let mut config = Config::charger_de(Some(&chemin));
         config.basculer_rollover("Assets:Epargne").expect("bascule");
+
+        // Le réglage est dans le fichier, pas seulement en mémoire : on relit
+        // le TOML écrit et on y cherche la famille.
+        let valeurs = relu_toml(&chemin);
+        assert_eq!(
+            famille_rollover(&valeurs, "Assets:Epargne"),
+            Some(true),
+            "famille basculée écrite dans le TOML"
+        );
         assert!(Config::charger_de(Some(&chemin)).rollover_actif("Assets:Epargne"));
+
         config.basculer_rollover("Assets:Epargne").expect("bascule");
+        let valeurs = relu_toml(&chemin);
+        assert_eq!(
+            famille_rollover(&valeurs, "Assets:Epargne"),
+            Some(false),
+            "la seconde bascule est écrite aussi"
+        );
         assert!(!Config::charger_de(Some(&chemin)).rollover_actif("Assets:Epargne"));
         let _ = std::fs::remove_file(&chemin);
+    }
+
+    /// Relit un fichier TOML et vérifie qu'il est valide.
+    fn relu_toml(chemin: &std::path::Path) -> toml::Value {
+        let texte = std::fs::read_to_string(chemin).expect("TOML écrit");
+        toml::from_str(&texte).unwrap_or_else(|e| panic!("TOML invalide ({e}) : {texte:?}"))
+    }
+
+    /// Valeur écrite pour une famille sous `[rollover]`, si présente.
+    fn famille_rollover(valeurs: &toml::Value, famille: &str) -> Option<bool> {
+        valeurs
+            .get("rollover")
+            .and_then(toml::Value::as_table)
+            .and_then(|table| table.get(famille))
+            .and_then(toml::Value::as_bool)
     }
 
     #[test]

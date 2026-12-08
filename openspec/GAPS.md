@@ -1,17 +1,22 @@
 # GAPS — écarts connus entre specs, code et documentation
 
 Un écart listé ici est à traiter (change OpenSpec ou correctif), pas à ignorer.
-Mis à jour le 2026-12-07.
+Mis à jour le 2026-12-08.
 
 ## Ouverts
 
-- **Traçabilité spec → test incomplète** : specs et changes ouverts comptent 250 scénarios pour
-  248 clés marquées `// spec: …`. La règle est désormais vérifiable (`just verifier-specs`, intégré à
-  `just check`) mais la dette reste : les 2 scénarios sans marqueur sont listés dans
-  `openspec/specs-tests-non-couverts.txt`. La liste ne peut que rétrécir : reste à écrire les
-  tests manquants (ou à marquer les tests existants) puis à vider la liste.
+Aucun écart connu. La traçabilité spec → test est complète (250 scénarios, 250 marqueurs) et
+`just check` la vérifie à chaque commit : toute entrée ajoutée dans
+`openspec/specs-tests-non-couverts.txt` est une régression à traiter.
 
 ## Historique
+
+- **2026-12-08 — dette de traçabilité soldée** : les 2 derniers scénarios de `regler-application`
+  sont tracés. Le test de bascule relit désormais le TOML écrit (la famille figure sous
+  `[rollover]`, pas seulement en mémoire) et le test de TOML corrompu distingue fichier absent
+  (défauts, sans diagnostic), TOML invalide et chemin illisible non-TOML (un dossier) : les deux
+  branches d'erreur posent `corrompu`, le drapeau que l'application convertit en bandeau. Dette :
+  250 couverts, 0 sans marqueur (`couvrir-regler-application`).
 
 - **2026-12-07 — parcours Tableau de bord couvert** : les 5 scénarios de
   `consulter-tableau-de-bord` sont tracés (marqueurs sur les soldes de fin de ledger, le tri des

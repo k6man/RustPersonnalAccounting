@@ -2,5 +2,3 @@
 # traçabilité connue, vérifiée par `just verifier-specs` : la liste ne doit pas
 # grandir, et chaque entrée corrigée doit en être retirée.
 # Régénérer après ajout de marqueurs : python3 scripts/verifier_specs.py --ecrire-dette
-regler-application/Contenu limité aux réglages/Bascule du rollover
-regler-application/Écriture atomique et démarrage tolérant/TOML corrompu
