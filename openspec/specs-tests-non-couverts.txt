@@ -1,4 +1,7 @@
 # Scénarios de `openspec/specs/` sans marqueur `// spec: …` — dette de
-# traçabilité connue, vérifiée par `just verifier-specs` : la liste ne doit pas
-# grandir, et chaque entrée corrigée doit en être retirée.
-# Régénérer après ajout de marqueurs : python3 scripts/verifier_specs.py --ecrire-dette
+# traçabilité, soldée le 2026-12-08 : aucune entrée n'est acceptée ici.
+# `just verifier-specs` (dans `just check`) échoue si un scénario n'a pas de
+# marqueur, et si une ligne non-commentaire apparaît dans ce fichier.
+# Marche à suivre : ajouter le commentaire
+#   // spec: <capability>/<Requirement>/<Scenario>
+# au-dessus du test, jamais une entrée dans ce fichier.

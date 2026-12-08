@@ -99,10 +99,10 @@ de dépendance sans effet de comportement. **En cas de doute, ouvrez un change.*
   corrige le code).
 - Chaque `#### Scenario` doit avoir un test. Convention : un commentaire
   `// spec: <capability>/<Requirement>/<Scenario>` au-dessus du test. `just verifier-specs`
-  (dans `just check`) échoue sur un scénario sans marqueur absent de la dette connue
-  (`openspec/specs-tests-non-couverts.txt`), sur une dette devenue obsolète et sur un marqueur
-  qui ne correspond à aucun scénario : la liste de dette ne peut que rétrécir
-  (`just verifier-specs-dette` la régénère).
+  (dans `just check`) échoue sur un scénario sans marqueur, sur une entrée dans
+  `openspec/specs-tests-non-couverts.txt` et sur un marqueur qui ne correspond à aucun scénario.
+  La dette de traçabilité est soldée : la liste est close, toute entrée est une régression —
+  on ajoute le marqueur `// spec: …`, jamais une ligne dans le fichier.
 - `garantir-integrite-ecritures` est transversale : tout nouveau chemin d'écriture (import, nouvelle
   vue) passe par les writers existants et respecte ses scénarios.
 - Les conventions non négociables ci-dessous (Decimal, dates, langue, rustledger épinglé) s'appliquent

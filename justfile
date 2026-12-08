@@ -48,13 +48,9 @@ openspec-validate:
     openspec validate --all
 
 # Traçabilité spec → test : chaque scénario doit avoir un marqueur
-# « // spec: … » ou figurer dans la dette connue (openspec/specs-tests-non-couverts.txt).
+# « // spec: … » ; la liste de dette est close (aucune entrée acceptée).
 verifier-specs:
     python3 scripts/verifier_specs.py
-
-# Régénère la liste de dette après ajout de marqueurs.
-verifier-specs-dette:
-    python3 scripts/verifier_specs.py --ecrire-dette
 
 check: fmt-check clippy test check-ledger openspec-validate verifier-specs
 

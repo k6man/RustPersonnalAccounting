@@ -6,11 +6,16 @@ Mis à jour le 2026-12-08.
 ## Ouverts
 
 Aucun écart connu. La traçabilité spec → test est complète (250 scénarios, 250 marqueurs) et
-`just check` la vérifie à chaque commit : toute entrée ajoutée dans
-`openspec/specs-tests-non-couverts.txt` est une régression à traiter.
+`just check` la vérifie à chaque commit : la liste de dette est close, `verifier-specs` refuse toute
+entrée dans `openspec/specs-tests-non-couverts.txt`, qui ne garde que son en-tête.
 
 ## Historique
 
+- **2026-12-08 — liste de dette close** : la dette étant à zéro, `verifier-specs` refuse désormais
+  toute entrée dans `openspec/specs-tests-non-couverts.txt` (le fichier est figé à son en-tête), le
+  mode `--ecrire-dette` et la recette `verifier-specs-dette` disparaissent : la seule sortie est de
+  poser le marqueur `// spec: …`. Un scénario sans test et une entrée de dette échouent séparément,
+  avec leur propre message.
 - **2026-12-08 — dette de traçabilité soldée** : les 2 derniers scénarios de `regler-application`
   sont tracés. Le test de bascule relit désormais le TOML écrit (la famille figure sous
   `[rollover]`, pas seulement en mémoire) et le test de TOML corrompu distingue fichier absent

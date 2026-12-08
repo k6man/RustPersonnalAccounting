@@ -3,17 +3,16 @@
 couvert par un commentaire `// spec: <capability>/<Requirement>/<Scenario>`
 posé au-dessus d'un test (convention d'AGENTS.md).
 
-Les scénarios encore sans marqueur sont une dette connue, listée dans
-`openspec/specs-tests-non-couverts.txt`. Le contrôle échoue si :
+La dette de traçabilité est soldée (250 scénarios, 250 marqueurs) :
+`openspec/specs-tests-non-couverts.txt` est figé à son en-tête. Le contrôle
+échoue si :
 
-- un scénario n'a aucun marqueur et n'est pas dans la dette (nouvelle dette) ;
-- une entrée de la dette est désormais couverte, ou ne correspond à aucun
-  scénario (dette obsolète à retirer) ;
+- un scénario n'a aucun marqueur (nouvelle dette interdite) ;
+- une entrée non-commentaire apparaît dans ce fichier de dette ;
 - un marqueur ne correspond à aucun scénario (nom de scénario renommé).
 
 Usage :
-    python3 scripts/verifier_specs.py                 # contrôle (just verifier-specs)
-    python3 scripts/verifier_specs.py --ecrire-dette   # réécrit la liste de dette
+    python3 scripts/verifier_specs.py     # contrôle (just verifier-specs)
 """
 
 from __future__ import annotations
@@ -32,12 +31,7 @@ REQUIREMENT = re.compile(r"^###\s+Requirement:\s*(.+?)\s*$")
 SCENARIO = re.compile(r"^####\s+Scenario:\s*(.+?)\s*$")
 MARQUEUR = re.compile(r"^\s*//\s*spec:\s*(.+?)\s*$")
 
-ENTETE_DETTE = """\
-# Scénarios de `openspec/specs/` sans marqueur `// spec: …` — dette de
-# traçabilité connue, vérifiée par `just verifier-specs` : la liste ne doit pas
-# grandir, et chaque entrée corrigée doit en être retirée.
-# Régénérer après ajout de marqueurs : python3 scripts/verifier_specs.py --ecrire-dette
-"""
+USAGE = "usage : python3 scripts/verifier_specs.py"
 
 
 def normaliser(texte: str) -> str:
@@ -80,19 +74,17 @@ def marqueurs() -> set[str]:
     return vus
 
 
-def lire_dette() -> set[str]:
+def lire_dette() -> list[str]:
+    """Entrées du fichier de dette — interdites depuis le gel (en-tête seul)."""
     if not DETTE.exists():
-        return set()
-    return {
+        # Fichier supprimé : rien à accepter non plus, mais le signaler évite
+        # de croire que le gel s'applique encore.
+        return []
+    return [
         normaliser(ligne)
         for ligne in DETTE.read_text(encoding="utf-8").splitlines()
         if ligne.strip() and not ligne.lstrip().startswith("#")
-    }
-
-
-def ecrire_dette(non_couverts: list[str]) -> None:
-    lignes = ENTETE_DETTE.splitlines() + non_couverts
-    DETTE.write_text("\n".join(lignes) + "\n", encoding="utf-8")
+    ]
 
 
 def afficher(titre: str, cles: list[str]) -> None:
@@ -102,39 +94,38 @@ def afficher(titre: str, cles: list[str]) -> None:
 
 
 def main() -> int:
+    if len(sys.argv) > 1:
+        print(
+            f"argument inconnu : {' '.join(sys.argv[1:])}\n{USAGE}",
+            file=sys.stderr,
+        )
+        return 2
+
     attendus = scenarios()
     couverts = marqueurs()
     non_couverts = sorted(set(attendus) - couverts)
-
-    if "--ecrire-dette" in sys.argv[1:]:
-        ecrire_dette(non_couverts)
-        print(
-            f"dette écrite dans {DETTE.relative_to(RACINE)} : "
-            f"{len(non_couverts)} scénario(s) sans marqueur sur {len(attendus)}"
-        )
-        return 0
-
     dette = lire_dette()
-    nouvelles = [cle for cle in non_couverts if cle not in dette]
-    perimees = sorted(dette & couverts)
-    fantomes = sorted(dette - set(attendus))
-    inconnus = sorted(couverts - set(attendus))
 
     print(
         f"scénarios : {len(attendus)} · couverts : {len(attendus) - len(non_couverts)} "
-        f"· sans marqueur : {len(non_couverts)} (dette : {len(dette)})"
+        f"· sans marqueur : {len(non_couverts)}"
     )
 
     erreurs = False
-    if nouvelles:
-        afficher("nouveaux scénarios sans test (ajouter un marqueur // spec: …)", nouvelles)
+    if non_couverts:
+        afficher(
+            "scénarios sans test (ajouter le commentaire // spec: … au-dessus du test)",
+            non_couverts,
+        )
         erreurs = True
-    if perimees:
-        afficher("dette obsolète (scénario désormais couvert — retirer de la liste)", perimees)
+    if dette:
+        afficher(
+            "entrées interdites dans openspec/specs-tests-non-couverts.txt "
+            "(la dette est soldée — poser le marqueur // spec: … au lieu d'inscrire le scénario)",
+            dette,
+        )
         erreurs = True
-    if fantomes:
-        afficher("dette fantôme (scénario absent des specs — retirer de la liste)", fantomes)
-        erreurs = True
+    inconnus = sorted(couverts - set(attendus))
     if inconnus:
         afficher("marqueurs // spec: … sans scénario correspondant", inconnus)
         erreurs = True
