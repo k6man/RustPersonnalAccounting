@@ -29,7 +29,7 @@ diagnostic ciblé.
 
 ```sh
 just check          # fmt-check + clippy -D warnings + cargo test --workspace + rledger check
-                    # + openspec validate + verifier-specs
+                    # + openspec validate --strict + verifier-specs + test-scripts
 just run            # TUI (cargo run -p rpa-gui)
 cargo test -p rpa-gui --test gui_tui                # tous les tests TUI
 cargo test -p rpa-gui --test budget_gui grille_2026 # un seul test
