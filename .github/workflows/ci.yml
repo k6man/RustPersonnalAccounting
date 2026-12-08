@@ -51,6 +51,24 @@ jobs:
             libwayland-dev libxkbcommon-dev libgtk-3-dev libx11-dev
       - run: cargo test --workspace
 
+  # La dette de traçabilité est gelée : `verifier-specs` échoue sur un scénario
+  # sans marqueur, sur toute entrée dans openspec/specs-tests-non-couverts.txt
+  # et sur un marqueur orphelin ; `test-scripts` couvre ce script. Mêmes
+  # recettes que `just check` en local (`just` n'est pas préinstallé sur le
+  # runner, d'où l'installation).
+  tracabilite:
+    name: Traçabilité spec → test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - name: Scénarios couverts (liste de dette gelée)
+        run: just verifier-specs
+      - name: Tests du script de traçabilité
+        run: just test-scripts
+
   ledger:
     name: Ledger (rledger check)
     runs-on: ubuntu-latest
