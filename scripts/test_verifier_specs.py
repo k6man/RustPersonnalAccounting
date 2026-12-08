@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Tests de `scripts/verifier_specs.py` — stdlib seule (unittest).
+
+Le script calcule ses chemins depuis sa position ; ces tests lui substituent un
+dépôt factice (specs, crates, fichier de dette) dans un dossier temporaire et
+appellent `main()` en capturant stdout/stderr.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import verifier_specs as vs
+
+SPEC = """# cap Specification
+
+## Purpose
+Rien.
+
+## Requirements
+
+### Requirement: Un besoin
+Le système SHALL faire quelque chose.
+
+#### Scenario: Un cas
+- **WHEN** on agit
+- **THEN** il se passe ceci
+"""
+
+CLE = "cap/Un besoin/Un cas"
+
+
+class VerifierSpecsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        racine = Path(self._tmp.name)
+        (racine / "openspec" / "specs" / "cap").mkdir(parents=True)
+        (racine / "openspec" / "specs" / "cap" / "spec.md").write_text(
+            SPEC, encoding="utf-8"
+        )
+        (racine / "openspec" / "changes").mkdir()
+        (racine / "crates").mkdir()
+        self.racine = racine
+        self.test_rs = racine / "crates" / "test.rs"
+        self.dette = racine / "openspec" / "specs-tests-non-couverts.txt"
+        self._anciens = (vs.SPECS, vs.CHANGES, vs.CODE, vs.DETTE)
+        vs.SPECS = racine / "openspec" / "specs"
+        vs.CHANGES = racine / "openspec" / "changes"
+        vs.CODE = racine / "crates"
+        vs.DETTE = self.dette
+
+    def tearDown(self) -> None:
+        vs.SPECS, vs.CHANGES, vs.CODE, vs.DETTE = self._anciens
+        self._tmp.cleanup()
+
+    # ------------------------------------------------------------ helpers ---
+
+    def marquer(self) -> None:
+        self.test_rs.write_text(f"// spec: {CLE}\n#[test]\nfn t() {{}}\n", encoding="utf-8")
+
+    def ecrire_dette(self, *entrees: str) -> None:
+        entete = "# dette de traçabilité, soldée : aucune entrée acceptée\n"
+        self.dette.write_text(entete + "".join(f"{e}\n" for e in entrees), encoding="utf-8")
+
+    def executer(self, *args: str) -> tuple[int, str, str]:
+        sortie, erreur = io.StringIO(), io.StringIO()
+        ancien = sys.argv
+        sys.argv = ["verifier_specs.py", *args]
+        try:
+            with contextlib.redirect_stdout(sortie), contextlib.redirect_stderr(erreur):
+                code = vs.main()
+        finally:
+            sys.argv = ancien
+        return code, sortie.getvalue(), erreur.getvalue()
+
+    # --------------------------------------------------------------- cas ---
+
+    def test_vert_quand_tout_est_marque(self) -> None:
+        self.marquer()
+        self.ecrire_dette()
+        code, sortie, _ = self.executer()
+        self.assertEqual(code, 0, sortie)
+        self.assertIn("sans marqueur : 0", sortie)
+
+    def test_fichier_de_dette_absent_ne_bloque_pas(self) -> None:
+        self.marquer()
+        code, sortie, _ = self.executer()
+        self.assertEqual(code, 0, sortie)
+
+    def test_scenario_sans_marqueur_refuse(self) -> None:
+        self.ecrire_dette()
+        code, sortie, _ = self.executer()
+        self.assertEqual(code, 1, sortie)
+        self.assertIn("scénarios sans test", sortie)
+        self.assertIn(CLE, sortie)
+
+    def test_entree_de_dette_refusee_meme_si_couverte(self) -> None:
+        self.marquer()
+        self.ecrire_dette(CLE)
+        code, sortie, _ = self.executer()
+        self.assertEqual(code, 1, sortie)
+        self.assertIn("entrées interdites", sortie)
+        self.assertIn(CLE, sortie)
+
+    def test_entree_et_marqueur_manquant_donnent_les_deux_messages(self) -> None:
+        # C'est le trou d'avant le gel : l'entrée taisait le scénario sans test.
+        self.ecrire_dette(CLE)
+        code, sortie, _ = self.executer()
+        self.assertEqual(code, 1, sortie)
+        self.assertIn("scénarios sans test", sortie)
+        self.assertIn("entrées interdites", sortie)
+
+    def test_marqueur_sans_scenario_refuse(self) -> None:
+        self.test_rs.write_text("// spec: cap/Un besoin/Un autre cas\n", encoding="utf-8")
+        self.ecrire_dette()
+        code, sortie, _ = self.executer()
+        self.assertEqual(code, 1, sortie)
+        self.assertIn("sans scénario correspondant", sortie)
+
+    def test_argument_inconnu_refuse(self) -> None:
+        self.marquer()
+        self.ecrire_dette()
+        code, _, erreur = self.executer("--ecrire-dette")
+        self.assertEqual(code, 2)
+        self.assertIn("argument inconnu", erreur)
+
+
+if __name__ == "__main__":
+    unittest.main()

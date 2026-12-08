@@ -52,7 +52,11 @@ openspec-validate:
 verifier-specs:
     python3 scripts/verifier_specs.py
 
-check: fmt-check clippy test check-ledger openspec-validate verifier-specs
+# Tests du script de traçabilité (stdlib seule : unittest).
+test-scripts:
+    python3 -m unittest discover -s scripts -p "test_*.py" -q
+
+check: fmt-check clippy test check-ledger openspec-validate verifier-specs test-scripts
 
 build:
     cargo build --workspace

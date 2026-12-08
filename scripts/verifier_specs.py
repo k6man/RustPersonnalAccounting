@@ -77,8 +77,9 @@ def marqueurs() -> set[str]:
 def lire_dette() -> list[str]:
     """Entrées du fichier de dette — interdites depuis le gel (en-tête seul)."""
     if not DETTE.exists():
-        # Fichier supprimé : rien à accepter non plus, mais le signaler évite
-        # de croire que le gel s'applique encore.
+        # Fichier supprimé : plus aucune entrée à refuser, et le contrôle n'en
+        # dépend pas — un scénario sans marqueur échoue de toute façon. Rien à
+        # signaler.
         return []
     return [
         normaliser(ligne)
