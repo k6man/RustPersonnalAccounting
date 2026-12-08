@@ -244,18 +244,16 @@ mod tests {
 
         // Le réglage est dans le fichier, pas seulement en mémoire : on relit
         // le TOML écrit et on y cherche la famille.
-        let valeurs = relu_toml(&chemin);
         assert_eq!(
-            famille_rollover(&valeurs, "Assets:Epargne"),
+            rollover_ecrit(&chemin, "Assets:Epargne"),
             Some(true),
             "famille basculée écrite dans le TOML"
         );
         assert!(Config::charger_de(Some(&chemin)).rollover_actif("Assets:Epargne"));
 
         config.basculer_rollover("Assets:Epargne").expect("bascule");
-        let valeurs = relu_toml(&chemin);
         assert_eq!(
-            famille_rollover(&valeurs, "Assets:Epargne"),
+            rollover_ecrit(&chemin, "Assets:Epargne"),
             Some(false),
             "la seconde bascule est écrite aussi"
         );
@@ -263,14 +261,11 @@ mod tests {
         let _ = std::fs::remove_file(&chemin);
     }
 
-    /// Relit un fichier TOML et vérifie qu'il est valide.
-    fn relu_toml(chemin: &std::path::Path) -> toml::Value {
+    /// Valeur écrite pour une famille sous `[rollover]` du TOML, si présente.
+    fn rollover_ecrit(chemin: &std::path::Path, famille: &str) -> Option<bool> {
         let texte = std::fs::read_to_string(chemin).expect("TOML écrit");
-        toml::from_str(&texte).unwrap_or_else(|e| panic!("TOML invalide ({e}) : {texte:?}"))
-    }
-
-    /// Valeur écrite pour une famille sous `[rollover]`, si présente.
-    fn famille_rollover(valeurs: &toml::Value, famille: &str) -> Option<bool> {
+        let valeurs: toml::Value =
+            toml::from_str(&texte).unwrap_or_else(|e| panic!("TOML invalide ({e}) : {texte:?}"));
         valeurs
             .get("rollover")
             .and_then(toml::Value::as_table)
@@ -301,9 +296,12 @@ mod tests {
 
         let config = Config::charger_de(Some(&chemin));
         assert!(config.corrompu, "le fichier illisible est marqué");
+        let erreur = config
+            .sauver_vers(Some(&chemin))
+            .expect_err("la sauvegarde est refusée");
         assert!(
-            config.sauver_vers(Some(&chemin)).is_err(),
-            "la sauvegarde est refusée"
+            erreur.contains(&chemin.display().to_string()),
+            "le message cite le chemin à corriger : {erreur:?}"
         );
         assert_eq!(
             std::fs::read_to_string(&chemin).expect("relecture"),
