@@ -2,10 +2,5 @@
 # traçabilité connue, vérifiée par `just verifier-specs` : la liste ne doit pas
 # grandir, et chaque entrée corrigée doit en être retirée.
 # Régénérer après ajout de marqueurs : python3 scripts/verifier_specs.py --ecrire-dette
-consulter-tableau-de-bord/Budget vs réel du mois courant/Poste en dépassement
-consulter-tableau-de-bord/Jauges de plafond à trois états/Remplissage borné
-consulter-tableau-de-bord/Jauges de plafond à trois états/Seuil d'alerte
-consulter-tableau-de-bord/Patrimoine net/Equity d'ouverture
-consulter-tableau-de-bord/Soldes des comptes clés/Ledger d'exemple
 regler-application/Contenu limité aux réglages/Bascule du rollover
 regler-application/Écriture atomique et démarrage tolérant/TOML corrompu

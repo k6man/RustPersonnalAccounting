@@ -6,13 +6,20 @@ Mis à jour le 2026-12-07.
 ## Ouverts
 
 - **Traçabilité spec → test incomplète** : specs et changes ouverts comptent 250 scénarios pour
-  243 clés marquées `// spec: …`. La règle est désormais vérifiable (`just verifier-specs`, intégré à
-  `just check`) mais la dette reste : les 7 scénarios sans marqueur sont listés dans
+  248 clés marquées `// spec: …`. La règle est désormais vérifiable (`just verifier-specs`, intégré à
+  `just check`) mais la dette reste : les 2 scénarios sans marqueur sont listés dans
   `openspec/specs-tests-non-couverts.txt`. La liste ne peut que rétrécir : reste à écrire les
   tests manquants (ou à marquer les tests existants) puis à vider la liste.
 
 ## Historique
 
+- **2026-12-07 — parcours Tableau de bord couvert** : les 5 scénarios de
+  `consulter-tableau-de-bord` sont tracés (marqueurs sur les soldes de fin de ledger, le tri des
+  dépassements et les états de jauge, avec les bornes exactes à 90 % et 100 %). Deux trous réels
+  comblés : `EtatJauge::fraction` plafonne à 1 (vérifié aussi au rendu : une jauge à 130 % affiche
+  100 %), et le patrimoine net ignore l'Equity d'ouverture sur un ledger synthétique (1 000 €
+  d'actifs contre −1 000 € d'Equity → 1 000, pas 0). Dette : 248 couverts, 2 sans marqueur
+  (`couvrir-consulter-tableau-de-bord`).
 - **2026-12-07 — parcours Analyse de l'année couvert** : les 6 scénarios de `analyser-annee` sont
   tracés (marqueur sur la comparaison N−1 ; tests nouveaux pour le découpage d'un compte à un seul
   segment, la cascade sans double compte des intérêts sur un ledger synthétique, l'agrégat « Autres »

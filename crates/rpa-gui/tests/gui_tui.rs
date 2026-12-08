@@ -19,7 +19,8 @@ use rustledger_core::NaiveDate;
 use rpa_budget::{BudgetGrid, GridCell, GridRow};
 use rpa_gui::app::{ActionClique, titres_onglets, zones_onglets};
 use rpa_gui::viewmodel::{
-    BudgetVsReel, CascadeAnnee, GraphesData, LigneJournal, PostingVue, RapportsData, UiData,
+    BudgetVsReel, CascadeAnnee, EtatJauge, GraphesData, Jauge, LigneJournal, PostingVue,
+    RapportsData, UiData,
 };
 use rpa_gui::views::{
     budget, dashboard, epargne_allocations, git, graphiques, import, journal, rapports, saisie,
@@ -3760,5 +3761,54 @@ fn dashboard_depassement_n_augmente_pas_le_solde_previsionnel() {
     assert!(
         !texte.contains("1\u{202f}100,00 €"),
         "le dépassement ne doit pas être ajouté au solde : {texte:?}"
+    );
+}
+
+#[test]
+fn dashboard_plafonne_la_jauge_depassee_a_100_pour_cent() {
+    let mut donnees = (*donnees_test()).clone();
+    donnees.tableau_de_bord.jauges = vec![Jauge {
+        compte: "Assets:Epargne:LivretA".to_string(),
+        plafond: dec!(22950),
+        // 130 % du plafond : sans le plafonnement, la barre afficherait
+        // 130 % (la troncature en u32 ne sauverait pas le cas).
+        courant: dec!(30000),
+        etat: EtatJauge::Depassement,
+    }];
+
+    let area = Rect::new(0, 0, 120, 40);
+    let backend = TestBackend::new(area.width, area.height);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    let mut etat = dashboard::UiState::default();
+    terminal
+        .draw(|frame| {
+            dashboard::afficher(
+                frame,
+                area,
+                &donnees.tableau_de_bord,
+                &mut etat,
+                &mut Vec::new(),
+            );
+        })
+        .unwrap();
+    let texte: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|c| c.symbol().to_string())
+        .collect();
+
+    assert!(
+        texte.contains("100%"),
+        "la barre d'une jauge dépassée s'arrête à 100 % : {texte:?}"
+    );
+    assert!(
+        texte.contains("DEPASSEMENT"),
+        "l'état reste signalé : {texte:?}"
+    );
+    assert!(
+        !texte.contains("130%"),
+        "jamais de fraction au-delà de 100 % : {texte:?}"
     );
 }

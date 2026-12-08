@@ -23,6 +23,7 @@ fn donnees() -> Option<viewmodel::UiData> {
     Some(viewmodel::build(&snapshot, aujourdhui).expect("view-model"))
 }
 
+// spec: consulter-tableau-de-bord/Soldes des comptes clés/Ledger d'exemple
 #[test]
 fn soldes_et_patrimoine_du_tableau_de_bord() {
     let Some(data) = donnees() else { return };
@@ -40,6 +41,7 @@ fn soldes_et_patrimoine_du_tableau_de_bord() {
     );
 }
 
+// spec: consulter-tableau-de-bord/Jauges de plafond à trois états/Seuil d'alerte
 #[test]
 fn jauges_de_plafond_dans_le_vert() {
     let Some(data) = donnees() else { return };
@@ -66,6 +68,19 @@ fn jauges_de_plafond_dans_le_vert() {
         "≥ 90 %"
     );
     assert_eq!(EtatJauge::of(dec!(23), dec!(22)), EtatJauge::Depassement);
+    // Bornes exactes de la spec : alerte à 90 % pile, normale juste en
+    // dessous, encore alerte à 100 % pile (le dépassement est au-delà).
+    assert_eq!(EtatJauge::of(dec!(9), dec!(10)), EtatJauge::Alerte, "90 %");
+    assert_eq!(
+        EtatJauge::of(dec!(899), dec!(1000)),
+        EtatJauge::Ok,
+        "89,9 %"
+    );
+    assert_eq!(
+        EtatJauge::of(dec!(22), dec!(22)),
+        EtatJauge::Alerte,
+        "100 % pile n'est pas encore un dépassement"
+    );
     assert_eq!(
         EtatJauge::of(dec!(5), dec!(0)),
         EtatJauge::Depassement,
@@ -74,6 +89,40 @@ fn jauges_de_plafond_dans_le_vert() {
     assert_eq!(EtatJauge::of(dec!(0), dec!(0)), EtatJauge::Ok);
 }
 
+// spec: consulter-tableau-de-bord/Jauges de plafond à trois états/Remplissage borné
+#[test]
+fn fraction_de_jauge_plafonnee_a_un() {
+    // Au-delà du plafond, la barre ne déborde pas : elle vaut 1, et l'état
+    // reste « dépassement ».
+    assert_eq!(
+        EtatJauge::Depassement.fraction(dec!(23), dec!(22)),
+        1.0,
+        "23 000 sur 22 950"
+    );
+    assert_eq!(
+        EtatJauge::Depassement.fraction(dec!(22951), dec!(22950)),
+        1.0
+    );
+    assert_eq!(
+        EtatJauge::Depassement.fraction(dec!(22), dec!(22)),
+        1.0,
+        "au plafond pile"
+    );
+    assert_eq!(
+        EtatJauge::of(dec!(22951), dec!(22950)),
+        EtatJauge::Depassement
+    );
+
+    // Cas dégénérés : plafond nul sans solde, et solde nul.
+    assert_eq!(EtatJauge::Ok.fraction(dec!(5), dec!(0)), 1.0, "plafond nul");
+    assert_eq!(EtatJauge::Ok.fraction(dec!(0), dec!(0)), 0.0);
+    assert_eq!(EtatJauge::Ok.fraction(dec!(0), dec!(100)), 0.0);
+
+    // Remplissage ordinaire, pour situer la borne.
+    assert_eq!(EtatJauge::Alerte.fraction(dec!(9), dec!(10)), 0.9);
+}
+
+// spec: consulter-tableau-de-bord/Budget vs réel du mois courant/Poste en dépassement
 #[test]
 fn budget_du_mois_courant_present_et_trie() {
     let Some(data) = donnees() else { return };
@@ -215,6 +264,50 @@ fn journal_complet_avec_sources_et_montants() {
 fn erreurs_de_validation_propagees() {
     let Some(data) = donnees() else { return };
     assert!(data.erreurs.is_empty(), "ledger échantillon valide");
+}
+
+// spec: consulter-tableau-de-bord/Patrimoine net/Equity d'ouverture
+#[test]
+fn equity_d_ouverture_entre_pas_dans_le_patrimoine_net() {
+    // 1 000 € d'actifs contre −1 000 € d'Equity : si l'ouverture entrait dans
+    // le calcul, le patrimoine net tomberait à 0 au lieu de 1 000.
+    let dossier = std::env::temp_dir().join(format!(
+        "rpa-equity-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("horloge")
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dossier).expect("scratch");
+    let main = dossier.join("main.beancount");
+    std::fs::write(
+        &main,
+        "2023-01-01 open Assets:Banque:CompteCourant\n\
+         2023-01-01 open Equity:Soldes-Ouverture\n\
+         \n\
+         2023-01-01 * \"Ouverture\"\n\
+         \x20 Assets:Banque:CompteCourant  1000.00 EUR\n\
+         \x20 Equity:Soldes-Ouverture\n",
+    )
+    .expect("ledger synthétique");
+
+    let snapshot = Snapshot::load(&main).expect("chargement");
+    let aujourdhui: NaiveDate = "2023-01-31".parse().expect("date");
+    let data = viewmodel::build(&snapshot, aujourdhui).expect("view-model");
+
+    assert_eq!(
+        data.tableau_de_bord.solde_cc,
+        Some(dec!(1000)),
+        "l'actif est bien là"
+    );
+    assert_eq!(
+        data.tableau_de_bord.patrimoine_net,
+        dec!(1000),
+        "l'Equity d'ouverture ne s'annule pas contre les actifs"
+    );
+
+    let _ = std::fs::remove_dir_all(&dossier);
 }
 
 // spec: consulter-tableau-de-bord/Courbe du patrimoine/Historique long
