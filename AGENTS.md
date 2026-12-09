@@ -44,7 +44,8 @@ just workflows      # syntaxe et expressions `${{ … }}` des workflows (actionl
   dans ce dépôt, la traçabilité spec → test dès que `crates/`, `openspec/` ou `scripts/` bougent).
 - CI (`.github/workflows/ci.yml`) rejoue **`just check`** dans un seul job — mêmes recettes, mêmes
   versions d'outils (`openspec` 2.3.0, `rledger` 0.25.0, `actionlint` 1.7.12) — puis `cargo audit` et `cargo deny` sur
-  main/develop, que `just check` n'exécute pas (réseau, base d'advisories). Le workflow tourne en
+  main/develop, que `just check` n'exécute pas (réseau, base d'advisories). `cargo audit` tourne avec
+  `--deny warnings` : une version yankée de crates.io fait échouer le job (cargo-deny ne la voit pas). Le workflow tourne en
   `contents: read`, annule l'exécution précédente de la même branche ou PR (`concurrency`) et
   plafonne chaque job (`timeout-minutes` : 30 pour `just check`, 10 pour les audits).
 
