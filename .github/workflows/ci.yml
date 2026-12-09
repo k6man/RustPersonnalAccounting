@@ -72,9 +72,18 @@ jobs:
         # `cargo binstall` suit les publications amont et casse la validation du
         # ledger sans qu'aucune ligne du dépôt n'ait bougé (0.25.0 refuse `#` seul).
         run: cargo binstall -y rustledger@0.25.0
+      # `just check` exige actionlint (recette `workflows`) : archive officielle
+      # épinglée sur la version locale, plutôt qu'un script de téléchargement
+      # distant à maintenir.
+      - name: Installer actionlint
+        run: |
+          curl -fsSL -o /tmp/actionlint.tar.gz \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          sudo tar -xzf /tmp/actionlint.tar.gz -C /usr/local/bin actionlint
+          actionlint -version
       # fmt-check, clippy -D warnings, cargo test --workspace, rledger check,
       # openspec validate --all --strict, verifier-specs (dette gelée, marqueur
-      # attaché à un `#[test]`), test-scripts.
+      # attaché à un `#[test]`), test-scripts, actionlint.
       - name: just check
         run: just check
 

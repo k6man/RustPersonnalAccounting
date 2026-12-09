@@ -29,20 +29,21 @@ diagnostic ciblé.
 
 ```sh
 just check          # fmt-check + clippy -D warnings + cargo test --workspace + rledger check
-                    # + openspec validate --strict + verifier-specs + test-scripts
+                    # + openspec validate --strict + verifier-specs + test-scripts + actionlint
 just run            # TUI (cargo run -p rpa-gui)
 cargo test -p rpa-gui --test gui_tui                # tous les tests TUI
 cargo test -p rpa-gui --test budget_gui grille_2026 # un seul test
 cargo run -q -p rpa-core --bin rpa -- check examples/ledger/main.beancount  # repli si rledger absent
 openspec validate --all --strict   # specs et changes valides (contrôle de forme uniquement)
 just verifier-specs # traçabilité spec → test (déjà dans `just check`)
+just workflows      # syntaxe et expressions `${{ … }}` des workflows (actionlint, brew install)
 ```
 
 - Clippy et tests doivent être verts avec `-D warnings` ; `unsafe_code = "forbid"` (lints workspace).
 - **`just setup` à faire après un clone** : active `githooks/` (pre-commit valide le ledger et,
   dans ce dépôt, la traçabilité spec → test dès que `crates/`, `openspec/` ou `scripts/` bougent).
 - CI (`.github/workflows/ci.yml`) rejoue **`just check`** dans un seul job — mêmes recettes, mêmes
-  versions d'outils (`openspec` 2.3.0, `rledger` 0.25.0) — puis `cargo audit` et `cargo deny` sur
+  versions d'outils (`openspec` 2.3.0, `rledger` 0.25.0, `actionlint` 1.7.12) — puis `cargo audit` et `cargo deny` sur
   main/develop, que `just check` n'exécute pas (réseau, base d'advisories). Le workflow tourne en
   `contents: read`, annule l'exécution précédente de la même branche ou PR (`concurrency`) et
   plafonne chaque job (`timeout-minutes` : 30 pour `just check`, 10 pour les audits).

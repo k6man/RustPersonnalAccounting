@@ -81,7 +81,18 @@ verifier-specs:
 test-scripts:
     python3 -m unittest discover -s scripts -p "test_*.py" -q
 
-check: fmt-check clippy test check-ledger openspec-validate verifier-specs test-scripts
+# Validation statique des workflows GitHub : syntaxe, expressions `${{ … }}`,
+# contextes (actionlint). Un parseur YAML ne voit ni une propriété inexistante
+# comme `github.ref_typ` ni un `concurrency` mal placé.
+# Installer : brew install actionlint.
+workflows:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    command -v actionlint >/dev/null \
+        || { echo "ERREUR : « actionlint » introuvable (brew install actionlint)" >&2; exit 1; }
+    actionlint
+
+check: fmt-check clippy test check-ledger openspec-validate verifier-specs test-scripts workflows
 
 build:
     cargo build --workspace
