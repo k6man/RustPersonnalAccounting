@@ -16,7 +16,9 @@ permissions:
 
 # Un push qui arrive pendant une exécution la rend caduque : on annule la
 # précédente du même groupe. Le groupe est la branche sur un push
-# (`refs/heads/develop`) et la PR sur un pull request (`refs/pull/12/merge`).
+# (`refs/heads/develop`) et la PR sur un pull request (`refs/pull/12/merge`,
+# stable d'un push à l'autre). Le nom du workflow dans le groupe évite
+# d'annuler une exécution d'un autre fichier de workflow sur la même ref.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -35,8 +37,9 @@ jobs:
   check:
     name: just check
     runs-on: ubuntu-latest
-    # Installation des outils + compilation + tests : une exécution normale vaut
-    # ~10 min ; 30 min coupe une exécution bloquée sans couper la vraie.
+    # Le job n'a encore jamais tourné sur GitHub : 30 min laisse la marge d'une
+    # compilation à froid (outils, dépendances, tests TUI) et coupe une
+    # exécution bloquée bien avant la limite par défaut de 6 h.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
