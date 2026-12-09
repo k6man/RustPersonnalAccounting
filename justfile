@@ -48,6 +48,29 @@ check-ledger:
 openspec-validate:
     openspec validate --all --strict
 
+# Archive un change : refuse tant qu'une tâche de `tasks.md` n'est pas cochée,
+# puis `openspec archive <id>` et `openspec validate --all --strict`.
+# Usage : just archiver <id>
+archiver id:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    command -v openspec >/dev/null \
+        || { echo "ERREUR : « openspec » introuvable dans le PATH" >&2; exit 1; }
+    change="openspec/changes/{{id}}"
+    [ -d "$change" ] \
+        || { echo "ERREUR : change inconnu ou déjà archivé : {{id}} (voir « openspec list »)" >&2; exit 1; }
+    [ -f "$change/tasks.md" ] \
+        || { echo "ERREUR : {{id}} n'a pas de tasks.md" >&2; exit 1; }
+    restantes=$(grep -n '^[[:space:]]*[-*] \[ \]' "$change/tasks.md" || true)
+    if [ -n "$restantes" ]; then
+        echo "ERREUR : tâches non cochées dans $change/tasks.md :" >&2
+        echo "$restantes" >&2
+        echo "Cocher ces cases (ou les retirer) avant d'archiver." >&2
+        exit 1
+    fi
+    openspec archive {{id}} --yes
+    openspec validate --all --strict
+
 # Traçabilité spec → test : chaque scénario doit avoir un marqueur
 # « // spec: … » attaché à un `#[test]` ; la liste de dette est close
 # (aucune entrée acceptée, aucun test `#[ignore]` compté).

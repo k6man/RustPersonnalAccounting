@@ -23,6 +23,7 @@ just run            # TUI (cargo run -p rpa-gui)
 cargo test -p rpa-gui --test gui_tui                  # tous les tests TUI
 cargo test -p rpa-gui --test budget_gui grille_2026   # un seul test
 cargo run -q -p rpa-core --bin rpa -- check examples/ledger/main.beancount   # repli si rledger absent
+just archiver <id>  # archive un change : refuse tant qu'une tâche de tasks.md n'est pas cochée
 ```
 
 - **Clippy et tests verts avec `-D warnings`** ; `unsafe_code = "forbid"` (lints

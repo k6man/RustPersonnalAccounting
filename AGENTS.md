@@ -80,7 +80,8 @@ de dépendance sans effet de comportement. **En cas de doute, ouvrez un change.*
    `tasks.md` et les deltas de specs. **S'arrêter et demander la relecture humaine : ne pas coder
    tant que le change n'est pas approuvé.**
 3. Implémenter les tâches de `tasks.md` dans l'ordre, les cocher au fur et à mesure, `just check` à chaque étape.
-4. Archiver : `openspec archive <id>` (fusionne les deltas dans `specs/`), puis
+4. Archiver : `just archiver <id>` — refuse tant qu'une tâche de `tasks.md` n'est pas cochée,
+   lance `openspec archive <id>` (fusionne les deltas dans `specs/`), puis
    `openspec validate --all --strict`.
 
 ### Format des specs (le validateur est strict)
@@ -251,7 +252,7 @@ de dépendance sans effet de comportement. **En cas de doute, ouvrez un change.*
 - Outils `gh` : `gh release view` n'expose pas `isLatest` (utiliser
   `gh api repos/<owner>/<repo>/releases/latest --jq .tag_name`) ; `gh release download`
   exige `-R <owner>/<repo>` hors du dépôt.
-- Un change : proposal, tasks et deltas de specs committés **avant** le code ; `openspec archive`
+- Un change : proposal, tasks et deltas de specs committés **avant** le code ; `just archiver <id>`
   dans le dernier commit du change, avec ses `tasks.md` cochés. Message : `Change <id> — <titre>`.
 - Message type pour le ledger : `ledger: AAAA-MM — saisie/édition (N fichiers)`
   (`rpa_git::suggere_message`).
