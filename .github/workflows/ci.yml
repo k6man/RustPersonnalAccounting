@@ -8,6 +8,19 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+# Ces jobs ne font que lire le dépôt : aucune écriture, aucun commentaire de PR.
+# Sans ce bloc, le jeton hérite des droits par défaut du dépôt (souvent
+# lecture-écriture).
+permissions:
+  contents: read
+
+# Un push qui arrive pendant une exécution la rend caduque : on annule la
+# précédente du même groupe. Le groupe est la branche sur un push
+# (`refs/heads/develop`) et la PR sur un pull request (`refs/pull/12/merge`).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 # Une seule porte : la CI rejoue `just check` au lieu d'en tenir une copie.
 # Le YAML avait sa propre liste (fmt, clippy, tests, traçabilité) à garder
 # synchronisée avec le `justfile`, et elle a divergé deux fois : `--strict`
@@ -22,6 +35,9 @@ jobs:
   check:
     name: just check
     runs-on: ubuntu-latest
+    # Installation des outils + compilation + tests : une exécution normale vaut
+    # ~10 min ; 30 min coupe une exécution bloquée sans couper la vraie.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -67,6 +83,7 @@ jobs:
   cargo-audit:
     name: Cargo audit (advisories)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -86,6 +103,7 @@ jobs:
   cargo-deny:
     name: Cargo deny (advisories/bans/licenses/sources)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
