@@ -63,6 +63,14 @@ feature-depth = 1
 # More documentation for the advisories section can be found here:
 # https://embarkstudios.github.io/cargo-deny/checks/advisories/cfg.html
 [advisories]
+# Portée explicite des avis « unmaintained » et « unsound ». Par défaut
+# (`workspace`, cargo-deny 0.20+), seules les dépendances directes sont
+# contrôlées : derivative, paste et lru étant transitives, leurs quatre ignores
+# ci-dessous passaient pour inutilisés (`warning[advisory-not-detected]`).
+# « all » contrôle tout l'arbre — la règle annoncée par ces ignores — et
+# l'ignore reste nécessaire : sans lui, ces quatre avis sont des erreurs.
+unmaintained = "all"
+unsound = "all"
 # The path where the advisory databases are cloned/fetched into
 #db-path = "$CARGO_HOME/advisory-dbs"
 # The url(s) of the advisory databases to use
