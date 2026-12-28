@@ -92,6 +92,16 @@ workflows:
         || { echo "ERREUR : « actionlint » introuvable (brew install actionlint)" >&2; exit 1; }
     actionlint
 
+# Couverture de code via cargo-llvm-cov. Nécessite le composant
+# `llvm-tools-preview` (rustup component add llvm-tools-preview) et
+# cargo-llvm-cov (cargo binstall cargo-llvm-cov). Génère un rapport LCOV dans
+# target/llvm-cov/lcov.info et échoue si la couverture des lignes passe sous
+# 80 % (même seuil que la CI). Hors `just check` : plus lent
+# (instrumentation LLVM) et outil non installé par défaut — la CI a son job
+# dédié.
+coverage:
+    cargo llvm-cov --workspace --all-features --lcov --output-path target/llvm-cov/lcov.info --fail-under-lines 80
+
 check: fmt-check clippy test check-ledger openspec-validate verifier-specs test-scripts workflows
 
 build:

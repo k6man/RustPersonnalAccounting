@@ -87,6 +87,53 @@ jobs:
       - name: just check
         run: just check
 
+  # Couverture de code (cargo-llvm-cov). Mesure le % de lignes couvertes par
+  # les tests, crate par crate. Hors `just check` : l'instrumentation LLVM
+  # double le temps de compilation des tests et nécessite le composant
+  # `llvm-tools-preview`. Le rapport LCOV est généré en artefact pour
+  # consultation ultérieure (codecov, GitHub Actions, ou lecture locale).
+  coverage:
+    name: Coverage (cargo-llvm-cov)
+    runs-on: ubuntu-latest
+    # Plus lent que `just check` : l'instrumentation LLVM recompille tout.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          # cargo-llvm-cov a besoin des outils LLVM pour instrumenter le code.
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+      # Mêmes bibliothèques système que le job `check` : rpa-gui tire
+      # rfd/winit dont les build scripts exigent pkg-config.
+      - name: Bibliothèques système (rfd/winit)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwayland-dev libxkbcommon-dev libgtk-3-dev libx11-dev
+      # Épinglé comme les autres outils de la CI (rustledger, actionlint,
+      # openspec) : non épinglé, une nouvelle version peut changer le format
+      # du rapport ou casser l'instrumentation sans qu'aucune ligne du dépôt
+      # n'ait bougé.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+          version: 0.6.17
+      # Lance tous les tests du workspace avec instrumentation LLVM, génère
+      # le rapport LCOV en artefact et affiche un résumé texte. Le seuil de
+      # 80 % sur les lignes fait échouer le job si la couverture passe sous
+      # ce niveau — `--fail-under-lines` compare le % global, pas crate par
+      # crate.
+      - name: Couverture
+        run: cargo llvm-cov --workspace --all-features --lcov --output-path lcov.info --fail-under-lines 80
+      - name: Résumé
+        run: cargo llvm-cov report --summary-only
+      - name: Upload LCOV
+        uses: actions/upload-artifact@v7
+        with:
+          name: lcov
+          path: lcov.info
+
   # Audit des vulnérabilités transitives (advisories RustSec). Les écarts
   # connus et justifiés sont listés dans `[advisories] ignore` de deny.toml ;
   # `cargo audit` n'a pas de fichier de configuration, d'où les mêmes
