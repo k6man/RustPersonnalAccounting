@@ -58,9 +58,9 @@ rustledger-validate = "=0.25.0"
 rustledger-budget = "=0.25.0"
 
 # Crates du foyer (dépendances internes, même version).
+# Seules celles utilisées en `workspace = true` par le package racine y sont
+# listées ; rpa-budget et rpa-git sont référencés en path direct par rpa-gui.
 rpa-core = { path = "crates/rpa-core" }
-rpa-budget = { path = "crates/rpa-budget" }
-rpa-git = { path = "crates/rpa-git" }
 rpa-gui = { path = "crates/rpa-gui" }
 
 # Types de domaine — réutilisés tels quels (aucune conversion aux frontières).
@@ -70,7 +70,6 @@ jiff = "1"
 
 # Outils transverses.
 thiserror = "2"
-anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 toml = "1"
 
