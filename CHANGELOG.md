@@ -4,11 +4,26 @@ Ce fichier est rédigé selon le **Keep a Changelog** en français. Chaque versi
 est claire et concrète : grands changements d'architecture, pas de
 mises à jour des dépendances.
 
-> **Versionnement** : version **0.3.0** au `Cargo.toml` (`[workspace.package]`),
+> **Versionnement** : version **0.4.0** au `Cargo.toml` (`[workspace.package]`),
 > **non publiée** sur crates.io (pas de metadata de publication dans ce dépôt).
 > La licence est GPL‑3.0‑only (ADR‑001).
 
 ## [Unreleased]
+
+## [0.4.0] — 2026-12-28
+
+### Added
+
+- **`rpa-tui --version`** : le binaire TUI expose désormais `--version`, qui
+  affiche `rpa-tui <version>` via `env!("CARGO_PKG_VERSION")` et sort en 0 sans
+  initialiser le terminal ni résoudre de ledger. Tout argument supplémentaire
+  est un usage invalide (code 2). Le requirement « Version du binaire » de
+  `valider-et-versionner` couvre désormais les deux binaires.
+- **`cargo install --git`** : la racine du workspace devient un package avec
+  `[package]` + `[[bin]]` pointant vers les sources des binaires existants.
+  `cargo install --git https://github.com/k6man/RustPersonnalAccounting`
+  installe alors les deux binaires `rpa` et `rpa-tui`. Les dépendances
+  orphelines (`anyhow`, `rpa-budget`, `rpa-git` en workspace) sont supprimées.
 
 ## [0.3.0] — 2026-12-28
 
@@ -165,7 +180,8 @@ mises à jour des dépendances.
 - **Documentation publique** : README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY,
   THIRD_PARTY_LICENSES.
 
-[Unreleased]: https://github.com/k6man/RustPersonnalAccounting/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/k6man/RustPersonnalAccounting/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/k6man/RustPersonnalAccounting/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/k6man/RustPersonnalAccounting/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/k6man/RustPersonnalAccounting/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/k6man/RustPersonnalAccounting/compare/v0.2.0...v0.2.1
