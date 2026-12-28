@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/k6man/RustPersonnalAccounting/actions/workflows/ci.yml/badge.svg)](https://github.com/k6man/RustPersonnalAccounting/actions/workflows/ci.yml)
 
+![Aperçu des écrans](docs/demo-ecrans.gif)
+
 Comptabilité personnelle de foyer (couple + 2 enfants, EUR) fondée sur **Beancount**,
 moteur **rustledger** (implémentation Rust), suivi **git** natif, et une interface
 terminal **ratatui/crossterm**.
@@ -91,46 +93,89 @@ versionner le vrai ledger avec validation avant chaque commit, `just setup-ledge
 
 ## Les écrans
 
-- **Tableau de bord** : soldes des comptes clés, jauges de plafond à 3 états
-  (normal / ≥ 90 % / dépassement), patrimoine net (Σ bilan — Equity exclu),
-  budget vs réel du mois courant, courbe du patrimoine par fin de mois.
-- **Journal** : toutes les transactions lisibles, avec filtres et pagination ;
-  un clic sélectionne la ligne, les boutons `[ Modifier ]` et `[ Supprimer ]`
-  agissent sur elle (suppression confirmée par modale ; relocalisation par
-  empreinte : la suppression visée ne peut pas toucher une autre ligne).
-- **Saisie** : postings dynamiques avec contrepartie explicite (ligne d'équilibrage
-  écrite explicitement), autocomplétion des comptes ouverts à la date et des tiers
-  par fréquence, tags/liens ; pré-vérification sur copie scratch du ledger avant
-  écriture atomique.
-- **Budget** : grille postes × 12 mois avec **arbre hiérarchique repliable** (les
-  groupes sans directive propre sont synthétisés : agrégat = somme des lignes
-  budgétées de tête, chaque budget compté une fois), cellules éditables avec
-  confirmation du diff (modification in place ou supersession datée), duplication
-  d'année N+1 (pour cent ±, pas d'arrondi), rollover par famille (disponible
-  cumulé ; réglage en TOML local, jamais dans le ledger).
-- **Rapports** : dépenses par catégorie × mois (heatmap), comparaison N vs N−1 en
-  barres, revenus, variation nette d'épargne, taux d'épargne.
-- **Graphiques** : un seul écran à trois mini-onglets — répartition des dépenses en
-  barres horizontales (bascule année / mois courant, top 8 + agrégat « Autres »),
-  cascade annuelle suivant l'**identité comptable** Revenus − Dépenses = Δ patrimoine
-  (l'épargne nette, non additive, est en barre d'information à part — pas de
-  double-compte des intérêts), budget vs réel du mois en barres groupées.
-- **Git** : statut des fichiers modifiés, résumé du diff, message de commit suggéré
-  (`ledger: AAAA-MM — saisie/édition…`), historique filtré sur le ledger. Le commit
-  valide le ledger avant d'indexer.
-- **Import** : choix du relevé bancaire CSV dans un explorateur intégré (ou saisie du
-  chemin), conversion en brouillons Beancount éditables selon le profil d'import
-  configuré, correction du compte de contrepartie, écriture atomique du relevé et de
-  l'include d'année.
-- **Épargne / Allocations** : épargne disponible (Livret A + LDD, hors comptes
-  bloqués), enveloppes d'objectifs avec part du total alloué, reste non alloué (rouge
-  si négatif) et épargne bloquée (PEE, assurance vie) présentée à part. Enveloppes
-  lues dans `allocations_epargnes.beancount` (`custom "allocation" "Nom" montant`, la
-  dernière valeur datée fait foi) : édition inline avec Entrée, création avec N,
-  suppression avec confirmation (Suppr). Toute écriture passe par le writer atomique
-  du ledger (copie scratch + pré-validation + rename) ; si `main.beancount` n'inclut
-  pas encore `allocations_epargnes.beancount`, l'include est ajouté dans la même
-  écriture.
+### Tableau de bord
+
+Soldes des comptes clés, jauges de plafond à 3 états (normal / ≥ 90 % / dépassement),
+patrimoine net (Σ bilan — Equity exclu), budget vs réel du mois courant, courbe du
+patrimoine par fin de mois.
+
+![Tableau de bord](docs/screenshots/01-tableau-de-bord.png)
+
+### Journal
+
+Toutes les transactions lisibles, avec filtres et pagination ; un clic sélectionne la
+ligne, les boutons `[ Modifier ]` et `[ Supprimer ]` agissent sur elle (suppression
+confirmée par modale ; relocalisation par empreinte : la suppression visée ne peut pas
+toucher une autre ligne).
+
+![Journal](docs/screenshots/02-journal.png)
+
+### Saisie
+
+Postings dynamiques avec contrepartie explicite (ligne d'équilibrage écrite
+explicitement), autocomplétion des comptes ouverts à la date et des tiers par
+fréquence, tags/liens ; pré-vérification sur copie scratch du ledger avant écriture
+atomique.
+
+![Saisie](docs/screenshots/03-saisie.png)
+
+### Budget
+
+Grille postes × 12 mois avec **arbre hiérarchique repliable** (les groupes sans
+directive propre sont synthétisés : agrégat = somme des lignes budgétées de tête,
+chaque budget compté une fois), cellules éditables avec confirmation du diff
+(modification in place ou supersession datée), duplication d'année N+1 (pour cent ±,
+pas d'arrondi), rollover par famille (disponible cumulé ; réglage en TOML local, jamais
+dans le ledger).
+
+![Budget](docs/screenshots/04-budget.png)
+
+### Rapports
+
+Dépenses par catégorie × mois (heatmap), comparaison N vs N−1 en barres, revenus,
+variation nette d'épargne, taux d'épargne.
+
+![Rapports](docs/screenshots/05-rapports.png)
+
+### Graphiques
+
+Un seul écran à trois mini-onglets — répartition des dépenses en barres horizontales
+(bascule année / mois courant, top 8 + agrégat « Autres »), cascade annuelle suivant
+l'**identité comptable** Revenus − Dépenses = Δ patrimoine (l'épargne nette, non
+additive, est en barre d'information à part — pas de double-compte des intérêts),
+budget vs réel du mois en barres groupées.
+
+![Graphiques](docs/screenshots/06-graphiques.png)
+
+### Git
+
+Statut des fichiers modifiés, résumé du diff, message de commit suggéré
+(`ledger: AAAA-MM — saisie/édition…`), historique filtré sur le ledger. Le commit
+valide le ledger avant d'indexer.
+
+![Git](docs/screenshots/07-git.png)
+
+### Import
+
+Choix du relevé bancaire CSV dans un explorateur intégré (ou saisie du chemin),
+conversion en brouillons Beancount éditables selon le profil d'import configuré,
+correction du compte de contrepartie, écriture atomique du relevé et de l'include
+d'année.
+
+![Import](docs/screenshots/08-import.png)
+
+### Épargne / Allocations
+
+Épargne disponible (Livret A + LDD, hors comptes bloqués), enveloppes d'objectifs avec
+part du total alloué, reste non alloué (rouge si négatif) et épargne bloquée (PEE,
+assurance vie) présentée à part. Enveloppes lues dans
+`allocations_epargnes.beancount` (`custom "allocation" "Nom" montant`, la dernière
+valeur datée fait foi) : édition inline avec Entrée, création avec N, suppression avec
+confirmation (Suppr). Toute écriture passe par le writer atomique du ledger (copie
+scratch + pré-validation + rename) ; si `main.beancount` n'inclut pas encore
+`allocations_epargnes.beancount`, l'include est ajouté dans la même écriture.
+
+![Épargne / Allocations](docs/screenshots/09-epargne.png)
 
 ## Écrire votre ledger
 

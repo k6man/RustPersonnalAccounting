@@ -22,6 +22,39 @@ changes en cours) — voir la section « OpenSpec » plus bas. Ordre de reprise 
 - `docs/` : ADR et notes techniques ; `CHANGELOG.md` : versions livrées ; `openspec/` :
   comportements attendus.
 
+### Captures d'écran (README)
+
+Le `README.md` contient un GIF animé (`docs/demo-ecrans.gif`) en en-tête et un
+screenshots PNG par écran (`docs/screenshots/NN-nom.png`). **Ces fichiers doivent être
+régénérés quand l'affichage du TUI évolue** (nouvel écran, modification de la barre
+d'onglets, changement de mise en page, etc.). Méthode de régénération :
+
+1. Compiler : `cargo build -p rpa-gui`
+2. Pour chaque écran, recorder avec asciinema (nécessite un pseudo-TTY via `script`) :
+   ```sh
+   script -q -t 0 /dev/null bash -c '
+     asciinema rec --window-size 120x40 \
+       -c "timeout 6 env COMPTA_ECRAN=<ecran> ./target/debug/rpa-tui examples/ledger/main.beancount" \
+       /tmp/<nom>.cast
+   '
+   ```
+   Écrans valides pour `COMPTA_ECRAN` : `dashboard`, `journal`, `saisie`, `budget`,
+   `rapports`, `graphiques`, `git`, `import`, `epargne`.
+3. Convertir en GIF puis extraire la dernière frame coalescée :
+   ```sh
+   agg /tmp/<nom>.cast /tmp/<nom>.gif
+   magick /tmp/<nom>.gif -coalesce /tmp/<nom>-coalesced.gif
+   magick "/tmp/<nom>-coalesced.gif[$(($(magick identify /tmp/<nom>-coalesced.gif | wc -l) - 1))]" \
+     docs/screenshots/<nom>.png
+   ```
+4. Régénérer le GIF de démo à partir des screenshots :
+   ```sh
+   magick -delay 200 -loop 0 docs/screenshots/*.png docs/demo-ecrans.gif
+   ```
+
+Outils requis : `asciinema`, `agg` (cargo install --git https://github.com/asciinema/agg),
+ImageMagick (`magick`).
+
 ## Commandes de validation
 
 `just check` est **obligatoire avant chaque commit**. Les autres commandes servent au

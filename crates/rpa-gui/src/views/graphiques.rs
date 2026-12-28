@@ -20,25 +20,6 @@ use crate::viewmodel::{GraphesData, UiData};
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parts_somment_a_cent() {
-        let parts = parts_pourcent(
-            &[Decimal::from(1), Decimal::from(1), Decimal::from(1)],
-            Decimal::from(3),
-        );
-        assert_eq!(parts, vec![34, 33, 33]);
-    }
-
-    #[test]
-    fn parts_total_nul() {
-        assert_eq!(parts_pourcent(&[Decimal::ZERO], Decimal::ZERO), vec![0]);
-    }
-}
-
 /// Action utilisateur retournée par l'écran graphiques.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionGraphiques {
@@ -376,3 +357,22 @@ pub fn on_key(key: KeyEvent, etat: &mut UiState) -> Option<ActionGraphiques> {
 // La souris est routée par `App::on_mouse` via les zones cliquables
 // enregistrées au rendu (`ActionClique::GraphiquesOnglet`) — pas de
 // gestion souris ici, les coordonnées y sont déjà connues de l'app.
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parts_somment_a_cent() {
+        let parts = parts_pourcent(
+            &[Decimal::from(1), Decimal::from(1), Decimal::from(1)],
+            Decimal::from(3),
+        );
+        assert_eq!(parts, vec![34, 33, 33]);
+    }
+
+    #[test]
+    fn parts_total_nul() {
+        assert_eq!(parts_pourcent(&[Decimal::ZERO], Decimal::ZERO), vec![0]);
+    }
+}
