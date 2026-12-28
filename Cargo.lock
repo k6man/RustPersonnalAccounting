@@ -1390,6 +1390,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "rpa"
+version = "0.3.0"
+dependencies = [
+ "crossterm",
+ "ratatui",
+ "rpa-core",
+ "rpa-gui",
+ "rustledger-core",
+ "rustledger-loader",
+]
+
+[[package]]
 name = "rpa-budget"
 version = "0.3.0"
 dependencies = [
