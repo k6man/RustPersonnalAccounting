@@ -29,7 +29,7 @@ la licence, les licences tierces et ce README :
 tar -xzf rpa-<version>-<plateforme>.tar.gz
 sudo install -m 755 rpa-<version>-<plateforme>/rpa \
                      rpa-<version>-<plateforme>/rpa-tui /usr/local/bin/
-rpa --version        # ex. « rpa 0.2.2 »
+rpa --version        # ex. « rpa 0.4.0 »
 ```
 
 Les sommes de contrôle sont dans `SHA256SUMS` (`shasum -a 256 -c SHA256SUMS`).
@@ -38,6 +38,15 @@ Les sommes de contrôle sont dans `SHA256SUMS` (`shasum -a 256 -c SHA256SUMS`).
   premier lancement. Après copie : `xattr -d com.apple.quarantine rpa rpa-tui`.
 - **Linux** : l'archive est compilée sur une distribution récente ; sur une
   distribution plus ancienne, compilez depuis les sources.
+
+### Via cargo install
+
+```sh
+cargo install --git https://github.com/k6man/RustPersonnalAccounting
+```
+
+Installe les deux binaires `rpa` et `rpa-tui` dans `~/.cargo/bin/`.
+Assurez-vous que `~/.cargo/bin` est dans votre `PATH`.
 
 ### Depuis les sources
 
