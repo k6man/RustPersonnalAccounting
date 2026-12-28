@@ -4,6 +4,8 @@
 //! résolution standard (variable `RPA_LEDGER`, puis champ `chemin_ledger` du
 //! fichier de préférences `~/.config/RustPersonnalAccounting/config.toml`, puis le
 //! ledger d'exemple du dépôt avec badge « données fictives »).
+//! `rpa-tui --version` affiche `rpa-tui <version>` et sort en 0 sans initialiser
+//! le terminal. Tout argument supplémentaire à `--version` est un usage invalide.
 //! Pour du test : `COMPTA_ECRAN=journal|saisie|budget|rapports|graphiques|git|import|allocations`
 //! (ou `epargne`) ouvre l'écran correspondant au démarrage (sans le tableau de bord),
 //! `COMPTA_ECRAN=aucun` n'ouvre aucun écran — défaut : tableau de bord.
@@ -64,12 +66,36 @@ impl<F: FnMut()> Drop for GardeTerminal<F> {
     }
 }
 
+/// Gère `--version` : écrit la version sur `out` et retourne `Some(0)` si c'est le
+/// seul argument, écrit une erreur sur `err` et retourne `Some(2)` si des arguments
+/// supplémentaires sont présents, retourne `None` si le premier argument n'est pas
+/// `--version` (le suivant est alors un chemin de ledger).
+fn gerer_version(args: &[String], out: &mut dyn io::Write, err: &mut dyn io::Write) -> Option<i32> {
+    if args.first().map(String::as_str) != Some("--version") {
+        return None;
+    }
+    if args.len() == 1 {
+        let _ = writeln!(out, "rpa-tui {}", env!("CARGO_PKG_VERSION"));
+        return Some(0);
+    }
+    let _ = writeln!(err, "✗ --version ne prend aucun argument");
+    Some(2)
+}
+
 fn run() -> Result<(), Box<dyn Error>> {
+    // `--version` répond avant toute initialisation : ni terminal, ni ledger.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut out = io::stdout();
+    let mut err = io::stderr();
+    if let Some(code) = gerer_version(&args, &mut out, &mut err) {
+        std::process::exit(code);
+    }
+
     // Chaîne de résolution partagée (rpa-core::resolution) : jamais de
     // chemin codé en dur dans la GUI.
     let config = Config::charger();
     let resolu = resoudre_ledger(
-        std::env::args().nth(1).as_deref().map(Path::new),
+        args.first().map(Path::new),
         std::env::var(VAR_ENV).ok().as_deref(),
         config.chemin_ledger.as_deref(),
     );
@@ -174,5 +200,48 @@ mod tests {
             1,
             "le hook restaure le terminal avant de propager la panic"
         );
+    }
+
+    #[test]
+    fn version_rpa_tui_affichee() {
+        // spec: valider-et-versionner/Version du binaire/Version de rpa-tui affichée
+        let args = vec!["--version".to_string()];
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let code = gerer_version(&args, &mut out, &mut err);
+        assert_eq!(code, Some(0));
+        let sortie = String::from_utf8(out).unwrap();
+        assert!(sortie.contains("rpa-tui"), "sortie: {sortie:?}");
+        assert!(
+            sortie.contains(env!("CARGO_PKG_VERSION")),
+            "sortie: {sortie:?}"
+        );
+        assert!(err.is_empty(), "stderr ne doit pas être utilisé: {:?}", err);
+    }
+
+    #[test]
+    fn version_rpa_tui_sans_terminal() {
+        // spec: valider-et-versionner/Version du binaire/Aucun terminal requis
+        // Prouve que gerer_version ne touche pas au terminal : elle n'utilise
+        // que std::io::Write, aucune dépendance crossterm/ratatui.
+        let args = vec!["--version".to_string()];
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let code = gerer_version(&args, &mut out, &mut err);
+        assert_eq!(code, Some(0));
+        assert!(!out.is_empty(), "la version doit être écrite");
+    }
+
+    #[test]
+    fn version_rpa_tui_argument_en_trop() {
+        // spec: valider-et-versionner/Version du binaire/Argument en trop pour rpa-tui
+        let args = vec!["--version".to_string(), "foo".to_string()];
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let code = gerer_version(&args, &mut out, &mut err);
+        assert_eq!(code, Some(2));
+        assert!(out.is_empty(), "stdout ne doit pas être utilisé: {:?}", out);
+        let erreur = String::from_utf8(err).unwrap();
+        assert!(erreur.contains("--version"), "erreur: {erreur:?}");
     }
 }
