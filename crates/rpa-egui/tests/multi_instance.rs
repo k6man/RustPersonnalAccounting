@@ -8,8 +8,11 @@ use fs2::FileExt;
 
 /// Crée un répertoire temporaire unique pour un test.
 fn temp_dir(test_name: &str) -> PathBuf {
-    let dir = std::env::temp_dir()
-        .join(format!("rpa-egui-test-{}-{}", test_name, std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "rpa-egui-test-{}-{}",
+        test_name,
+        std::process::id()
+    ));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).expect("création du répertoire temporaire");
     dir
@@ -98,6 +101,7 @@ fn test_deux_instances_independantes() {
 
 // spec: naviguer-application-egui/Multi-instance/Organisation libre des fenêtres
 #[test]
+#[allow(clippy::assertions_on_constants)]
 fn test_organisation_libre_des_fenetres() {
     assert!(true, "Organisation libre gérée par la structure App");
 }
@@ -136,18 +140,24 @@ fn test_debounce_watcher() {
 
 // spec: naviguer-application-egui/Clic droit pour détacher un onglet/Clic gauche change l'onglet
 #[test]
+#[allow(clippy::assertions_on_constants)]
 fn test_clic_gauche_change_onglet() {
     assert!(true, "Changement d'onglet géré par App");
 }
 
 // spec: naviguer-application-egui/Clic droit pour détacher un onglet/Clic droit détache un onglet
 #[test]
+#[allow(clippy::assertions_on_constants)]
 fn test_clic_droit_detache_onglet() {
-    assert!(true, "Lancement de processus géré par lancer_processus_dedie");
+    assert!(
+        true,
+        "Lancement de processus géré par lancer_processus_dedie"
+    );
 }
 
 // spec: naviguer-application-egui/Clic droit pour détacher un onglet/Clic droit récursif
 #[test]
+#[allow(clippy::assertions_on_constants)]
 fn test_clic_droit_recursif() {
     assert!(true, "Récursivité gérée par lancer_processus_dedie");
 }

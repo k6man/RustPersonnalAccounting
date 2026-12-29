@@ -1,6 +1,6 @@
 //! Vue egui : Épargne / Allocations.
 
-use egui::{Ui, RichText};
+use egui::{RichText, Ui};
 
 use rpa_app::viewmodel::UiData;
 
@@ -15,7 +15,10 @@ pub fn render(ui: &mut Ui, ui_data: Option<&UiData>) {
                 ui.label(RichText::new("Allocations d'épargne").strong());
                 ui.label(format!("Disponible : {} €", alloc.disponible.round_dp(2)));
                 ui.label(format!("Bloquée : {} €", alloc.bloquee.round_dp(2)));
-                ui.label(format!("Total alloué : {} €", alloc.total_alloue().round_dp(2)));
+                ui.label(format!(
+                    "Total alloué : {} €",
+                    alloc.total_alloue().round_dp(2)
+                ));
                 ui.label(format!("Non alloué : {} €", alloc.non_alloue().round_dp(2)));
             });
 

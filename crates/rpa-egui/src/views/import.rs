@@ -1,6 +1,6 @@
 //! Vue egui : Import.
 
-use egui::{Ui, RichText};
+use egui::{RichText, Ui};
 
 /// Rend l'interface d'import egui.
 pub fn render(ui: &mut Ui) {

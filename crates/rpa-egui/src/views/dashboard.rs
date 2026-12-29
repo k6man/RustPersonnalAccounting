@@ -1,10 +1,10 @@
 //! Vue egui : Tableau de bord.
 
-use egui::{Ui, Color32, RichText};
+use egui::{Color32, RichText, Ui};
 
-use rust_decimal::prelude::ToPrimitive;
 use rpa_app::viewmodel::{DashboardData, EtatJauge};
 use rust_decimal::Decimal;
+use rust_decimal::prelude::ToPrimitive;
 
 /// Formate un montant en EUR.
 fn eur(m: Decimal) -> String {
@@ -29,9 +29,18 @@ pub fn render(ui: &mut Ui, data: Option<&DashboardData>) {
         // 1. Soldes des comptes clés
         ui.group(|ui| {
             ui.label(RichText::new("Soldes").strong());
-            ui.label(format!("  Compte courant : {}", d.solde_cc.map_or("–".to_string(), eur)));
-            ui.label(format!("  Livret A       : {}", d.solde_livret_a.map_or("–".to_string(), eur)));
-            ui.label(format!("  LDD            : {}", d.solde_ldd.map_or("–".to_string(), eur)));
+            ui.label(format!(
+                "  Compte courant : {}",
+                d.solde_cc.map_or("–".to_string(), eur)
+            ));
+            ui.label(format!(
+                "  Livret A       : {}",
+                d.solde_livret_a.map_or("–".to_string(), eur)
+            ));
+            ui.label(format!(
+                "  LDD            : {}",
+                d.solde_ldd.map_or("–".to_string(), eur)
+            ));
         });
 
         ui.add_space(8.0);
@@ -46,9 +55,11 @@ pub fn render(ui: &mut Ui, data: Option<&DashboardData>) {
                     let couleur = couleur_etat(jauge.etat);
                     ui.horizontal(|ui| {
                         ui.label(format!("{} :", jauge.compte));
-                        ui.add(egui::ProgressBar::new(fraction.to_f32().unwrap_or(0.0))
-                            .show_percentage()
-                            .desired_width(200.0));
+                        ui.add(
+                            egui::ProgressBar::new(fraction.to_f32().unwrap_or(0.0))
+                                .show_percentage()
+                                .desired_width(200.0),
+                        );
                         ui.colored_label(couleur, format!("{} %", pourcentage));
                     });
                 }
@@ -58,9 +69,11 @@ pub fn render(ui: &mut Ui, data: Option<&DashboardData>) {
 
         // 3. Patrimoine net
         ui.group(|ui| {
-            ui.label(RichText::new(format!("Patrimoine net : {}", eur(d.patrimoine_net)))
-                .strong()
-                .color(Color32::CYAN));
+            ui.label(
+                RichText::new(format!("Patrimoine net : {}", eur(d.patrimoine_net)))
+                    .strong()
+                    .color(Color32::CYAN),
+            );
         });
 
         ui.add_space(8.0);
@@ -84,8 +97,13 @@ pub fn render(ui: &mut Ui, data: Option<&DashboardData>) {
                 ui.label(RichText::new("Courbe du patrimoine").strong());
                 let premier = d.courbe.first().unwrap();
                 let dernier = d.courbe.last().unwrap();
-                ui.label(format!("  {} → {} : {} → {}",
-                    premier.0, dernier.0, eur(premier.1), eur(dernier.1)));
+                ui.label(format!(
+                    "  {} → {} : {} → {}",
+                    premier.0,
+                    dernier.0,
+                    eur(premier.1),
+                    eur(dernier.1)
+                ));
                 ui.label(format!("  {} points", d.courbe.len()));
             });
         }

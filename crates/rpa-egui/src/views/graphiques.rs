@@ -1,6 +1,6 @@
 //! Vue egui : Graphiques.
 
-use egui::{Ui, RichText};
+use egui::{RichText, Ui};
 
 use rpa_app::viewmodel::UiData;
 
@@ -14,8 +14,14 @@ pub fn render(ui: &mut Ui, ui_data: Option<&UiData>) {
         ui.group(|ui| {
             ui.label(RichText::new("Graphiques interactifs").strong());
             ui.label(format!("Année {} (mois {})", g.annee, g.mois));
-            ui.label(format!("{} segments de répartition annuelle", g.repartition_annee.len()));
-            ui.label(format!("{} segments de répartition mensuelle", g.repartition_mois.len()));
+            ui.label(format!(
+                "{} segments de répartition annuelle",
+                g.repartition_annee.len()
+            ));
+            ui.label(format!(
+                "{} segments de répartition mensuelle",
+                g.repartition_mois.len()
+            ));
         });
         ui.label("Graphiques interactifs : à implémenter avec egui_plot.");
     } else {

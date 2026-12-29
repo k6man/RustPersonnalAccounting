@@ -9,8 +9,8 @@ use std::sync::mpsc::Receiver;
 
 use egui::Ui;
 
-use rpa_app::worker::{self, Command, LoadOutcome};
 use rpa_app::viewmodel::{DashboardData, UiData};
+use rpa_app::worker::{self, Command, LoadOutcome};
 use rpa_core::resoudre_ledger;
 
 /// Onglets de l'application.
@@ -165,9 +165,7 @@ impl App {
             Onglet::TableauDeBord => {
                 crate::views::dashboard::render(ui, self.dashboard_data.as_ref())
             }
-            Onglet::Journal => {
-                crate::views::journal::render(ui, self.journal_data.as_ref())
-            }
+            Onglet::Journal => crate::views::journal::render(ui, self.journal_data.as_ref()),
             Onglet::Saisie => crate::views::saisie::render(ui, ui_data_ref),
             Onglet::Budget => crate::views::budget::render(ui, ui_data_ref),
             Onglet::Rapports => crate::views::rapports::render(ui, ui_data_ref),
@@ -195,12 +193,7 @@ impl Default for App {
 
         let onglet_actif = std::env::var("COMPTA_ECRAN")
             .ok()
-            .and_then(|s| {
-                Onglet::TOUS
-                    .iter()
-                    .find(|o| o.nom_env() == s)
-                    .copied()
-            })
+            .and_then(|s| Onglet::TOUS.iter().find(|o| o.nom_env() == s).copied())
             .unwrap_or(Onglet::TableauDeBord);
 
         let mut app = Self::new(ledger_path);
@@ -219,7 +212,8 @@ impl eframe::App for App {
         self.render_ecran(ui);
 
         // Demande un repaint pour traiter les outcomes du worker
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(100));
     }
 }
 

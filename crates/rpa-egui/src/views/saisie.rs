@@ -1,6 +1,6 @@
 //! Vue egui : Saisie.
 
-use egui::{Ui, RichText};
+use egui::{RichText, Ui};
 
 use rpa_app::viewmodel::UiData;
 

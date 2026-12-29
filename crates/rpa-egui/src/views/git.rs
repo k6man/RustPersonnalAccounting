@@ -1,6 +1,6 @@
 //! Vue egui : Git.
 
-use egui::{Ui, RichText};
+use egui::{RichText, Ui};
 
 /// Rend le panneau Git egui.
 pub fn render(ui: &mut Ui) {

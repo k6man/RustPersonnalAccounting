@@ -1,9 +1,8 @@
 //! Vue egui : Journal.
 
-use egui::{Ui, RichText, Color32};
+use egui::{RichText, Ui};
 
 use rpa_app::viewmodel::JournalData;
-use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::Decimal;
 
 /// Formate un montant en EUR.

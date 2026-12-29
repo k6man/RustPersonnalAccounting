@@ -24,14 +24,12 @@ fn main() -> eframe::Result<()> {
                     "../assets/fonts/Inter-Regular.ttf"
                 ))),
             );
-            fonts.families.insert(
-                egui::FontFamily::Proportional,
-                vec!["inter".to_owned()],
-            );
-            fonts.families.insert(
-                egui::FontFamily::Monospace,
-                vec!["inter".to_owned()],
-            );
+            fonts
+                .families
+                .insert(egui::FontFamily::Proportional, vec!["inter".to_owned()]);
+            fonts
+                .families
+                .insert(egui::FontFamily::Monospace, vec!["inter".to_owned()]);
             cc.egui_ctx.set_fonts(fonts);
 
             Ok(Box::new(rpa_egui::app::App::default()))
