@@ -6,7 +6,6 @@ use gpui::{
     div, rgb, AppContext, Context, IntoElement, ParentElement, Render, SharedString, Styled, Window,
 };
 use gpui_component::tab::{Tab, TabBar};
-use gpui_component::Selectable;
 
 use crate::ui::gpui::views::dashboard::DashboardView;
 use crate::viewmodel::DashboardData;
@@ -77,22 +76,32 @@ impl MainView {
         }
     }
 
+    /// Change l'écran actif.
+    fn changer_ecran(&mut self, ecran: Ecran, cx: &mut Context<Self>) {
+        self.ecran_actif = ecran;
+        cx.notify();
+    }
+
     /// Barre d'onglets de navigation.
-    fn barre_onglets(&self) -> impl IntoElement {
+    fn barre_onglets(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let selected = self.ecran_actif.index();
+        let weak_self = cx.weak_entity();
+        
         TabBar::new(SharedString::from("navigation"))
+            .selected_index(selected)
             .children(
                 Ecran::tous()
                     .iter()
-                    .enumerate()
-                    .map(|(i, e)| {
-                        let mut tab = Tab::from(SharedString::from(e.libelle()));
-                        if i == selected {
-                            tab = tab.selected(true);
-                        }
-                        tab
-                    }),
+                    .map(|e| Tab::from(SharedString::from(e.libelle()))),
             )
+            .on_click(move |index, _window, cx| {
+                if let Some(this) = weak_self.upgrade() {
+                    let ecran = Ecran::depuis_index(*index);
+                    this.update(cx, |this, cx| {
+                        this.changer_ecran(ecran, cx);
+                    });
+                }
+            })
     }
 
     /// Contenu de l'écran actif.
@@ -130,7 +139,7 @@ impl Render for MainView {
             .bg(rgb(0x1e1e2e))
             .flex()
             .flex_col()
-            .child(self.barre_onglets())
+            .child(self.barre_onglets(cx))
             .child(
                 div()
                     .flex_1()
