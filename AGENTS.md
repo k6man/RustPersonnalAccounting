@@ -67,6 +67,24 @@ puis tue l'app. Pour crops la fenêtre GPUI (1000x800 centrée) :
 magick <nom>.png -crop 1000x800+250+100 <nom>-cropped.png
 ```
 
+### Skills GPUI (gpui-kit)
+
+Les guides de gpui-kit sont dans `docs/gpui-kit/` :
+- `SKILL.md` : guide principal gpui-kit
+- `references/coding-guides.md` : guides de codage (architecture, state, events, etc.)
+- `references/conventions.md` : conventions de nommage et structure
+- `references/recipes.md` : recettes testées
+- `design-guides.md` : guides de design
+- `getting-started.md` : démarrage rapide
+
+**Règles non négociables pour le code GPUI :**
+- Une seule dépendance : `gpui-kit` (pas gpui + gpui-component séparés)
+- Ne jamais inventer une API — toujours vérifier dans le code source
+- Framework owns behavior, application owns presentation
+- Stable identity : ElementId dérivés du domaine, pas d'index de liste
+
+Source : https://github.com/longbridge/gpui-kit/tree/main/skills
+
 ## Commandes de validation
 
 `just check` est **obligatoire avant chaque commit**. Les autres commandes servent au
