@@ -12,7 +12,7 @@ use ratatui::{
 use ratatui_explorer::{FileExplorer, Theme};
 
 use crate::saisie::Brouillon;
-use crate::widgets::text_input::TextInput;
+use crate::ui::tui::widgets::text_input::TextInput;
 use crate::worker::TransactionImportee;
 use rpa_core::importer::{
     ImporterProfile, ResolutionImporters, SourceImporters, charger_importers_pour_ledger,

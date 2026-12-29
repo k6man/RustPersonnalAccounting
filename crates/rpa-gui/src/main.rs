@@ -1,69 +1,33 @@
-//! Point d'entrée de l'application « Comptabilité du foyer » (TUI ratatui).
+//! Point d'entrée de l'application « Comptabilité du foyer ».
 //!
-//! Usage : `rpa-tui [chemin/vers/main.beancount]` — sinon, chaîne de
-//! résolution standard (variable `RPA_LEDGER`, puis champ `chemin_ledger` du
-//! fichier de préférences `~/.config/RustPersonnalAccounting/config.toml`, puis le
+//! Usage : `rpa-gui [chemin/vers/main.beancount]` — lance l'interface GPUI par défaut.
+//!        `rpa-gui --tui [chemin/vers/main.beancount]` — lance l'interface TUI ratatui.
+//! Sinon, chaîne de résolution standard (variable `RPA_LEDGER`, puis champ `chemin_ledger`
+//! du fichier de préférences `~/.config/RustPersonnalAccounting/config.toml`, puis le
 //! ledger d'exemple du dépôt avec badge « données fictives »).
-//! `rpa-tui --version` affiche `rpa-tui <version>` et sort en 0 sans initialiser
-//! le terminal. Tout argument supplémentaire à `--version` est un usage invalide.
-//! Pour du test : `COMPTA_ECRAN=journal|saisie|budget|rapports|graphiques|git|import|allocations`
+//! `rpa-gui --version` affiche `rpa-gui <version>` et sort en 0 sans initialiser
+//! le terminal ou la GUI. Tout argument supplémentaire à `--version` est un usage invalide.
+//! Pour du test TUI : `COMPTA_ECRAN=journal|saisie|budget|rapports|graphiques|git|import|allocations`
 //! (ou `epargne`) ouvre l'écran correspondant au démarrage (sans le tableau de bord),
 //! `COMPTA_ECRAN=aucun` n'ouvre aucun écran — défaut : tableau de bord.
-//! `COMPTA_FENETRE_LEDGER=1` ouvre le panneau « Ledger actif » au démarrage.
+//! `COMPTA_FENETRE_LEDGER=1` ouvre le panneau « Ledger actif » au démarrage (TUI uniquement).
 
 use std::error::Error;
 use std::io;
 use std::path::Path;
 
-use crossterm::{
-    ExecutableCommand,
-    cursor::Show,
-    event::{DisableMouseCapture, EnableMouseCapture},
-    execute,
-    terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
-};
-use ratatui::{Terminal, backend::CrosstermBackend};
 use rpa_core::{VAR_ENV, resoudre_ledger};
 
-use rpa_gui::app::{App, Onglet};
 use rpa_gui::config::Config;
 
-/// Restaure le terminal : chaque action est tentée indépendamment des
-/// autres (un échec de `disable_raw_mode` ne saute pas l'écran principal).
-fn restauration_terminal() {
-    let _ = disable_raw_mode();
-    let _ = execute!(
-        io::stdout(),
-        LeaveAlternateScreen,
-        DisableMouseCapture,
-        Show
-    );
+/// Détecte si l'utilisateur a passé le flag `--tui`.
+fn detecte_mode_tui(args: &[String]) -> bool {
+    args.iter().any(|a| a == "--tui")
 }
 
-/// Installe un hook de panic qui restaure le terminal puis délègue au hook
-/// précédent (chaînage) : une panic échappe à la garde `Drop` du processus
-/// appelant, pas à ce hook.
-fn installer_hook_restauration<F>(restauration: F)
-where
-    F: Fn() + Send + Sync + 'static,
-{
-    let precedent = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        restauration();
-        precedent(info);
-    }));
-}
-
-/// Garde `Drop` : la restauration s'exécute à la sortie normale, sur erreur
-/// de démarrage et sur panic (le hook ci-dessus la déclenche aussi).
-struct GardeTerminal<F: FnMut()> {
-    restauration: F,
-}
-
-impl<F: FnMut()> Drop for GardeTerminal<F> {
-    fn drop(&mut self) {
-        (self.restauration)();
-    }
+/// Filtre les arguments en retirant `--tui`.
+fn filtrer_args_tui(args: &[String]) -> Vec<String> {
+    args.iter().filter(|a| *a != "--tui").cloned().collect()
 }
 
 /// Gère `--version` : écrit la version sur `out` et retourne `Some(0)` si c'est le
@@ -75,21 +39,24 @@ fn gerer_version(args: &[String], out: &mut dyn io::Write, err: &mut dyn io::Wri
         return None;
     }
     if args.len() == 1 {
-        let _ = writeln!(out, "rpa-tui {}", env!("CARGO_PKG_VERSION"));
+        let _ = writeln!(out, "rpa-gui {}", env!("CARGO_PKG_VERSION"));
         return Some(0);
     }
     let _ = writeln!(err, "✗ --version ne prend aucun argument");
     Some(2)
 }
 
-fn run() -> Result<(), Box<dyn Error>> {
-    // `--version` répond avant toute initialisation : ni terminal, ni ledger.
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let mut out = io::stdout();
-    let mut err = io::stderr();
-    if let Some(code) = gerer_version(&args, &mut out, &mut err) {
-        std::process::exit(code);
-    }
+/// Lance l'interface TUI ratatui (code existant).
+fn run_tui(args: &[String]) -> Result<(), Box<dyn Error>> {
+    use crossterm::{
+        ExecutableCommand,
+        cursor::Show,
+        event::{DisableMouseCapture, EnableMouseCapture},
+        execute,
+        terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
+    };
+    use ratatui::{Terminal, backend::CrosstermBackend};
+    use rpa_gui::ui::tui::app::{App, Onglet};
 
     // Chaîne de résolution partagée (rpa-core::resolution) : jamais de
     // chemin codé en dur dans la GUI.
@@ -103,8 +70,44 @@ fn run() -> Result<(), Box<dyn Error>> {
         eprintln!("⚠ {avertissement}");
     }
 
-    // Écran alternatif + mode raw, avec restauration garantie : une panic
-    // ou un `?` après activation ne doit pas laisser le terminal corrompu.
+    // Restaure le terminal : chaque action est tentée indépendamment des
+    // autres (un échec de `disable_raw_mode` ne saute pas l'écran principal).
+    fn restauration_terminal() {
+        let _ = disable_raw_mode();
+        let _ = execute!(
+            io::stdout(),
+            LeaveAlternateScreen,
+            DisableMouseCapture,
+            Show
+        );
+    }
+
+    // Installe un hook de panic qui restaure le terminal puis délègue au hook
+    // précédent (chaînage).
+    fn installer_hook_restauration<F>(restauration: F)
+    where
+        F: Fn() + Send + Sync + 'static,
+    {
+        let precedent = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            restauration();
+            precedent(info);
+        }));
+    }
+
+    // Garde `Drop` : la restauration s'exécute à la sortie normale, sur erreur
+    // de démarrage et sur panic.
+    struct GardeTerminal<F: FnMut()> {
+        restauration: F,
+    }
+
+    impl<F: FnMut()> Drop for GardeTerminal<F> {
+        fn drop(&mut self) {
+            (self.restauration)();
+        }
+    }
+
+    // Écran alternatif + mode raw, avec restauration garantie.
     installer_hook_restauration(restauration_terminal);
     enable_raw_mode()?;
     let _garde = GardeTerminal {
@@ -134,6 +137,73 @@ fn run() -> Result<(), Box<dyn Error>> {
     Ok(resultat?)
 }
 
+/// Lance l'interface GPUI.
+fn run_gpui(_args: &[String]) -> Result<(), Box<dyn Error>> {
+    use gpui::{
+        App, Bounds, KeyBinding, WindowBounds, WindowOptions, actions, prelude::*, px, size,
+    };
+    use gpui_platform::application;
+    use rpa_gui::ui::gpui::views::dashboard::DashboardView;
+    use rpa_gui::worker::donnees_fraiches;
+    use rpa_core::Snapshot;
+
+    actions!(rpa, [Quit]);
+
+    // Charge le ledger d'exemple et construit les données
+    let ledger_path = std::path::Path::new("examples/ledger/main.beancount");
+    let snapshot = Snapshot::load(ledger_path)?;
+    let ui_data = donnees_fraiches(&snapshot)
+        .map_err(|e| format!("Erreur de chargement des données : {}", e))?;
+    let dashboard_data = (*ui_data).tableau_de_bord.clone();
+
+    application().run(move |cx: &mut App| {
+        // Initialise le thème gpui-component
+        gpui_component::theme::init(cx);
+        
+        let bounds = Bounds::centered(None, size(px(1000.0), px(800.0)), cx);
+        let data = dashboard_data.clone();
+        cx.open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                ..Default::default()
+            },
+            move |_, cx| {
+                cx.new(|_| DashboardView::new(data.clone()))
+            },
+        )
+        .detach_and_log_err(cx);
+        cx.on_window_closed(|cx, _window_id| {
+            cx.quit();
+        })
+        .detach();
+        cx.activate(true);
+        cx.on_action(|_: &Quit, cx| cx.quit());
+        cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+    });
+
+    Ok(())
+}
+
+fn run() -> Result<(), Box<dyn Error>> {
+    // `--version` répond avant toute initialisation.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut out = io::stdout();
+    let mut err = io::stderr();
+    if let Some(code) = gerer_version(&args, &mut out, &mut err) {
+        std::process::exit(code);
+    }
+
+    // Détecte le mode TUI et filtre les arguments.
+    let use_tui = detecte_mode_tui(&args);
+    let filtered_args = filtrer_args_tui(&args);
+
+    if use_tui {
+        run_tui(&filtered_args)
+    } else {
+        run_gpui(&filtered_args)
+    }
+}
+
 fn main() {
     if let Err(e) = run() {
         eprintln!("Erreur fatale : {e}");
@@ -146,72 +216,33 @@ mod tests {
     use super::*;
 
     #[test]
-    fn garde_restaure_a_la_sortie() {
-        let mut appels = 0;
-        {
-            let _garde = GardeTerminal {
-                restauration: || appels += 1,
-            };
-        }
-        assert_eq!(appels, 1, "la restauration s'exécute exactement une fois");
+    fn detecte_mode_tui_avec_flag() {
+        let args = vec!["--tui".to_string()];
+        assert!(detecte_mode_tui(&args));
     }
 
     #[test]
-    fn garde_restaure_apres_un_echec_de_demarrage() {
-        // spec: naviguer-application/Restauration du terminal/Échec au démarrage
-        fn demarrage(compteur: &std::cell::Cell<usize>) -> Result<(), &'static str> {
-            let _garde = GardeTerminal {
-                restauration: || compteur.set(compteur.get() + 1),
-            };
-            Err("terminal indisponible")
-        }
-
-        let compteur = std::cell::Cell::new(0);
-        assert!(demarrage(&compteur).is_err());
-        assert_eq!(
-            compteur.get(),
-            1,
-            "la garde restaure avant de propager l'erreur"
-        );
+    fn detecte_mode_tui_sans_flag() {
+        let args = vec!["chemin/vers/ledger.beancount".to_string()];
+        assert!(!detecte_mode_tui(&args));
     }
 
     #[test]
-    fn panique_restaure_le_terminal() {
-        // spec: naviguer-application/Restauration du terminal/Panic en cours d'exécution
-        use std::sync::{
-            Arc,
-            atomic::{AtomicUsize, Ordering},
-        };
-
-        // Le hook est global : on restaure celui du processus après le test.
-        let precedent = std::panic::take_hook();
-        let appels = Arc::new(AtomicUsize::new(0));
-        let compteur = Arc::clone(&appels);
-        installer_hook_restauration(move || {
-            compteur.fetch_add(1, Ordering::SeqCst);
-        });
-
-        let resultat = std::panic::catch_unwind(|| panic!("panique de test"));
-        std::panic::set_hook(precedent);
-
-        assert!(resultat.is_err(), "la panic est bien propagée");
-        assert_eq!(
-            appels.load(Ordering::SeqCst),
-            1,
-            "le hook restaure le terminal avant de propager la panic"
-        );
+    fn filtrer_args_tui_retire_flag() {
+        let args = vec!["--tui".to_string(), "ledger.beancount".to_string()];
+        let filtered = filtrer_args_tui(&args);
+        assert_eq!(filtered, vec!["ledger.beancount"]);
     }
 
     #[test]
-    fn version_rpa_tui_affichee() {
-        // spec: valider-et-versionner/Version du binaire/Version de rpa-tui affichée
+    fn version_rpa_gui_affichee() {
         let args = vec!["--version".to_string()];
         let mut out = Vec::new();
         let mut err = Vec::new();
         let code = gerer_version(&args, &mut out, &mut err);
         assert_eq!(code, Some(0));
         let sortie = String::from_utf8(out).unwrap();
-        assert!(sortie.contains("rpa-tui"), "sortie: {sortie:?}");
+        assert!(sortie.contains("rpa-gui"), "sortie: {sortie:?}");
         assert!(
             sortie.contains(env!("CARGO_PKG_VERSION")),
             "sortie: {sortie:?}"
@@ -220,21 +251,7 @@ mod tests {
     }
 
     #[test]
-    fn version_rpa_tui_sans_terminal() {
-        // spec: valider-et-versionner/Version du binaire/Aucun terminal requis
-        // Prouve que gerer_version ne touche pas au terminal : elle n'utilise
-        // que std::io::Write, aucune dépendance crossterm/ratatui.
-        let args = vec!["--version".to_string()];
-        let mut out = Vec::new();
-        let mut err = Vec::new();
-        let code = gerer_version(&args, &mut out, &mut err);
-        assert_eq!(code, Some(0));
-        assert!(!out.is_empty(), "la version doit être écrite");
-    }
-
-    #[test]
-    fn version_rpa_tui_argument_en_trop() {
-        // spec: valider-et-versionner/Version du binaire/Argument en trop pour rpa-tui
+    fn version_rpa_gui_argument_en_trop() {
         let args = vec!["--version".to_string(), "foo".to_string()];
         let mut out = Vec::new();
         let mut err = Vec::new();

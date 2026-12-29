@@ -1,23 +1,16 @@
-//! Bibliothèque de l'application « Comptabilité du foyer » (TUI ratatui).
+//! Bibliothèque de l'application « Comptabilité du foyer ».
 //!
-//! Découpage (le binaire `rpa-tui` n'est qu'un point d'entrée) :
+//! Découpage :
 //! - [`viewmodel`] : assemblage **pur** des données affichées (thread worker) ;
-//! - [`filters`] : filtres du journal et pagination (pur) ;
-//! - [`fmt`] : formatage des nombres (pur) ;
 //! - [`worker`] : thread worker de rechargement + watcher `notify` ;
-//! - [`views`] : écrans ratatui — présentation seule, pas de logique métier ;
-//! - [`app`] : état applicatif, écrans, bannière d'erreurs, canaux.
+//! - [`saisie`] : logique de formulaire de saisie (pur) ;
+//! - [`config`] : préférences application ;
+//! - [`ui`] : interfaces utilisateur — [`ui::gpui`] (défaut) et [`ui::tui`] (`--tui`).
 //!
-//! Boucle TUI : `app.run(&mut terminal)` dessine puis attend un événement
-//! clavier, traduit en `Command` vers le worker.
+//! Les deux UIs partagent [`worker`], [`viewmodel`] et [`saisie`] pour la logique métier.
 
-pub mod app;
-pub mod budget;
 pub mod config;
-pub mod filters;
-pub mod fmt;
 pub mod saisie;
+pub mod ui;
 pub mod viewmodel;
-pub mod views;
-pub mod widgets;
 pub mod worker;

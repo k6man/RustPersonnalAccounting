@@ -8,8 +8,8 @@ use ratatui::{
     widgets::{Block, Borders, List, ListItem, Paragraph, Row, Sparkline, Table},
 };
 
-use crate::app::ActionClique;
-use crate::fmt::eur;
+use crate::ui::tui::app::ActionClique;
+use crate::ui::tui::fmt::eur;
 use crate::viewmodel::{DashboardData, EtatJauge};
 use rust_decimal::Decimal;
 

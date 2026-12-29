@@ -9,8 +9,8 @@ use ratatui::{
     widgets::{Block, Borders, List, ListItem, ListState, Paragraph},
 };
 
-use crate::app::ActionClique;
-use crate::widgets::text_input::TextInput;
+use crate::ui::tui::app::ActionClique;
+use crate::ui::tui::widgets::text_input::TextInput;
 use rpa_core::AllocationsView;
 use rust_decimal::Decimal;
 

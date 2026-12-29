@@ -15,8 +15,8 @@ use ratatui::{
 
 use rpa_git::EtatFichier;
 
-use crate::app::ActionClique;
-use crate::widgets::text_input::TextInput;
+use crate::ui::tui::app::ActionClique;
+use crate::ui::tui::widgets::text_input::TextInput;
 use crate::worker::GitDonnees;
 
 /// Action utilisateur retournée par l'écran git.

@@ -870,7 +870,7 @@ fn git_donnees(repo: &rpa_git::Repository, main: &Path) -> Result<GitDonnees, St
 
 /// View-model sur le snapshot **frais** post-écriture. Le writer a déjà
 /// revalidé le ledger : un échec ici est un bug défensif (→ `Echec`).
-fn donnees_fraiches(snapshot: &rpa_core::Snapshot) -> Result<Arc<UiData>, String> {
+pub fn donnees_fraiches(snapshot: &rpa_core::Snapshot) -> Result<Arc<UiData>, String> {
     viewmodel::build(snapshot, aujourd_hui()).map(Arc::new)
 }
 

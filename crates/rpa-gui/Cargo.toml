@@ -13,6 +13,9 @@ path = "src/main.rs"
 [dependencies]
 ratatui.workspace = true
 crossterm.workspace = true
+gpui.workspace = true
+gpui_platform.workspace = true
+gpui-component.workspace = true
 notify.workspace = true
 rustledger-core.workspace = true
 rustledger-budget.workspace = true

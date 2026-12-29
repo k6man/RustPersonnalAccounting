@@ -55,6 +55,18 @@ d'onglets, changement de mise en page, etc.). Méthode de régénération :
 Outils requis : `asciinema`, `agg` (cargo install --git https://github.com/asciinema/agg),
 ImageMagick (`magick`).
 
+### Captures d'écran GPUI
+
+Pour l'interface GPUI (mode par défaut de `rpa-gui`), utiliser le script :
+```sh
+./scripts/capture-screenshot.sh <nom_fichier>.png
+```
+Le script compile, lance l'app GPUI, attend 3 s, capture l'écran via `screencapture`,
+puis tue l'app. Pour crops la fenêtre GPUI (1000x800 centrée) :
+```sh
+magick <nom>.png -crop 1000x800+250+100 <nom>-cropped.png
+```
+
 ## Commandes de validation
 
 `just check` est **obligatoire avant chaque commit**. Les autres commandes servent au

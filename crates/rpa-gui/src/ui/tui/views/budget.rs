@@ -14,9 +14,9 @@ use ratatui::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::app::ActionClique;
-use crate::fmt::{eur, nombre};
-use crate::widgets::text_input::TextInput;
+use crate::ui::tui::app::ActionClique;
+use crate::ui::tui::fmt::{eur, nombre};
+use crate::ui::tui::widgets::text_input::TextInput;
 use rpa_budget::{ApercuCellule, BudgetGrid, DirectiveBudget};
 use rust_decimal::Decimal;
 use rustledger_core::NaiveDate;
@@ -301,7 +301,7 @@ pub fn afficher_duplication(
     duplication: &EditionDuplication,
     cible: i16,
 ) {
-    let zone = crate::app::rect_centre(70, 8, area);
+    let zone = crate::ui::tui::app::rect_centre(70, 8, area);
     f.render_widget(Clear, zone);
     let focus = |champ: usize| {
         if duplication.champ == champ {
@@ -658,7 +658,7 @@ fn afficher_grille(
             if !rollover_actif(&famille(&ligne.account)) {
                 return texte;
             }
-            let arbre = crate::budget::arbre(&grille.rows);
+            let arbre = crate::ui::tui::budget::arbre(&grille.rows);
             arbre
                 .iter()
                 .find(|n| n.compte == ligne.account)
@@ -666,7 +666,7 @@ fn afficher_grille(
                     format!(
                         " ↻ disponible {} : {}  · {texte}",
                         mois_noms[mois_idx],
-                        eur(crate::budget::disponible(noeud, mois_idx))
+                        eur(crate::ui::tui::budget::disponible(noeud, mois_idx))
                     )
                 })
         });
@@ -682,7 +682,7 @@ fn afficher_grille(
 pub fn afficher_confirmation(f: &mut Frame, area: Rect, confirmation: &ConfirmationDiff) {
     let diff = confirmation.apercu.lignes();
     let hauteur = u16::try_from(diff.len()).unwrap_or(0) + 4;
-    let zone = crate::app::rect_centre(78, hauteur, area);
+    let zone = crate::ui::tui::app::rect_centre(78, hauteur, area);
     f.render_widget(Clear, zone);
 
     let mut texte = vec![Line::from(format!(" {}", confirmation.apercu.resume()))];

@@ -18,13 +18,13 @@ use ratatui::{
     widgets::{Block, Borders, Cell, Clear, List, ListItem, Paragraph, Row, Table},
 };
 
-use crate::app::ActionClique;
-use crate::fmt::{eur, nombre};
+use crate::ui::tui::app::ActionClique;
+use crate::ui::tui::fmt::{eur, nombre};
 use crate::saisie::{
     Brouillon, Empreinte, LigneBrouillon, completer_comptes, completer_payees, parse_montant,
 };
 use crate::viewmodel::{InfoCompte, LigneJournal};
-use crate::widgets::text_input::TextInput;
+use crate::ui::tui::widgets::text_input::TextInput;
 
 /// Action utilisateur retournée par l'écran saisie.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

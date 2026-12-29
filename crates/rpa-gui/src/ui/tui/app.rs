@@ -21,7 +21,7 @@ use ratatui::{
 use rpa_core::ResolutionLedger;
 
 use crate::viewmodel::UiData;
-use crate::views::{
+use crate::ui::tui::views::{
     budget, dashboard, epargne_allocations, git, graphiques, import, journal, rapports, saisie,
 };
 use crate::worker::{Command, LoadOutcome};
@@ -126,17 +126,17 @@ pub struct App {
     ecran_actif: usize,
     params_ledger: bool,
     saisie_en_vol: bool,
-    tableau_de_bord: crate::views::dashboard::UiState,
-    journal: crate::views::journal::UiState,
-    saisie: crate::views::saisie::UiState,
-    budget: crate::views::budget::UiState,
+    tableau_de_bord: crate::ui::tui::views::dashboard::UiState,
+    journal: crate::ui::tui::views::journal::UiState,
+    saisie: crate::ui::tui::views::saisie::UiState,
+    budget: crate::ui::tui::views::budget::UiState,
     /// Année cible d'une génération en vol : sélectionnée au retour de
     /// l'écriture (l'outcome budgétaire ne bascule pas d'écran).
     annee_generation: Option<i16>,
-    git: crate::views::git::UiState,
-    graphiques: crate::views::graphiques::UiState,
-    pub import: crate::views::import::UiState,
-    epargne_allocations: crate::views::epargne_allocations::UiState,
+    git: crate::ui::tui::views::git::UiState,
+    graphiques: crate::ui::tui::views::graphiques::UiState,
+    pub import: crate::ui::tui::views::import::UiState,
+    epargne_allocations: crate::ui::tui::views::epargne_allocations::UiState,
     git_donnees: Option<crate::worker::GitDonnees>,
     config: crate::config::Config,
 
@@ -156,7 +156,7 @@ pub enum ActionClique {
     /// Demander la suppression de la transaction (index du ledger).
     JournalSupprimer(usize),
     /// Activer l'édition d'un champ de filtre du journal.
-    JournalFiltre(crate::views::journal::ChampFiltre),
+    JournalFiltre(crate::ui::tui::views::journal::ChampFiltre),
     /// Sélectionner une ligne de postings dans la saisie.
     SaisieSelection(usize),
     /// Sélectionner une ligne de la grille budgétaire.
@@ -208,15 +208,15 @@ impl App {
             ecran_actif,
             params_ledger,
             saisie_en_vol: false,
-            tableau_de_bord: crate::views::dashboard::UiState::default(),
-            journal: crate::views::journal::UiState::new(),
-            saisie: crate::views::saisie::UiState::nouveau(crate::worker::aujourd_hui()),
-            budget: crate::views::budget::UiState::nouveau(crate::worker::aujourd_hui().year()),
+            tableau_de_bord: crate::ui::tui::views::dashboard::UiState::default(),
+            journal: crate::ui::tui::views::journal::UiState::new(),
+            saisie: crate::ui::tui::views::saisie::UiState::nouveau(crate::worker::aujourd_hui()),
+            budget: crate::ui::tui::views::budget::UiState::nouveau(crate::worker::aujourd_hui().year()),
             annee_generation: None,
-            git: crate::views::git::UiState::nouveau(),
-            graphiques: crate::views::graphiques::UiState::nouveau(),
-            import: crate::views::import::UiState::default(),
-            epargne_allocations: crate::views::epargne_allocations::UiState::new(),
+            git: crate::ui::tui::views::git::UiState::nouveau(),
+            graphiques: crate::ui::tui::views::graphiques::UiState::nouveau(),
+            import: crate::ui::tui::views::import::UiState::default(),
+            epargne_allocations: crate::ui::tui::views::epargne_allocations::UiState::new(),
             git_donnees: None,
             config: crate::config::Config::charger(),
             zones_cliquables: Vec::new(),
@@ -291,7 +291,7 @@ impl App {
                 }
                 if self.saisie_en_vol {
                     self.saisie =
-                        crate::views::saisie::UiState::nouveau(crate::worker::aujourd_hui());
+                        crate::ui::tui::views::saisie::UiState::nouveau(crate::worker::aujourd_hui());
                     self.saisie_en_vol = false;
                 }
             }
@@ -496,54 +496,54 @@ impl App {
                     .unwrap_or(&[]),
             );
             match action {
-                Some(crate::views::saisie::Action::Enregistrer) => {
+                Some(crate::ui::tui::views::saisie::Action::Enregistrer) => {
                     self.envoyer_brouillon();
                 }
-                Some(crate::views::saisie::Action::Annuler) => {
+                Some(crate::ui::tui::views::saisie::Action::Annuler) => {
                     self.saisie =
-                        crate::views::saisie::UiState::nouveau(crate::worker::aujourd_hui());
+                        crate::ui::tui::views::saisie::UiState::nouveau(crate::worker::aujourd_hui());
                     self.saisie_en_vol = false;
                     self.ecran_actif = Onglet::Journal.index();
                 }
-                Some(crate::views::saisie::Action::Aucun) | None => {}
+                Some(crate::ui::tui::views::saisie::Action::Aucun) | None => {}
             }
             return false;
         }
 
         if self.ecran_actif == Onglet::Git.index()
-            && let Some(action) = crate::views::git::on_key(
+            && let Some(action) = crate::ui::tui::views::git::on_key(
                 key,
                 &mut self.git,
                 self.git_donnees.as_ref().map_or(0, |g| g.fichiers.len()),
             )
         {
             match action {
-                crate::views::git::ActionGit::Actualiser => {
+                crate::ui::tui::views::git::ActionGit::Actualiser => {
                     self.en_chargement = true;
                     self.flash = None;
                     self.cmd_tx.send(Command::GitStatut).ok();
                 }
-                crate::views::git::ActionGit::Commit(message) => {
+                crate::ui::tui::views::git::ActionGit::Commit(message) => {
                     self.en_chargement = true;
                     self.flash = None;
                     self.cmd_tx.send(Command::GitCommit { message }).ok();
                 }
-                crate::views::git::ActionGit::Aucun => {}
+                crate::ui::tui::views::git::ActionGit::Aucun => {}
             }
             return false;
         }
 
         if self.ecran_actif == Onglet::Graphiques.index()
-            && let Some(action) = crate::views::graphiques::on_key(key, &mut self.graphiques)
+            && let Some(action) = crate::ui::tui::views::graphiques::on_key(key, &mut self.graphiques)
         {
             match action {
-                crate::views::graphiques::ActionGraphiques::ChangerOnglet(n) => {
+                crate::ui::tui::views::graphiques::ActionGraphiques::ChangerOnglet(n) => {
                     self.graphiques.onglet = n;
                 }
-                crate::views::graphiques::ActionGraphiques::BasculeRepartition => {
+                crate::ui::tui::views::graphiques::ActionGraphiques::BasculeRepartition => {
                     self.graphiques.bascule_repartition();
                 }
-                crate::views::graphiques::ActionGraphiques::Aucun => {}
+                crate::ui::tui::views::graphiques::ActionGraphiques::Aucun => {}
             }
             return false;
         }
@@ -671,10 +671,10 @@ impl App {
         if self.ecran_actif == Onglet::Import.index() {
             let action = self.import.on_key(key);
             match action {
-                crate::views::import::Action::OuvrirExplorateur => {
+                crate::ui::tui::views::import::Action::OuvrirExplorateur => {
                     self.import.ouvrir_explorateur();
                 }
-                crate::views::import::Action::ImporterFichier => {
+                crate::ui::tui::views::import::Action::ImporterFichier => {
                     // La vue a déjà retenu le fichier et remis la preview à
                     // zéro ; il ne reste qu'à demander l'extraction au worker.
                     let profil_name = self.import.profil_actuel().map(|p| p.name.clone());
@@ -702,7 +702,7 @@ impl App {
                         _ => {}
                     }
                 }
-                crate::views::import::Action::ConfirmerEcriture => {
+                crate::ui::tui::views::import::Action::ConfirmerEcriture => {
                     if self.import.nb_incluses() > 0 {
                         // Seules les lignes incluses partent au writer.
                         let brouillons = self.import.brouillons_inclus();
@@ -713,16 +713,16 @@ impl App {
                         });
                     }
                 }
-                crate::views::import::Action::RechargerProfils => {
+                crate::ui::tui::views::import::Action::RechargerProfils => {
                     self.import.charger_profils(&self.main);
                 }
-                crate::views::import::Action::Annuler => {
+                crate::ui::tui::views::import::Action::Annuler => {
                     self.import.reset_apres_ecriture();
                 }
-                crate::views::import::Action::RetourDashboard => {
+                crate::ui::tui::views::import::Action::RetourDashboard => {
                     self.changer_ecran(Onglet::TableauDeBord.index());
                 }
-                crate::views::import::Action::Aucun => {}
+                crate::ui::tui::views::import::Action::Aucun => {}
             }
             return false;
         }
@@ -805,7 +805,7 @@ impl App {
                         .as_ref()
                         .and_then(|d| d.journal.lignes.iter().find(|l| l.index == index).cloned());
                     if let Some(ligne) = ligne {
-                        self.saisie = crate::views::saisie::UiState::modification(&ligne);
+                        self.saisie = crate::ui::tui::views::saisie::UiState::modification(&ligne);
                         self.ecran_actif = Onglet::Saisie.index();
                     }
                 }
@@ -843,7 +843,7 @@ impl App {
             KeyCode::Char('n') => {
                 // Nouvelle saisie : créer un brouillon vierge daté du jour et
                 // passer à l'onglet Saisie.
-                self.saisie = crate::views::saisie::UiState::nouveau(crate::worker::aujourd_hui());
+                self.saisie = crate::ui::tui::views::saisie::UiState::nouveau(crate::worker::aujourd_hui());
                 self.saisie_en_vol = false;
                 self.changer_ecran(Onglet::Saisie.index());
             }
@@ -960,7 +960,7 @@ impl App {
                                 d.journal.lignes.iter().find(|l| l.index == index).cloned()
                             });
                             if let Some(ligne) = ligne {
-                                self.saisie = crate::views::saisie::UiState::modification(&ligne);
+                                self.saisie = crate::ui::tui::views::saisie::UiState::modification(&ligne);
                                 self.ecran_actif = Onglet::Saisie.index();
                             }
                         }
@@ -972,7 +972,7 @@ impl App {
                         }
                         ActionClique::SaisieSelection(index) => {
                             self.saisie.posting_selectionne = index;
-                            self.saisie.champ_actif = crate::views::saisie::Champ::Postings;
+                            self.saisie.champ_actif = crate::ui::tui::views::saisie::Champ::Postings;
                         }
                         ActionClique::BudgetLigne(index) => {
                             self.budget.ligne_selectionne = index;
@@ -1058,12 +1058,12 @@ impl App {
         self.en_chargement = true;
         self.flash = None;
         match &self.saisie.mode {
-            crate::views::saisie::Mode::Nouveau => {
+            crate::ui::tui::views::saisie::Mode::Nouveau => {
                 self.cmd_tx
                     .send(Command::Ecrire(self.saisie.brouillon.clone()))
                     .ok();
             }
-            crate::views::saisie::Mode::Modification { index, empreinte } => {
+            crate::ui::tui::views::saisie::Mode::Modification { index, empreinte } => {
                 self.cmd_tx
                     .send(Command::Modifier {
                         index: *index,
@@ -1754,7 +1754,7 @@ mod tests {
         // spec: naviguer-application/q quitte depuis tout écran/q dans un filtre du Journal
         let mut app = app_test();
         app.ecran_actif = Onglet::Journal.index();
-        app.journal.champ_filtre_actif = Some(crate::views::journal::ChampFiltre::Texte);
+        app.journal.champ_filtre_actif = Some(crate::ui::tui::views::journal::ChampFiltre::Texte);
 
         assert!(!app.on_key(touche(KeyCode::Char('q'))), "q ne quitte pas");
         assert_eq!(app.journal.filtre.texte, "q", "q est saisi dans le filtre");
@@ -2409,7 +2409,7 @@ mod tests {
         assert!(
             matches!(
                 app.saisie.mode,
-                crate::views::saisie::Mode::Modification { index: i, .. } if i == index
+                crate::ui::tui::views::saisie::Mode::Modification { index: i, .. } if i == index
             ),
             "état pré-rempli sur l'index du ledger : {:?} (zone {zone:?})",
             app.saisie.mode
@@ -2454,7 +2454,7 @@ mod tests {
         let mut app = app_test();
         let (tx, rx) = std::sync::mpsc::channel::<Command>();
         app.cmd_tx = tx;
-        app.saisie.mode = crate::views::saisie::Mode::Modification {
+        app.saisie.mode = crate::ui::tui::views::saisie::Mode::Modification {
             index: 7,
             empreinte: crate::saisie::Empreinte {
                 date: "2026-04-10".parse().expect("date"),
@@ -2480,7 +2480,7 @@ mod tests {
     fn refus_conserve_le_brouillon_editable() {
         let mut app = app_test();
         app.ecran_actif = Onglet::Saisie.index();
-        app.saisie = crate::views::saisie::UiState::nouveau("2026-04-10".parse().expect("date"));
+        app.saisie = crate::ui::tui::views::saisie::UiState::nouveau("2026-04-10".parse().expect("date"));
         app.saisie.brouillon.libelle = "À conserver".to_string();
         let avant = app.saisie.brouillon.clone();
 

@@ -13,8 +13,8 @@ use ratatui::{
 
 use rust_decimal::Decimal;
 
-use crate::app::ActionClique;
-use crate::fmt::eur;
+use crate::ui::tui::app::ActionClique;
+use crate::ui::tui::fmt::eur;
 use crate::viewmodel::RapportsData;
 
 const MOIS: [&str; 12] = [

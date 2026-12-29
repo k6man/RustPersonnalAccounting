@@ -7,9 +7,9 @@ use ratatui::{
     widgets::{Block, Borders, Paragraph, Row, Table, TableState},
 };
 
-use crate::app::ActionClique;
-use crate::filters::{JournalFilter, Pagination};
-use crate::fmt::eur;
+use crate::ui::tui::app::ActionClique;
+use crate::ui::tui::filters::{JournalFilter, Pagination};
+use crate::ui::tui::fmt::eur;
 use crate::viewmodel::JournalData;
 
 /// Action utilisateur retournée par l'écran journal.
