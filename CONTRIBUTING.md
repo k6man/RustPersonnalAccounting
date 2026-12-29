@@ -21,6 +21,7 @@ just check          # fmt-check + clippy -D warnings + cargo test --workspace + 
                     # + openspec validate --strict + verifier-specs + test-scripts + actionlint
                     # (actionlint s'installe avec brew install actionlint)
 just run            # TUI (cargo run -p rpa-gui)
+cargo run -p rpa-egui  # GUI egui
 cargo test -p rpa-gui --test gui_tui                  # tous les tests TUI
 cargo test -p rpa-gui --test budget_gui grille_2026   # un seul test
 cargo run -q -p rpa-core --bin rpa -- check examples/ledger/main.beancount   # repli si rledger absent

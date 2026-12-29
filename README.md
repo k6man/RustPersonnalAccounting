@@ -16,8 +16,8 @@ texte lisible, diffable et validable, que vous gardez chez vous.
 ### Binaires précompilés (recommandé)
 
 Les [releases](https://github.com/k6man/RustPersonnalAccounting/releases/latest)
-publient une archive par plateforme, contenant `rpa` (CLI), `rpa-tui` (interface),
-la licence, les licences tierces et ce README :
+publient une archive par plateforme, contenant `rpa` (CLI), `rpa-tui` (interface
+terminal), `rpa-egui` (interface graphique), la licence, les licences tierces et ce README :
 
 | Plateforme | Archive |
 |---|---|
