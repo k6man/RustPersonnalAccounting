@@ -160,6 +160,7 @@ impl App {
     }
 
     fn render_ecran(&mut self, ui: &mut Ui) {
+        let ui_data_ref = self.ui_data.as_deref();
         match self.onglet_actif {
             Onglet::TableauDeBord => {
                 crate::views::dashboard::render(ui, self.dashboard_data.as_ref())
@@ -167,13 +168,15 @@ impl App {
             Onglet::Journal => {
                 crate::views::journal::render(ui, self.journal_data.as_ref())
             }
-            Onglet::Saisie => crate::views::saisie::render(ui),
-            Onglet::Budget => crate::views::budget::render(ui),
-            Onglet::Rapports => crate::views::rapports::render(ui),
-            Onglet::Graphiques => crate::views::graphiques::render(ui),
+            Onglet::Saisie => crate::views::saisie::render(ui, ui_data_ref),
+            Onglet::Budget => crate::views::budget::render(ui, ui_data_ref),
+            Onglet::Rapports => crate::views::rapports::render(ui, ui_data_ref),
+            Onglet::Graphiques => crate::views::graphiques::render(ui, ui_data_ref),
             Onglet::Git => crate::views::git::render(ui),
             Onglet::Import => crate::views::import::render(ui),
-            Onglet::EpargneAllocations => crate::views::epargne_allocations::render(ui),
+            Onglet::EpargneAllocations => {
+                crate::views::epargne_allocations::render(ui, ui_data_ref)
+            }
         }
 
         if let Some(ref msg) = self.flash {
