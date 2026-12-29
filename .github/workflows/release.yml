@@ -4,7 +4,7 @@ name: Release
 # (posé sur `main`, cf. AGENTS.md) ; `workflow_dispatch` rejoue une release
 # existante sur un tag déjà publié.
 #
-# Les archives contiennent les deux binaires (`rpa`, `rpa-tui`), la licence, le
+# Les archives contiennent les trois binaires (`rpa`, `rpa-tui`, `rpa-egui`), la licence, le
 # fichier de licences tierces et le README. Le job `publier` attache les
 # archives (et un `SHA256SUMS`) à la release du tag, en la créant si besoin.
 on:
@@ -46,7 +46,7 @@ jobs:
           tag="${{ inputs.tag || github.ref_name }}"
           dossier="rpa-${tag#v}-x86_64-unknown-linux-gnu"
           mkdir -p "dist/$dossier"
-          install -m 755 target/release/rpa target/release/rpa-tui "dist/$dossier/"
+          install -m 755 target/release/rpa target/release/rpa-tui target/release/rpa-egui "dist/$dossier/"
           cp LICENSE THIRD_PARTY_LICENSES.md README.md "dist/$dossier/"
           tar -czf "dist/$dossier.tar.gz" -C dist "$dossier"
       - uses: actions/upload-artifact@v7
@@ -84,7 +84,7 @@ jobs:
           dossier="rpa-${tag#v}-${{ matrix.target }}"
           binaires="target/${{ matrix.target }}/release"
           mkdir -p "dist/$dossier"
-          install -m 755 "$binaires"/rpa "$binaires"/rpa-tui "dist/$dossier/"
+          install -m 755 "$binaires"/rpa "$binaires"/rpa-tui "$binaires"/rpa-egui "dist/$dossier/"
           cp LICENSE THIRD_PARTY_LICENSES.md README.md "dist/$dossier/"
           tar -czf "dist/$dossier.tar.gz" -C dist "$dossier"
       - uses: actions/upload-artifact@v7
