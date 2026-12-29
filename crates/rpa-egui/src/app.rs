@@ -10,6 +10,7 @@ use std::sync::mpsc::Receiver;
 use egui::Ui;
 
 use rpa_app::worker::{self, Command, LoadOutcome};
+use rpa_app::viewmodel::{DashboardData, UiData};
 use rpa_core::resoudre_ledger;
 
 /// Onglets de l'application.
@@ -84,6 +85,10 @@ pub struct App {
     ledger_path: PathBuf,
     /// Message d'erreur ou de statut.
     flash: Option<String>,
+    /// Données du dashboard (chargées par le worker).
+    dashboard_data: Option<DashboardData>,
+    /// Données UI globales.
+    ui_data: Option<std::sync::Arc<UiData>>,
 }
 
 impl App {
@@ -106,6 +111,8 @@ impl App {
             _lock_file: lock_file,
             ledger_path,
             flash: None,
+            dashboard_data: None,
+            ui_data: None,
         }
     }
 
@@ -113,7 +120,9 @@ impl App {
     fn traiter_outcomes(&mut self) {
         while let Ok(outcome) = self.outcome_rx.try_recv() {
             match outcome {
-                LoadOutcome::Pret(_) => {
+                LoadOutcome::Pret(donnees) => {
+                    self.dashboard_data = Some(donnees.tableau_de_bord.clone());
+                    self.ui_data = Some(donnees);
                     self.flash = Some("Ledger chargé".to_string());
                 }
                 LoadOutcome::Echec(e) => {
@@ -148,7 +157,9 @@ impl App {
 
     fn render_ecran(&mut self, ui: &mut Ui) {
         match self.onglet_actif {
-            Onglet::TableauDeBord => crate::views::dashboard::render(ui, None),
+            Onglet::TableauDeBord => {
+                crate::views::dashboard::render(ui, self.dashboard_data.as_ref())
+            }
             Onglet::Journal => crate::views::journal::render(ui),
             Onglet::Saisie => crate::views::saisie::render(ui),
             Onglet::Budget => crate::views::budget::render(ui),
