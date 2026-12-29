@@ -75,12 +75,12 @@
 
 ## 5. Intégration et distribution
 
-- [ ] 5.1 Ajouter le binaire `rpa-egui` au `Cargo.toml` racine (section `[[bin]]`) — vérifier que `cargo install --git` installe les deux binaires
-- [ ] 5.2 Mettre à jour `.github/workflows/ci.yml` pour builder `rpa-egui` en plus de `rpa-tui` — vérifier que la CI passe
-- [ ] 5.3 Mettre à jour `.github/workflows/release.yml` pour inclure `rpa-egui` dans les binaires de release — vérifier la configuration
-- [ ] 5.4 Mettre à jour `README.md` pour documenter les deux binaires et l'usage multi-instance — vérifier que la documentation est à jour
-- [ ] 5.5 Mettre à jour `CONTRIBUTING.md` avec les commandes de développement pour les deux UIs — vérifier que la documentation est à jour
-- [ ] 5.6 Exécuter `just check` et vérifier que tous les tests passent sur les deux UIs
+- [x] 5.1 Ajouter le binaire `rpa-egui` au `Cargo.toml` racine (section `[[bin]]`) — vérifier que `cargo install --git` installe les deux binaires
+- [x] 5.2 Mettre à jour `.github/workflows/ci.yml` pour builder `rpa-egui` en plus de `rpa-tui` — vérifier que la CI passe
+- [x] 5.3 Mettre à jour `.github/workflows/release.yml` pour inclure `rpa-egui` dans les binaires de release — vérifier la configuration
+- [x] 5.4 Mettre à jour `README.md` pour documenter les deux binaires et l'usage multi-instance — vérifier que la documentation est à jour
+- [x] 5.5 Mettre à jour `CONTRIBUTING.md` avec les commandes de développement pour les deux UIs — vérifier que la documentation est à jour
+- [x] 5.6 Exécuter `just check` et vérifier que tous les tests passent sur les deux UIs
 
 ## Workflow follow-up
 
