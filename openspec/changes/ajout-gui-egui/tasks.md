@@ -11,12 +11,15 @@
 
 ## 2. Scaffold : crate `rpa-egui`
 
-- [ ] 2.1 Créer `crates/rpa-egui/Cargo.toml` avec les dépendances `egui`, `eframe`, `rpa-app`, `rpa-core`, `rpa-budget`, `rpa-git` — vérifier que `cargo build -p rpa-egui` réussit
-- [ ] 2.2 Ajouter `egui` et `eframe` aux `[workspace.dependencies]` du `Cargo.toml` racine — vérifier que `cargo build --workspace` réussit
+- [ ] 2.1 Créer `crates/rpa-egui/Cargo.toml` avec les dépendances `egui`, `eframe`, `fs2`, `rpa-app`, `rpa-core`, `rpa-budget`, `rpa-git` — vérifier que `cargo build -p rpa-egui` réussit
+- [ ] 2.2 Ajouter `egui`, `eframe`, `fs2` aux `[workspace.dependencies]` du `Cargo.toml` racine — vérifier que `cargo build --workspace` réussit
 - [ ] 2.3 Créer `crates/rpa-egui/src/main.rs` avec un point d'entrée eframe minimal (fenêtre vide) — vérifier que `cargo run -p rpa-egui` ouvre une fenêtre
 - [ ] 2.4 Créer `crates/rpa-egui/src/app.rs` avec la structure de base (état, boucle egui) — vérifier que le code compile
 - [ ] 2.5 Créer `crates/rpa-egui/src/views/mod.rs` — vérifier que le module est déclaré
-- [ ] 2.6 Exécuter `just check` et vérifier que tous les tests passent
+- [ ] 2.6 Implémenter le **lock fichier** dans `app.rs` : acquire/release avant/après chaque écriture — vérifier que deux instances ne peuvent pas écrire simultanément
+- [ ] 2.7 Implémenter le **watcher notify** dans `app.rs` : surveillance du ledger avec rechargement auto — vérifier que les modifications externes déclenchent un reload
+- [ ] 2.8 Implémenter le **clic droit sur les onglets** : détecter le clic droit dans la barre d'onglets et lancer un nouveau processus `rpa-egui` avec `COMPTA_ECRAN=<onglet>` — vérifier que le clic droit lance bien une nouvelle instance
+- [ ] 2.9 Exécuter `just check` et vérifier que tous les tests passent
 
 ## 3. Portage vue par vue
 
@@ -65,14 +68,19 @@
 - [ ] 3.9.1 Créer `crates/rpa-egui/src/views/epargne_allocations.rs` avec la vue egui de l'épargne — vérifier que l'écran s'affiche
 - [ ] 3.9.2 Ajouter les tests de rendu egui pour l'épargne — vérifier que `cargo test -p rpa-egui` passe
 
-## 4. Intégration et distribution
+## 4. Tests multi-instance
 
-- [ ] 4.1 Ajouter le binaire `rpa-egui` au `Cargo.toml` racine (section `[[bin]]`) — vérifier que `cargo install --git` installe les deux binaires
-- [ ] 4.2 Mettre à jour `.github/workflows/ci.yml` pour builder `rpa-egui` en plus de `rpa-tui` — vérifier que la CI passe
-- [ ] 4.3 Mettre à jour `.github/workflows/release.yml` pour inclure `rpa-egui` dans les binaires de release — vérifier la configuration
-- [ ] 4.4 Mettre à jour `README.md` pour documenter les deux binaires — vérifier que la documentation est à jour
-- [ ] 4.5 Mettre à jour `CONTRIBUTING.md` avec les commandes de développement pour les deux UIs — vérifier que la documentation est à jour
-- [ ] 4.6 Exécuter `just check` et vérifier que tous les tests passent sur les deux UIs
+- [ ] 4.1 Écrire un test d'intégration qui lance deux instances de `rpa-egui` et vérifie que le lock fichier bloque les écritures concurrentes — vérifier que le test passe
+- [ ] 4.2 Écrire un test d'intégration qui modifie le ledger depuis une instance et vérifie que l'autre instance se recharge via le watcher — vérifier que le test passe
+
+## 5. Intégration et distribution
+
+- [ ] 5.1 Ajouter le binaire `rpa-egui` au `Cargo.toml` racine (section `[[bin]]`) — vérifier que `cargo install --git` installe les deux binaires
+- [ ] 5.2 Mettre à jour `.github/workflows/ci.yml` pour builder `rpa-egui` en plus de `rpa-tui` — vérifier que la CI passe
+- [ ] 5.3 Mettre à jour `.github/workflows/release.yml` pour inclure `rpa-egui` dans les binaires de release — vérifier la configuration
+- [ ] 5.4 Mettre à jour `README.md` pour documenter les deux binaires et l'usage multi-instance — vérifier que la documentation est à jour
+- [ ] 5.5 Mettre à jour `CONTRIBUTING.md` avec les commandes de développement pour les deux UIs — vérifier que la documentation est à jour
+- [ ] 5.6 Exécuter `just check` et vérifier que tous les tests passent sur les deux UIs
 
 ## Workflow follow-up
 
