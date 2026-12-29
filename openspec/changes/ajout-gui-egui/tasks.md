@@ -70,8 +70,8 @@
 
 ## 4. Tests multi-instance
 
-- [ ] 4.1 Écrire un test d'intégration qui lance deux instances de `rpa-egui` et vérifie que le lock fichier bloque les écritures concurrentes — vérifier que le test passe
-- [ ] 4.2 Écrire un test d'intégration qui modifie le ledger depuis une instance et vérifie que l'autre instance se recharge via le watcher — vérifier que le test passe
+- [x] 4.1 Écrire un test d'intégration qui lance deux instances de `rpa-egui` et vérifie que le lock fichier bloque les écritures concurrentes — vérifier que le test passe
+- [x] 4.2 Écrire un test d'intégration qui modifie le ledger depuis une instance et vérifie que l'autre instance se recharge via le watcher — vérifier que le test passe
 
 ## 5. Intégration et distribution
 
