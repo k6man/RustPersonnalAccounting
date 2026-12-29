@@ -155,20 +155,22 @@ fn run_gpui(_args: &[String]) -> Result<(), Box<dyn Error>> {
     let ui_data = donnees_fraiches(&snapshot)
         .map_err(|e| format!("Erreur de chargement des données : {}", e))?;
     let dashboard_data = (*ui_data).tableau_de_bord.clone();
+    let journal_data = (*ui_data).journal.clone();
 
     application().run(move |cx: &mut App| {
         // Initialise le thème gpui-component
         gpui_component::theme::init(cx);
         
         let bounds = Bounds::centered(None, size(px(1000.0), px(800.0)), cx);
-        let data = dashboard_data.clone();
+        let dash_data = dashboard_data.clone();
+        let jour_data = journal_data.clone();
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 ..Default::default()
             },
             move |_, cx| {
-                cx.new(|_| MainView::new(data.clone()))
+                cx.new(|_| MainView::new(dash_data.clone(), jour_data.clone()))
             },
         )
         .detach_and_log_err(cx);

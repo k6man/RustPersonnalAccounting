@@ -8,7 +8,8 @@ use gpui::{
 use gpui_component::tab::{Tab, TabBar};
 
 use crate::ui::gpui::views::dashboard::DashboardView;
-use crate::viewmodel::DashboardData;
+use crate::ui::gpui::views::journal::JournalView;
+use crate::viewmodel::{DashboardData, JournalData};
 
 /// Écrans disponibles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,13 +66,15 @@ impl Ecran {
 /// Vue principale avec navigation par onglets.
 pub struct MainView {
     dashboard_data: DashboardData,
+    journal_data: JournalData,
     ecran_actif: Ecran,
 }
 
 impl MainView {
-    pub fn new(dashboard_data: DashboardData) -> Self {
+    pub fn new(dashboard_data: DashboardData, journal_data: JournalData) -> Self {
         Self {
             dashboard_data,
+            journal_data,
             ecran_actif: Ecran::TableauDeBord,
         }
     }
@@ -111,6 +114,11 @@ impl MainView {
                 let data = self.dashboard_data.clone();
                 let dashboard = cx.new(|_| DashboardView::new(data));
                 dashboard.into_any_element()
+            }
+            Ecran::Journal => {
+                let data = self.journal_data.clone();
+                let journal = cx.new(|_| JournalView::new(data));
+                journal.into_any_element()
             }
             _ => div()
                 .size_full()
