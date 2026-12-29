@@ -9,3 +9,4 @@ Cargo.lock.bak
 \#*\#
 # Cache local de l'outil d'exploration de code (codegraph)
 .codegraph/
+scripts/__pycache__/
