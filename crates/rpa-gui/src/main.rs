@@ -143,7 +143,7 @@ fn run_gpui(_args: &[String]) -> Result<(), Box<dyn Error>> {
         App, Bounds, KeyBinding, WindowBounds, WindowOptions, actions, prelude::*, px, size,
     };
     use gpui_platform::application;
-    use rpa_gui::ui::gpui::views::dashboard::DashboardView;
+    use rpa_gui::ui::gpui::views::main::MainView;
     use rpa_gui::worker::donnees_fraiches;
     use rpa_core::Snapshot;
 
@@ -168,7 +168,7 @@ fn run_gpui(_args: &[String]) -> Result<(), Box<dyn Error>> {
                 ..Default::default()
             },
             move |_, cx| {
-                cx.new(|_| DashboardView::new(data.clone()))
+                cx.new(|_| MainView::new(data.clone()))
             },
         )
         .detach_and_log_err(cx);

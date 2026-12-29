@@ -1,0 +1,140 @@
+//! Vue principale GPUI avec barre d'onglets.
+//!
+//! Utilise TabBar de gpui-component pour la navigation par onglets.
+
+use gpui::{
+    div, rgb, AppContext, Context, IntoElement, ParentElement, Render, SharedString, Styled, Window,
+};
+use gpui_component::tab::{Tab, TabBar};
+use gpui_component::Selectable;
+
+use crate::ui::gpui::views::dashboard::DashboardView;
+use crate::viewmodel::DashboardData;
+
+/// Écrans disponibles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ecran {
+    TableauDeBord,
+    Journal,
+    Saisie,
+    Budget,
+    Rapports,
+    Graphiques,
+    Git,
+    Import,
+    Epargne,
+}
+
+impl Ecran {
+    fn tous() -> &'static [Ecran] {
+        &[
+            Ecran::TableauDeBord,
+            Ecran::Journal,
+            Ecran::Saisie,
+            Ecran::Budget,
+            Ecran::Rapports,
+            Ecran::Graphiques,
+            Ecran::Git,
+            Ecran::Import,
+            Ecran::Epargne,
+        ]
+    }
+
+    fn libelle(&self) -> &'static str {
+        match self {
+            Ecran::TableauDeBord => "Tableau de bord",
+            Ecran::Journal => "Journal",
+            Ecran::Saisie => "Saisie",
+            Ecran::Budget => "Budget",
+            Ecran::Rapports => "Rapports",
+            Ecran::Graphiques => "Graphiques",
+            Ecran::Git => "Git",
+            Ecran::Import => "Import",
+            Ecran::Epargne => "Épargne",
+        }
+    }
+
+    fn index(&self) -> usize {
+        Self::tous().iter().position(|e| e == self).unwrap_or(0)
+    }
+
+    fn depuis_index(index: usize) -> Self {
+        Self::tous().get(index).copied().unwrap_or(Ecran::TableauDeBord)
+    }
+}
+
+/// Vue principale avec navigation par onglets.
+pub struct MainView {
+    dashboard_data: DashboardData,
+    ecran_actif: Ecran,
+}
+
+impl MainView {
+    pub fn new(dashboard_data: DashboardData) -> Self {
+        Self {
+            dashboard_data,
+            ecran_actif: Ecran::TableauDeBord,
+        }
+    }
+
+    /// Barre d'onglets de navigation.
+    fn barre_onglets(&self) -> impl IntoElement {
+        let selected = self.ecran_actif.index();
+        TabBar::new(SharedString::from("navigation"))
+            .children(
+                Ecran::tous()
+                    .iter()
+                    .enumerate()
+                    .map(|(i, e)| {
+                        let mut tab = Tab::from(SharedString::from(e.libelle()));
+                        if i == selected {
+                            tab = tab.selected(true);
+                        }
+                        tab
+                    }),
+            )
+    }
+
+    /// Contenu de l'écran actif.
+    fn contenu(&self, _window: &mut Window, cx: &mut Context<Self>) -> gpui::AnyElement {
+        match self.ecran_actif {
+            Ecran::TableauDeBord => {
+                let data = self.dashboard_data.clone();
+                let dashboard = cx.new(|_| DashboardView::new(data));
+                dashboard.into_any_element()
+            }
+            _ => div()
+                .size_full()
+                .bg(rgb(0x1e1e2e))
+                .flex()
+                .justify_center()
+                .items_center()
+                .child(
+                    div()
+                        .text_xl()
+                        .text_color(rgb(0xaaaaaa))
+                        .child(SharedString::from(format!(
+                            "Écran {} — à venir",
+                            self.ecran_actif.libelle()
+                        ))),
+                )
+                .into_any_element(),
+        }
+    }
+}
+
+impl Render for MainView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .bg(rgb(0x1e1e2e))
+            .flex()
+            .flex_col()
+            .child(self.barre_onglets())
+            .child(
+                div()
+                    .flex_1()
+                    .child(self.contenu(window, cx)),
+            )
+    }
+}

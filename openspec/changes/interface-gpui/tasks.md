@@ -19,13 +19,13 @@
 - [x] 2.7 Implémenter la courbe du patrimoine (graphique GPUI)
 - [x] 2.8 Tester le dashboard GPUI avec le ledger d'exemple et vérifier l'affichage correct
 
-## 3. Navigation et layout
+## 3. Navigation et layout (version simplifiée)
 
-- [ ] 3.1 Créer la barre de navigation GPUI (menu ou barre latérale)
-- [ ] 3.2 Implémenter l'ouverture de panels dockables
-- [ ] 3.3 Implémenter le redimensionnement des panels à la souris
-- [ ] 3.4 Créer la sauvegarde/restauration du layout dans `~/.config/RustPersonnalAccounting/layout.toml`
-- [ ] 3.5 Tester l'ouverture simultanée de Dashboard + un deuxième panel
+- [x] 3.1 Créer la barre de navigation GPUI (barre horizontale avec boutons)
+- [ ] 3.2 Implémenter l'ouverture de panels dockables (reporté — version complexe)
+- [ ] 3.3 Implémenter le redimensionnement des panels à la souris (reporté)
+- [ ] 3.4 Créer la sauvegarde/restauration du layout (reporté)
+- [ ] 3.5 Tester l'ouverture simultanée de Dashboard + un deuxième panel (reporté)
 
 ## 4. Migration des autres écrans (progressive)
 
