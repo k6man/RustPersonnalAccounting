@@ -139,15 +139,10 @@ fn run_tui(args: &[String]) -> Result<(), Box<dyn Error>> {
 
 /// Lance l'interface GPUI.
 fn run_gpui(_args: &[String]) -> Result<(), Box<dyn Error>> {
-    use gpui::{
-        App, Bounds, KeyBinding, WindowBounds, WindowOptions, actions, prelude::*, px, size,
-    };
-    use gpui_platform::application;
+    use gpui_kit::*;
     use rpa_gui::ui::gpui::views::main::MainView;
     use rpa_gui::worker::donnees_fraiches;
     use rpa_core::Snapshot;
-
-    actions!(rpa, [Quit]);
 
     // Charge le ledger d'exemple et construit les données
     let ledger_path = std::path::Path::new("examples/ledger/main.beancount");
@@ -157,31 +152,18 @@ fn run_gpui(_args: &[String]) -> Result<(), Box<dyn Error>> {
     let dashboard_data = (*ui_data).tableau_de_bord.clone();
     let journal_data = (*ui_data).journal.clone();
 
-    application().run(move |cx: &mut App| {
-        // Initialise le thème gpui-component
-        gpui_component::theme::init(cx);
-        
-        let bounds = Bounds::centered(None, size(px(1000.0), px(800.0)), cx);
-        let dash_data = dashboard_data.clone();
-        let jour_data = journal_data.clone();
-        cx.open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                ..Default::default()
-            },
-            move |_, cx| {
+    application()
+        .with_assets(assets::Assets)
+        .run(move |cx| {
+            init(cx);
+
+            let dash_data = dashboard_data.clone();
+            let jour_data = journal_data.clone();
+            open_window(WindowOptions::default(), cx, move |_, cx| {
                 cx.new(|_| MainView::new(dash_data.clone(), jour_data.clone()))
-            },
-        )
-        .detach_and_log_err(cx);
-        cx.on_window_closed(|cx, _window_id| {
-            cx.quit();
-        })
-        .detach();
-        cx.activate(true);
-        cx.on_action(|_: &Quit, cx| cx.quit());
-        cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
-    });
+            })
+            .detach_and_log_err(cx);
+        });
 
     Ok(())
 }

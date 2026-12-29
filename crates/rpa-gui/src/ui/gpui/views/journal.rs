@@ -2,10 +2,10 @@
 //!
 //! Affiche les transactions du ledger dans une table interactive.
 
-use gpui::{
+use gpui_kit::{
     div, rgb, Context, IntoElement, ParentElement, Render, SharedString, Styled, Window,
 };
-use gpui_component::table::{Table, TableBody, TableCell, TableHead, TableHeader, TableRow};
+use gpui_kit::component::table::{Table, TableBody, TableCell, TableHead, TableHeader, TableRow};
 
 use crate::viewmodel::{JournalData, LigneJournal};
 

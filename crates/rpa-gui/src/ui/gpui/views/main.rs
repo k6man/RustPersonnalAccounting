@@ -2,10 +2,10 @@
 //!
 //! Utilise TabBar de gpui-component pour la navigation par onglets.
 
-use gpui::{
+use gpui_kit::{
     div, rgb, AppContext, Context, IntoElement, ParentElement, Render, SharedString, Styled, Window,
 };
-use gpui_component::tab::{Tab, TabBar};
+use gpui_kit::component::tab::{Tab, TabBar};
 
 use crate::ui::gpui::views::dashboard::DashboardView;
 use crate::ui::gpui::views::journal::JournalView;
@@ -108,7 +108,7 @@ impl MainView {
     }
 
     /// Contenu de l'écran actif.
-    fn contenu(&self, _window: &mut Window, cx: &mut Context<Self>) -> gpui::AnyElement {
+    fn contenu(&self, _window: &mut Window, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         match self.ecran_actif {
             Ecran::TableauDeBord => {
                 let data = self.dashboard_data.clone();

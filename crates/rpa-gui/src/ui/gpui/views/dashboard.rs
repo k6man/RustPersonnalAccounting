@@ -4,12 +4,12 @@
 //! budget vs réel du mois et courbe du patrimoine.
 //! Utilise les composants gpui-component.
 
-use gpui::{
+use gpui_kit::{
     div, rgb, Context, IntoElement, ParentElement, Render, SharedString, Styled, Window,
 };
-use gpui_component::chart::LineChart;
-use gpui_component::progress::Progress;
-use gpui_component::table::{Table, TableBody, TableCell, TableHead, TableHeader, TableRow};
+use gpui_kit::component::chart::LineChart;
+use gpui_kit::component::progress::Progress;
+use gpui_kit::component::table::{Table, TableBody, TableCell, TableHead, TableHeader, TableRow};
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
 
@@ -31,7 +31,7 @@ impl DashboardView {
     }
 
     /// Couleur selon l'état d'une jauge.
-    fn couleur_jauge(etat: EtatJauge) -> gpui::Hsla {
+    fn couleur_jauge(etat: EtatJauge) -> gpui_kit::Hsla {
         match etat {
             EtatJauge::Ok => rgb(0x00ff00).into(),
             EtatJauge::Alerte => rgb(0xffaa00).into(),
@@ -40,7 +40,7 @@ impl DashboardView {
     }
 
     /// Carte d'affichage d'un solde de compte.
-    fn carte_solde(&self, label: &str, solde: &Option<Decimal>) -> gpui::Div {
+    fn carte_solde(&self, label: &str, solde: &Option<Decimal>) -> gpui_kit::Div {
         let texte = match solde {
             Some(m) => Self::fmt_eur(m),
             None => "—".to_string(),
@@ -68,7 +68,7 @@ impl DashboardView {
     }
 
     /// Jauge de plafond avec Progress gpui-component.
-    fn jauge_avec_progress(&self, jauge: &Jauge) -> gpui::Div {
+    fn jauge_avec_progress(&self, jauge: &Jauge) -> gpui_kit::Div {
         let pourcentage = if jauge.plafond.is_zero() {
             0.0
         } else {
@@ -104,7 +104,7 @@ impl DashboardView {
     }
 
     /// Courbe du patrimoine net.
-    fn courbe_patrimoine(&self) -> gpui::Div {
+    fn courbe_patrimoine(&self) -> gpui_kit::Div {
         if self.data.courbe.is_empty() {
             return div()
                 .p_3()
@@ -147,12 +147,12 @@ impl DashboardView {
                 LineChart::new(points)
                     .x(|(mois, _)| mois.clone())
                     .y(|(_, val)| *val)
-                    .stroke(gpui::Hsla::from(rgb(0x00ff88))),
+                    .stroke(gpui_kit::Hsla::from(rgb(0x00ff88))),
             )
     }
 
     /// Tableau budget vs réel.
-    fn tableau_budget(&self) -> gpui::Div {
+    fn tableau_budget(&self) -> gpui_kit::Div {
         let header_row = TableRow::new()
             .child(TableHead::new().child(SharedString::from("Poste")))
             .child(TableHead::new().child(SharedString::from("Budgété")))

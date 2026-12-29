@@ -81,9 +81,7 @@ notify = "8.2"
 # GUI.
 ratatui = "0.26"
 crossterm = "0.27"
-gpui = "0.3"
-gpui_platform = { version = "0.3", features = ["font-kit", "wayland", "x11"] }
-gpui-component = "1.2"
+gpui-kit = "1.2"
 tokio = { version = "1", features = ["process", "rt", "macros"] }
 
 [lints]
