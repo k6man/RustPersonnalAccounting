@@ -87,6 +87,8 @@ pub struct App {
     flash: Option<String>,
     /// Données du dashboard (chargées par le worker).
     dashboard_data: Option<DashboardData>,
+    /// Données du journal (chargées par le worker).
+    journal_data: Option<rpa_app::viewmodel::JournalData>,
     /// Données UI globales.
     ui_data: Option<std::sync::Arc<UiData>>,
 }
@@ -112,6 +114,7 @@ impl App {
             ledger_path,
             flash: None,
             dashboard_data: None,
+            journal_data: None,
             ui_data: None,
         }
     }
@@ -122,6 +125,7 @@ impl App {
             match outcome {
                 LoadOutcome::Pret(donnees) => {
                     self.dashboard_data = Some(donnees.tableau_de_bord.clone());
+                    self.journal_data = Some(donnees.journal.clone());
                     self.ui_data = Some(donnees);
                     self.flash = Some("Ledger chargé".to_string());
                 }
@@ -160,7 +164,9 @@ impl App {
             Onglet::TableauDeBord => {
                 crate::views::dashboard::render(ui, self.dashboard_data.as_ref())
             }
-            Onglet::Journal => crate::views::journal::render(ui),
+            Onglet::Journal => {
+                crate::views::journal::render(ui, self.journal_data.as_ref())
+            }
             Onglet::Saisie => crate::views::saisie::render(ui),
             Onglet::Budget => crate::views::budget::render(ui),
             Onglet::Rapports => crate::views::rapports::render(ui),
