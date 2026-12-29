@@ -9,6 +9,7 @@ use gpui_kit::component::tab::{Tab, TabBar};
 
 use crate::ui::gpui::views::dashboard::DashboardView;
 use crate::ui::gpui::views::journal::JournalView;
+use crate::ui::gpui::views::saisie::SaisieView;
 use crate::viewmodel::{DashboardData, JournalData};
 
 /// Écrans disponibles.
@@ -119,6 +120,10 @@ impl MainView {
                 let data = self.journal_data.clone();
                 let journal = cx.new(|_| JournalView::new(data));
                 journal.into_any_element()
+            }
+            Ecran::Saisie => {
+                let saisie = cx.new(|cx| SaisieView::new(_window, cx));
+                saisie.into_any_element()
             }
             _ => div()
                 .size_full()
