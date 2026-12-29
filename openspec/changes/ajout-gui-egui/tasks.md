@@ -2,23 +2,23 @@
 
 ## 1. Préparation : crate commune `rpa-app`
 
-- [ ] 1.1 Créer la crate `crates/rpa-app` avec `Cargo.toml` et `src/lib.rs` — vérifier que `cargo build -p rpa-app` réussit
-- [ ] 1.2 Extraire `worker.rs` de `rpa-gui/src/worker.rs` vers `rpa-app/src/worker.rs` en le render `pub` — vérifier que les imports dans `rpa-gui` sont mis à jour
-- [ ] 1.3 Extraire `viewmodel.rs` de `rpa-gui/src/viewmodel.rs` vers `rpa-app/src/viewmodel.rs` en le render `pub` — vérifier que les imports dans `rpa-gui` sont mis à jour
-- [ ] 1.4 Adapter `rpa-gui/Cargo.toml` pour dépendre de `rpa-app` (path dependency) — vérifier que `cargo build -p rpa-gui` réussit
-- [ ] 1.5 Adapter `rpa-gui/src/app.rs` et `rpa-gui/src/main.rs` pour importer depuis `rpa_app` au lieu de modules locaux — vérifier que `cargo test -p rpa-gui` passe
+- [x] 1.1 Créer la crate `crates/rpa-app` avec `Cargo.toml` et `src/lib.rs` — vérifier que `cargo build -p rpa-app` réussit
+- [x] 1.2 Extraire `worker.rs` de `rpa-gui/src/worker.rs` vers `rpa-app/src/worker.rs` en le render `pub` — vérifier que les imports dans `rpa-gui` sont mis à jour
+- [x] 1.3 Extraire `viewmodel.rs` de `rpa-gui/src/viewmodel.rs` vers `rpa-app/src/viewmodel.rs` en le render `pub` — vérifier que les imports dans `rpa-gui` sont mis à jour
+- [x] 1.4 Adapter `rpa-gui/Cargo.toml` pour dépendre de `rpa-app` (path dependency) — vérifier que `cargo build -p rpa-gui` réussit
+- [x] 1.5 Adapter `rpa-gui/src/app.rs` et `rpa-gui/src/main.rs` pour importer depuis `rpa_app` au lieu de modules locaux — vérifier que `cargo test -p rpa-gui` passe
 - [ ] 1.6 Exécuter `just check` et vérifier que tous les tests passent
 
 ## 2. Scaffold : crate `rpa-egui`
 
-- [ ] 2.1 Créer `crates/rpa-egui/Cargo.toml` avec les dépendances `egui`, `eframe`, `fs2`, `rpa-app`, `rpa-core`, `rpa-budget`, `rpa-git` — vérifier que `cargo build -p rpa-egui` réussit
-- [ ] 2.2 Ajouter `egui`, `eframe`, `fs2` aux `[workspace.dependencies]` du `Cargo.toml` racine — vérifier que `cargo build --workspace` réussit
-- [ ] 2.3 Créer `crates/rpa-egui/src/main.rs` avec un point d'entrée eframe minimal (fenêtre vide) — vérifier que `cargo run -p rpa-egui` ouvre une fenêtre
-- [ ] 2.4 Créer `crates/rpa-egui/src/app.rs` avec la structure de base (état, boucle egui) — vérifier que le code compile
-- [ ] 2.5 Créer `crates/rpa-egui/src/views/mod.rs` — vérifier que le module est déclaré
-- [ ] 2.6 Implémenter le **lock fichier** dans `app.rs` : acquire/release avant/après chaque écriture — vérifier que deux instances ne peuvent pas écrire simultanément
-- [ ] 2.7 Implémenter le **watcher notify** dans `app.rs` : surveillance du ledger avec rechargement auto — vérifier que les modifications externes déclenchent un reload
-- [ ] 2.8 Implémenter le **clic droit sur les onglets** : détecter le clic droit dans la barre d'onglets et lancer un nouveau processus `rpa-egui` avec `COMPTA_ECRAN=<onglet>` — vérifier que le clic droit lance bien une nouvelle instance
+- [x] 2.1 Créer `crates/rpa-egui/Cargo.toml` avec les dépendances `egui`, `eframe`, `fs2`, `rpa-app`, `rpa-core`, `rpa-budget`, `rpa-git` — vérifier que `cargo build -p rpa-egui` réussit
+- [x] 2.2 Ajouter `egui`, `eframe`, `fs2` aux `[workspace.dependencies]` du `Cargo.toml` racine — vérifier que `cargo build --workspace` réussit
+- [x] 2.3 Créer `crates/rpa-egui/src/main.rs` avec un point d'entrée eframe minimal (fenêtre vide) — vérifier que `cargo run -p rpa-egui` ouvre une fenêtre
+- [x] 2.4 Créer `crates/rpa-egui/src/app.rs` avec la structure de base (état, boucle egui) — vérifier que le code compile
+- [x] 2.5 Créer `crates/rpa-egui/src/views/mod.rs` — vérifier que le module est déclaré
+- [x] 2.6 Implémenter le **lock fichier** dans `app.rs` : acquire/release avant/après chaque écriture — vérifier que deux instances ne peuvent pas écrire simultanément
+- [x] 2.7 Implémenter le **watcher notify** dans `app.rs` : surveillance du ledger avec rechargement auto — vérifier que les modifications externes déclenchent un reload
+- [x] 2.8 Implémenter le **clic droit sur les onglets** : détecter le clic droit dans la barre d'onglets et lancer un nouveau processus `rpa-egui` avec `COMPTA_ECRAN=<onglet>` — vérifier que le clic droit lance bien une nouvelle instance
 - [ ] 2.9 Exécuter `just check` et vérifier que tous les tests passent
 
 ## 3. Portage vue par vue

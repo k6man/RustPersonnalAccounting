@@ -19,6 +19,7 @@ rustledger-budget.workspace = true
 rpa-core = { path = "../rpa-core" }
 rpa-budget = { path = "../rpa-budget" }
 rpa-git = { path = "../rpa-git" }
+rpa-app = { path = "../rpa-app" }
 rust_decimal.workspace = true
 rust_decimal_macros.workspace = true
 jiff.workspace = true

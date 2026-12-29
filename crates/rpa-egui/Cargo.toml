@@ -1,0 +1,32 @@
+[package]
+name = "rpa-egui"
+description = "Application de comptabilité du foyer (GUI egui/eframe)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "rpa-egui"
+path = "src/main.rs"
+
+[dependencies]
+egui.workspace = true
+eframe.workspace = true
+fs2.workspace = true
+rpa-app = { path = "../rpa-app" }
+rpa-core = { path = "../rpa-core" }
+rpa-budget = { path = "../rpa-budget" }
+rpa-git = { path = "../rpa-git" }
+rustledger-core.workspace = true
+rust_decimal.workspace = true
+jiff.workspace = true
+notify.workspace = true
+serde.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+git2.workspace = true
+
+[lints]
+workspace = true

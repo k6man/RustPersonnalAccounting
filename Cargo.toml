@@ -33,6 +33,8 @@ members = [
   "crates/rpa-budget",
   "crates/rpa-git",
   "crates/rpa-gui",
+  "crates/rpa-app",
+  "crates/rpa-egui",
 ]
 
 [workspace.package]
@@ -82,6 +84,9 @@ notify = "8.2"
 ratatui = "0.26"
 crossterm = "0.27"
 tokio = { version = "1", features = ["process", "rt", "macros"] }
+egui = "0.38"
+eframe = { version = "0.38", default-features = false, features = ["glow"] }
+fs2 = "0.4"
 
 [lints]
 workspace = true

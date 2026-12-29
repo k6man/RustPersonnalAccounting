@@ -1,0 +1,25 @@
+[package]
+name = "rpa-app"
+description = "Couche applicative partagée (worker, viewmodel) entre les UIs TUI et GUI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rpa-core = { path = "../rpa-core" }
+rpa-budget = { path = "../rpa-budget" }
+rpa-git = { path = "../rpa-git" }
+rustledger-core.workspace = true
+rustledger-budget.workspace = true
+rust_decimal.workspace = true
+jiff.workspace = true
+notify.workspace = true
+serde.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+git2.workspace = true
+
+[lints]
+workspace = true

@@ -16,8 +16,10 @@ pub mod budget;
 pub mod config;
 pub mod filters;
 pub mod fmt;
-pub mod saisie;
-pub mod viewmodel;
 pub mod views;
 pub mod widgets;
-pub mod worker;
+
+// Ré-exports depuis rpa-app (crate commune)
+pub use rpa_app::saisie;
+pub use rpa_app::viewmodel;
+pub use rpa_app::worker;
