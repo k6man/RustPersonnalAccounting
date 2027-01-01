@@ -465,11 +465,31 @@ impl App {
             return false;
         }
 
+        // Ctrl+1..9 et F1..F9 : changement d'écran direct, prioritaire sur
+        // tout (marche aussi depuis un formulaire et depuis l'overlay de saisie).
+        if key.modifiers.contains(KeyModifiers::CONTROL)
+            && let KeyCode::Char(c) = key.code
+            && let Some(digit) = c.to_digit(10)
+            && (1..=9).contains(&digit)
+        {
+            let index = (digit - 1) as usize;
+            if index < Onglet::TOUS.len() {
+                self.changer_ecran(index);
+            }
+            return false;
+        }
+        if let KeyCode::F(n) = key.code {
+            // F1..F9 → écrans 1..9 (F10+ ignoré).
+            let index = usize::from(n).saturating_sub(1);
+            if index < Onglet::TOUS.len() {
+                self.changer_ecran(index);
+            }
+            return false;
+        }
+
         // Overlay de saisie dans le Journal : quand il est ouvert, toutes les
-        // touches vont à l'overlay (sauf Ctrl+1..9/F1..F9 qui changent d'écran).
+        // touches vont à l'overlay (sauf Ctrl+1..9/F1..F9 déjà traités).
         if self.overlay_saisie.is_some() {
-            // Ctrl+1..9/F1..F9 sont traités plus bas (changement d'écran).
-            // Esc annule l'overlay, Entrée sur Postings enregistre.
             let action = {
                 let overlay = self.overlay_saisie.as_mut().unwrap();
                 overlay.on_key(
@@ -493,28 +513,6 @@ impl App {
                     self.saisie_en_vol = false;
                 }
                 Some(crate::views::saisie::Action::Aucun) | None => {}
-            }
-            return false;
-        }
-
-        // Ctrl+1..9 et F1..F9 : changement d'écran direct, prioritaire sur
-        // tout (marche aussi depuis un formulaire).
-        if key.modifiers.contains(KeyModifiers::CONTROL)
-            && let KeyCode::Char(c) = key.code
-            && let Some(digit) = c.to_digit(10)
-            && (1..=9).contains(&digit)
-        {
-            let index = (digit - 1) as usize;
-            if index < Onglet::TOUS.len() {
-                self.changer_ecran(index);
-            }
-            return false;
-        }
-        if let KeyCode::F(n) = key.code {
-            // F1..F9 → écrans 1..9 (F10+ ignoré).
-            let index = usize::from(n).saturating_sub(1);
-            if index < Onglet::TOUS.len() {
-                self.changer_ecran(index);
             }
             return false;
         }
