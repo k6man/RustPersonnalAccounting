@@ -148,26 +148,26 @@ par défaut depuis la configuration. Les champs Tags et Liens sont repliables vi
 - **WHEN** l'utilisateur actionne « Enregistrer » (Entrée sur le champ Postings)
 - **THEN** la transaction est écrite et l'overlay se ferme, retour au Journal
 
-### Requirement: Filtres repliables
-Le système SHALL afficher la barre de filtres repliée par défaut dans l'onglet Journal,
-déployée par la touche `/`, repliée par `Esc` ou un clic extérieur. Quand un filtre est actif
-et que la barre est repliée, un badge « FILTRE ACTIF » MUST être affiché à côté du résumé
-du nombre de transactions.
+### Requirement: Filtres en overlay
+Le système SHALL afficher les filtres dans une overlay modale (popup centré) ouverte par la
+touche `/` dans l'onglet Journal. L'overlay MUST se fermer sur `Esc` ou un clic extérieur.
+Les filtres restent appliqués même quand l'overlay est fermé. Quand un filtre est actif,
+un badge « FILTRE ACTIF » MUST être affiché à côté du résumé du nombre de transactions.
 
-#### Scenario: Barre repliée par défaut
-- **WHEN** l'utilisateur ouvre l'onglet Journal
-- **THEN** la barre de filtres est repliée (1 ligne au lieu de 5)
-
-#### Scenario: Déploiement des filtres
+#### Scenario: Ouverture de l'overlay de filtres
 - **WHEN** l'utilisateur presse `/` dans l'onglet Journal
-- **THEN** la barre de filtres se déploie avec tous les champs de filtrage
+- **THEN** un overlay modale affiche tous les champs de filtrage
 
-#### Scenario: Repli par Échap
-- **WHEN** la barre de filtres est déployée et que l'utilisateur presse `Esc`
-- **THEN** la barre de filtres se replie sans changer d'écran
+#### Scenario: Fermeture par Échap
+- **WHEN** l'overlay de filtres est affiché et que l'utilisateur presse `Esc`
+- **THEN** l'overlay se ferme sans changer d'écran
+
+#### Scenario: Filtres appliqués hors overlay
+- **WHEN** un filtre est défini et que l'overlay est fermé
+- **THEN** les transactions sont filtrées selon les critères définis
 
 #### Scenario: Badge filtre actif
-- **WHEN** un filtre est actif et que la barre est repliée
+- **WHEN** un filtre est actif
 - **THEN** le badge « FILTRE ACTIF » est affiché à côté du résumé
 
 ### Requirement: Hints clavier au lieu des boutons
