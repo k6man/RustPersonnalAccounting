@@ -282,11 +282,20 @@ pub fn on_key(
     let (debut, fin) = etat.pagination.tranche(nb_lignes);
     let nb_lignes_page = fin - debut;
 
+    // Si l'overlay de filtres est ouvert, initialiser l'édition du premier champ.
+    if etat.filtres_overlay && etat.champ_filtre_actif.is_none() {
+        etat.champ_filtre_actif = Some(ChampFiltre::Texte);
+    }
+
     // Si un champ de filtre est en édition, on capture toutes les touches pour ce champ.
     if let Some(champ) = etat.champ_filtre_actif {
         return match key.code {
             crossterm::event::KeyCode::Esc => {
                 etat.champ_filtre_actif = None;
+                // Si l'overlay est ouvert, le fermer aussi.
+                if etat.filtres_overlay {
+                    etat.filtres_overlay = false;
+                }
                 None
             }
             crossterm::event::KeyCode::Tab => {
