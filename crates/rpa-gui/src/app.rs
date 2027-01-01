@@ -1255,11 +1255,12 @@ impl App {
     /// Overlay de saisie dans le Journal (touche `n`). Affiche le formulaire
     /// de saisie en overlay par-dessus le contenu.
     fn dessine_overlay_saisie(&mut self, f: &mut Frame, area: ratatui::layout::Rect) {
-        let Some(donnees) = self.donnees.as_ref() else {
+        // Le formulaire n'a pas besoin des comptes/payees au rendu
+        // (la completion est calculée dans `on_key`) : on vérifie seulement
+        // que les données sont chargées.
+        if self.donnees.is_none() {
             return;
-        };
-        let comptes = donnees.comptes.clone();
-        let payees = donnees.payees.clone();
+        }
         let Some(overlay) = self.overlay_saisie.as_mut() else {
             return;
         };
@@ -1280,14 +1281,7 @@ impl App {
 
         // Dessiner le formulaire de saisie dans la zone interne de l'overlay.
         let mut zones_locales: Vec<(Rect, ActionClique)> = Vec::new();
-        crate::views::saisie::afficher(
-            f,
-            zone_interne,
-            overlay,
-            &comptes,
-            &payees,
-            &mut zones_locales,
-        );
+        crate::views::saisie::afficher(f, zone_interne, overlay, &mut zones_locales);
         // Propager les zones cliquables.
         for (rect, action) in zones_locales {
             self.zones_cliquables.push((rect, action));
@@ -1492,13 +1486,11 @@ impl App {
                 );
             }
             Onglet::Configuration => {
-                let comptes = donnees.comptes.clone();
                 configuration::afficher(
                     f,
                     area,
                     &mut self.configuration,
                     &self.config,
-                    &comptes,
                     &mut self.zones_cliquables,
                 );
             }

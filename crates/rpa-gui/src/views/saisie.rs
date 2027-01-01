@@ -603,8 +603,6 @@ pub fn afficher(
     f: &mut Frame,
     area: Rect,
     etat: &mut UiState,
-    _comptes: &[InfoCompte],
-    _payees: &[(String, usize)],
     zones_cliquables: &mut Vec<(Rect, ActionClique)>,
 ) -> Option<Action> {
     let hauteur_formulaire = if etat.tags_liens_replies { 4 } else { 6 };

@@ -33,7 +33,7 @@ Légende : 🔴 bloquant · 🟠 important · 🟡 mineur · ℹ️ info / dette
 | I3 | `views/journal.rs:123-127`, `app.rs` (`on_key`, `on_mouse`), `filters.rs:77` | **Filtrage du ledger entier à chaque frame, calculé 3 fois** (vue, clavier, molette/clic), avec `to_lowercase()` par ligne par champ — amplifié par le redraw ~10 fps de `App::run` (`poll(100ms)`). Factoriser : calculer une fois et passer le résultat. |
 | I4 | `views/budget.rs:662` (`arbre`) | **Reconstruction de l'arbre budgétaire à chaque frame** (`arbre()` + `somme_sous_arbre`, O(n²·profondeur) avec allocations) pour n'afficher qu'un nombre. À pré-calculer (viewmodel ou au changement d'état). Même principe : map `occurrences` (`budget.rs:435-438`). |
 | I5 | `views/saisie.rs:788` | **Validation recalculée à chaque frame** (`residus()` + `erreurs()` : parse des montants à chaque rendu). Coût faible mais même pattern que I3/I4. |
-| I6 | `app.rs:1222-1223`, `:1456` | **Clones inutiles dans le draw** : `comptes.clone()` / `payees.clone()` à chaque frame de l'overlay de saisie et de la Configuration, alors que `views/saisie.rs:606` ignore ces params (`_comptes`, `_payees`). |
+| I6 | `app.rs:1222-1223`, `:1456` | **Clones inutiles dans le draw** : `comptes.clone()` / `payees.clone()` à chaque frame de l'overlay de saisie et de la Configuration, alors que `views/saisie.rs:606` ignore ces params (`_comptes`, `_payees`). ✅ **CORRIGÉ** : clones et params morts retirés (`saisie::afficher`, `configuration::afficher`, 8 sites d'appel mis à jour). |
 | I7 | `views/import.rs:673` | **En-tête sous-dimensionné** : `Length(6)` (inner = 4 lignes) pour `render_entete` qui empile jusqu'à 5 lignes → la ligne « Options : [x] Détection doublons… » est clippée en cas nominal. Il faut `Length(7)`. ✅ **CORRIGÉ** : hauteur dynamique (3 lignes + profil + résolution + 2 bordures). |
 | I8 | `views/import.rs:676-677` | **Bande avertissements et barre d'aide tronquées** : `Length(3)` → inner = 1 ligne pour erreur + plusieurs avertissements, et ~190 caractères de spans d'aide pour ~118 col disponibles à 120 col (Esc, `r`… invisibles). ✅ **CORRIGÉ** : bande messages dimensionnée sur le nombre de lignes (message + avertissements + bordures) ; barre d'aide à 4 lignes (2 intérieures, le `Wrap` existant fait le reste). |
 | I9 | `views/import.rs:388-395` | **Annulation factice et message trompeur** : Esc pendant `en_chargement` pose `derniere_erreur = "import annulé"` puis `app.rs` exécute `reset_apres_ecriture()` qui **efface cette erreur** ; la commande worker n'est pas annulée — la preview arrivera quand même. |
@@ -135,7 +135,7 @@ Légende : 🔴 bloquant · 🟠 important · 🟡 mineur · ℹ️ info / dette
 | M56 | `widgets/text_input.rs:154-164` | `delete_forward` alambiqué : `char_indices().next()` renvoie toujours `(0, c)`, donc `end = cursor` toujours ; `self.value.remove(self.cursor);` seul suffirait. |
 | M57 | `widgets/text_input.rs` `ligne_avec_curseur` | Ne tronque jamais (`max_width` ignoré ici) : une valeur plus longue que l'aire clippe et **le curseur sort visuellement de l'écran** — pas de scroll horizontal (limite connue, à assumer ou traiter). |
 | M58 | `views/dashboard.rs:136,154` | `EtatJauge::fraction(&EtatJauge::Ok, ...)` passe un `self` factice (la méthode ignore `self`) puis `(fraction * 100.0) as u32` : calcul `f64` + cast `as` dans la vue. Troncature `{:<22}`/`{:>10}` = chars, pas colonnes (casse avec noms de comptes larges). |
-| M59 | `views/saisie.rs:606` | Params `_comptes`/`_payees` de `afficher` inutilisés (completion calculée dans `on_key`) : params morts à retirer. |
+| M59 | `views/saisie.rs:606` | Params `_comptes`/`_payees` de `afficher` inutilisés (completion calculée dans `on_key`) : params morts à retirer. ✅ **CORRIGÉ** (voir I6). |
 | M60 | `views/saisie.rs` (Enter sur Postings) | `Enter` envoie même avec des erreurs de forme visibles ; le « ✓ prête à enregistrer » de la bande « Avis » n'est pas une condition d'envoi (le writer refuse ensuite — UX acceptable mais à assumer). |
 | M61 | `app.rs` `zones_onglets` | Suppose les libellés ASCII (« nombre de caractères = largeur d'affichage ») : correct pour « Épargne / Allocations » (É = largeur 1), fragile si un libellé large apparaît. |
 | M62 | `worker.rs:533` (`localiser`) | `Some(p.as_str().to_string()) == empreinte.tiers` alloue une `String` par comparaison dans la recherche linéaire (thread worker, acceptable). |
@@ -184,7 +184,7 @@ Légende : 🔴 bloquant · 🟠 important · 🟡 mineur · ℹ️ info / dette
 4. **B4/B5** ✅ **fait** — recalibrer les `Length` de Rapports (5/15)
 5. **I1** ✅ **fait** — dashboard : `chunks[index_budget]` dans l'état vide
 6. **I2** ✅ **fait** — intercepter la souris quand un overlay/modale est ouvert
-7. **I3/I4/I5/I6** — sortir les recalculs du draw (filtrage journal factorisé, `arbre()`, validation, clones)
+7. **I6** ✅ **fait** (clones/params morts) — **I3/I4/I5/I15** restent : sortir les recalculs du draw (filtrage journal factorisé, `arbre()`, validation, redraw)
 8. **I11** ✅ **fait** — off-by-one `aide.rs` (+1 ligne)
 9. **I7/I8** ✅ **fait** — recalibrer les `Length` d'Import (7, avertissements, aide)
 10. **M46/M47/M48/M49/M50** ✅ **fait** — aligner chaque `raccourcis()` sur le `on_key` réel + signatures mortes (I10 : aide corrigée, défilement heatmap à spécifier)

@@ -15,7 +15,6 @@ use ratatui::{
 
 use crate::app::ActionClique;
 use crate::config::Config;
-use crate::viewmodel::InfoCompte;
 use crate::widgets::text_input::TextInput;
 
 /// Champ actuellement sélectionné dans le formulaire de configuration.
@@ -174,7 +173,6 @@ pub fn afficher(
     area: Rect,
     etat: &mut UiState,
     config: &Config,
-    _comptes: &[InfoCompte],
     _zones_cliquables: &mut Vec<(Rect, ActionClique)>,
 ) {
     let chunks = Layout::default()

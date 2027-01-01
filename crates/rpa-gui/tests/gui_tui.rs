@@ -1353,14 +1353,7 @@ fn saisie_rendu_edition_posting_ne_panique_pas() {
     }
 
     render_safe(buffer_rect(), |frame| {
-        saisie::afficher(
-            frame,
-            buffer_rect(),
-            &mut etat,
-            &donnees.comptes,
-            &donnees.payees,
-            &mut Vec::new(),
-        );
+        saisie::afficher(frame, buffer_rect(), &mut etat, &mut Vec::new());
     });
 }
 
@@ -1412,18 +1405,10 @@ fn saisie_valide_et_annule() {
 
 #[test]
 fn saisie_render_ne_panique_pas() {
-    let donnees = donnees_test();
     let mut etat = saisie::UiState::nouveau("2026-03-15".parse().unwrap());
 
     render_safe(buffer_rect(), |frame| {
-        saisie::afficher(
-            frame,
-            buffer_rect(),
-            &mut etat,
-            &donnees.comptes,
-            &donnees.payees,
-            &mut Vec::new(),
-        );
+        saisie::afficher(frame, buffer_rect(), &mut etat, &mut Vec::new());
     });
 }
 
@@ -3594,7 +3579,7 @@ fn saisie_rendu_liste_de_suggestions() {
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
     terminal
         .draw(|frame| {
-            saisie::afficher(frame, area, &mut etat, &[], &[], &mut Vec::new());
+            saisie::afficher(frame, area, &mut etat, &mut Vec::new());
         })
         .unwrap();
     let texte: String = terminal
@@ -3949,7 +3934,7 @@ fn overlay_saisie_s_ouvre_sur_n() {
             // Dessiner le formulaire de saisie dans une zone.
             let zone = Rect::new(10, 5, 100, 30);
             let mut zones = Vec::new();
-            rpa_gui::views::saisie::afficher(frame, zone, &mut overlay, &[], &[], &mut zones);
+            rpa_gui::views::saisie::afficher(frame, zone, &mut overlay, &mut zones);
         })
         .unwrap();
 
@@ -3979,7 +3964,7 @@ fn overlay_saisie_flag_a_droite_de_date() {
         .draw(|frame| {
             let zone = Rect::new(10, 5, 100, 30);
             let mut zones = Vec::new();
-            rpa_gui::views::saisie::afficher(frame, zone, &mut overlay, &[], &[], &mut zones);
+            rpa_gui::views::saisie::afficher(frame, zone, &mut overlay, &mut zones);
         })
         .unwrap();
 
@@ -4012,7 +3997,7 @@ fn overlay_saisie_tags_liens_repliables() {
         .draw(|frame| {
             let zone = Rect::new(10, 5, 100, 30);
             let mut zones = Vec::new();
-            rpa_gui::views::saisie::afficher(frame, zone, &mut overlay, &[], &[], &mut zones);
+            rpa_gui::views::saisie::afficher(frame, zone, &mut overlay, &mut zones);
         })
         .unwrap();
 
@@ -4046,14 +4031,7 @@ fn configuration_onglet_rendu() {
     terminal
         .draw(|frame| {
             let mut zones = Vec::new();
-            rpa_gui::views::configuration::afficher(
-                frame,
-                area,
-                &mut etat,
-                &config,
-                &[],
-                &mut zones,
-            );
+            rpa_gui::views::configuration::afficher(frame, area, &mut etat, &config, &mut zones);
         })
         .unwrap();
 
