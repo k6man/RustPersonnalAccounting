@@ -2,9 +2,9 @@
 
 ## 1. Vérification du change (phase apply)
 
-- [ ] 1.1 Revalider la forme du change et des specs après toute retouche :
+- [x] 1.1 Revalider la forme du change et des specs après toute retouche :
   `openspec validate --all --strict` doit passer sans erreur (14 items attendus).
-- [ ] 1.2 Vérifier la traçabilité spec → test après fusion des deltas :
+- [x] 1.2 Vérifier la traçabilité spec → test après fusion des deltas :
   `just verifier-specs` doit passer — les noms de scenarios étant inchangés,
   les 278 marqueurs `// spec:` existants restent valides (0 scenario sans
   marqueur, 0 marqueur orphelin).

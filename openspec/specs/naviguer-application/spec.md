@@ -7,7 +7,7 @@ Se déplacer dans l'application plein écran au clavier et à la souris, et rece
 
 ### Requirement: Écran unique à onglets
 Le système SHALL proposer neuf écrans — Tableau de bord, Journal, Budget, Rapports,
-Graphiques, Git, Import, Épargne / Allocations, Configuration — accessibles par Ctrl+1..9 ou F1..F9 et par clic sur
+Graphiques, Git, Import, Épargne / Allocations, Configuration — accessibles par F1..F9 et par clic sur
 la barre du haut.
 
 #### Scenario: Changement d'écran
@@ -15,7 +15,7 @@ la barre du haut.
 - **THEN** l'écran Budget devient actif
 
 #### Scenario: Dernier écran
-- **WHEN** l'utilisateur presse Ctrl+9 ou F9
+- **WHEN** l'utilisateur presse F9
 - **THEN** l'écran Configuration devient actif
 
 #### Scenario: Onglet Saisie supprimé
@@ -31,7 +31,7 @@ Le système SHALL ramener au Tableau de bord sur Esc ; seuls `q` et Ctrl+C quitt
 
 ### Requirement: Routage clavier par priorité
 Le système SHALL router les touches dans l'ordre : modale de confirmation, overlay d'aide,
-Ctrl+1..9/F1..F9, écran actif, commandes globales. `q` et Ctrl+C priment sauf saisie de texte
+F1..F9, écran actif, commandes globales. `q` et Ctrl+C priment sauf saisie de texte
 active. La touche `?` ouvre l'overlay d'aide contextuelle hors champ texte.
 
 #### Scenario: Lettre tapée dans un champ
@@ -86,11 +86,11 @@ affichée jusqu'à ce qu'un autre message la remplace.
 
 ### Requirement: Barre d'aide permanente
 Le système SHALL afficher en bas d'écran, hors flash, une barre d'aide citant les neuf écrans
-(`Ctrl+1..9` / `F1..F9`), `Esc` pour revenir au tableau de bord et `q` pour quitter.
+(`F1..F9`), `Esc` pour revenir au tableau de bord et `q` pour quitter.
 
 #### Scenario: Aide affichée
 - **WHEN** aucun flash ni échec n'occupe la ligne de pied
-- **THEN** la barre d'aide mentionne `Ctrl+1..9` et `F1..F9`
+- **THEN** la barre d'aide mentionne `F1..F9`
 
 ### Requirement: Restauration du terminal
 Le système SHALL restaurer le terminal — mode cooked, écran principal, curseur visible et capture

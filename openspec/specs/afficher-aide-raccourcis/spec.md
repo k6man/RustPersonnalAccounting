@@ -27,7 +27,7 @@ Global). L'overlay MUST se fermer sur `?` ou `Esc`.
 #### Scenario: Contenu contextuel
 - **WHEN** l'utilisateur ouvre l'aide sur l'onglet Journal
 - **THEN** la liste affiche les raccourcis spécifiques au Journal (Entrée, Suppr, n, /, r)
-- **AND** les raccourcis globaux (Esc, q, ?, Ctrl+1..9)
+- **AND** les raccourcis globaux (Esc, q, ?, F1..F9)
 
 #### Scenario: Contenu contextuel Budget
 - **WHEN** l'utilisateur ouvre l'aide sur l'onglet Budget
