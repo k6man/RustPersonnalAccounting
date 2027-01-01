@@ -465,19 +465,8 @@ impl App {
             return false;
         }
 
-        // Ctrl+1..9 et F1..F9 : changement d'écran direct, prioritaire sur
+        // F1..F9 : changement d'écran direct, prioritaire sur
         // tout (marche aussi depuis un formulaire et depuis l'overlay de saisie).
-        if key.modifiers.contains(KeyModifiers::CONTROL)
-            && let KeyCode::Char(c) = key.code
-            && let Some(digit) = c.to_digit(10)
-            && (1..=9).contains(&digit)
-        {
-            let index = (digit - 1) as usize;
-            if index < Onglet::TOUS.len() {
-                self.changer_ecran(index);
-            }
-            return false;
-        }
         if let KeyCode::F(n) = key.code {
             // F1..F9 → écrans 1..9 (F10+ ignoré).
             let index = usize::from(n).saturating_sub(1);
@@ -2079,11 +2068,6 @@ mod tests {
         let mut app = app_test();
         app.ecran_actif = 0;
         let quitte = app.on_key(touche(KeyCode::F(9)));
-        assert!(!quitte);
-        assert_eq!(app.ecran_actif, Onglet::Configuration.index());
-
-        app.ecran_actif = 0;
-        let quitte = app.on_key(KeyEvent::new(KeyCode::Char('9'), KeyModifiers::CONTROL));
         assert!(!quitte);
         assert_eq!(app.ecran_actif, Onglet::Configuration.index());
     }
