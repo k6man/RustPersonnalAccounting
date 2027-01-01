@@ -3829,6 +3829,10 @@ fn test_raccourcis_globaux_contient_essentiels() {
     );
     assert!(globaux.iter().any(|r| r.touche == "q"), "doit contenir q");
     assert!(globaux.iter().any(|r| r.touche == "?"), "doit contenir ?");
+    assert!(
+        globaux.iter().any(|r| r.touche == "F1..F9"),
+        "doit contenir F1..F9"
+    );
 }
 
 #[test]

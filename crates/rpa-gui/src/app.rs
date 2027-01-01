@@ -1566,8 +1566,9 @@ impl App {
         } else {
             // Barre d'aide permanente : la découvrabilité des commandes
             // globales ne coûte qu'une ligne.
-            let aide = Paragraph::new(" Esc : dashboard · q : quitter · ? : aide")
-                .style(Style::default().fg(Color::DarkGray));
+            let aide =
+                Paragraph::new(" F1..F9 : écrans · Esc : dashboard · q : quitter · ? : aide")
+                    .style(Style::default().fg(Color::DarkGray));
             f.render_widget(aide, area);
         }
     }
@@ -2089,6 +2090,7 @@ mod tests {
         assert!(texte.contains("Esc"), "buffer : {texte:?}");
         assert!(texte.contains("q"), "buffer : {texte:?}");
         assert!(texte.contains("?"), "buffer : {texte:?}");
+        assert!(texte.contains("F1..F9"), "buffer : {texte:?}");
     }
 
     /// Rend l'app dans un terminal de test et renvoie le texte du tampon.

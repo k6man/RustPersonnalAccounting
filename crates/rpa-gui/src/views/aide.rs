@@ -71,6 +71,7 @@ pub fn raccourcis_globaux() -> Vec<Raccourci> {
         Raccourci::new("Esc", "Retour au tableau de bord", Categorie::Global),
         Raccourci::new("q", "Quitter l'application", Categorie::Global),
         Raccourci::new("?", "Afficher/fermer cette aide", Categorie::Global),
+        Raccourci::new("F1..F9", "Changer d'onglet", Categorie::Global),
     ]
 }
 
