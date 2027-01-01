@@ -28,20 +28,25 @@ pub fn afficher(
     donnees: &RapportsData,
     _zones_cliquables: &mut Vec<(Rect, ActionClique)>,
 ) {
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(4),  // synthèse
-            Constraint::Min(10),    // heatmap catégories × mois
-            Constraint::Length(14), // comparaison N vs N−1
-            Constraint::Min(6),     // dépenses / revenus par mois
-        ])
-        .split(area);
-
-    // 1. Synthèse de l'année.
+    // 1. Synthèse de l'année. Les montants sont calculés avant le layout pour
+    // dimensionner la zone : 3 lignes + le taux d'épargne éventuel, plus les
+    // 2 bordures du bloc.
     let revenus = donnees.revenus_annee();
     let depenses = donnees.depenses_annee();
     let epargne = donnees.epargne_annee();
+    let taux = donnees.taux_epargne();
+
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            // Synthèse : 5 lignes sans taux, 6 avec (3 ou 4 items + 2 bordures).
+            Constraint::Length(if taux.is_some() { 6 } else { 5 }),
+            Constraint::Min(10), // heatmap catégories × mois
+            // Comparaison : 12 mois + 1 en-tête + 2 bordures = 15 lignes.
+            Constraint::Length(15),
+            Constraint::Min(6), // dépenses / revenus par mois
+        ])
+        .split(area);
 
     let mut synthese = vec![
         ListItem::new(format!("  Revenus       : {}", eur(revenus))),
@@ -50,7 +55,7 @@ pub fn afficher(
     ];
     // Sans revenu, le taux n'a pas de sens : la ligne disparaît (spec
     // analyser-annee/Taux d'épargne) au lieu d'afficher 0,0 %.
-    if let Some(taux) = donnees.taux_epargne() {
+    if let Some(taux) = taux {
         synthese.push(ListItem::new(format!(
             "  Taux d'épargne: {:.1} %",
             (taux * Decimal::from(100)).try_into().unwrap_or(0.0)

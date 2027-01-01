@@ -248,6 +248,10 @@ impl App {
             app.cmd_tx.send(Command::GitStatut).ok();
         }
 
+        if app.ecran_actif == Onglet::Import.index() {
+            app.charger_profils_import();
+        }
+
         app
     }
 
@@ -395,7 +399,19 @@ impl App {
                 self.flash = None;
                 self.cmd_tx.send(Command::LoadAllocations).ok();
             }
+            Onglet::Import => {
+                // Profils lus à l'entrée de l'onglet, jamais dans le draw.
+                self.charger_profils_import();
+            }
             _ => {}
+        }
+    }
+
+    /// Charge les profils d'import une fois à l'entrée de l'onglet Import.
+    /// I/O hors du chemin de dessin ; la touche `r` force un rechargement.
+    fn charger_profils_import(&mut self) {
+        if !self.import.profils_charges {
+            self.import.charger_profils(&self.main);
         }
     }
 
@@ -423,6 +439,12 @@ impl App {
                 self.import.correction.is_some() || self.import.champ_fichier.focused
             }
             Some(Onglet::EpargneAllocations) => self.epargne_allocations.edition.is_some(),
+            Some(Onglet::Configuration) => {
+                // Les champs texte du formulaire consomment toutes les
+                // touches (`q`, `?` y sont du texte) ; seul le champ
+                // Rollover, sans saisie, laisse les touches globales.
+                self.configuration.champ_actif != configuration::Champ::Rollover
+            }
             _ => false,
         }
     }
@@ -1500,7 +1522,7 @@ impl App {
                 }
             },
             Onglet::Import => {
-                import::render(f, &mut self.import, &self.main, area);
+                import::render(f, &mut self.import, area);
             }
             Onglet::EpargneAllocations => {
                 let allocations = donnees.allocations.as_ref();
@@ -1973,6 +1995,39 @@ mod tests {
             "le champ message capture q"
         );
         assert_eq!(app.git.message.value, "q", "q est saisi dans le message");
+    }
+
+    #[test]
+    fn q_dans_un_champ_de_configuration_reste_du_texte() {
+        let mut app = app_test();
+        app.ecran_actif = Onglet::Configuration.index();
+        app.configuration.champ_actif = configuration::Champ::CheminLedger;
+
+        assert!(!app.on_key(touche(KeyCode::Char('q'))), "q ne quitte pas");
+        assert_eq!(
+            app.configuration.input_chemin.value, "q",
+            "q est saisi dans le champ chemin"
+        );
+
+        // « ? » aussi : il ne doit pas ouvrir l'overlay d'aide.
+        assert!(!app.on_key(touche(KeyCode::Char('?'))));
+        assert!(!app.aide_overlay, "l'overlay d'aide ne s'ouvre pas");
+        assert!(
+            app.configuration.input_chemin.value.contains('?'),
+            "? est saisi dans le champ"
+        );
+    }
+
+    #[test]
+    fn q_quitte_depuis_configuration_hors_champ_texte() {
+        let mut app = app_test();
+        app.ecran_actif = Onglet::Configuration.index();
+        app.configuration.champ_actif = configuration::Champ::Rollover;
+
+        assert!(
+            app.on_key(touche(KeyCode::Char('q'))),
+            "q quitte quand aucun champ texte n'est actif (Rollover)"
+        );
     }
 
     #[test]

@@ -174,11 +174,14 @@ impl TextInput {
     /// Déplace le curseur d'un caractère vers l'arrière.
     pub fn move_backward(&mut self) {
         if self.cursor > 0 {
-            let byte_before = self.cursor - 1;
-            self.cursor = self.value[..byte_before]
-                .char_indices()
-                .next_back()
-                .map_or(0, |(i, _)| i);
+            // Repart de l'octet avant le curseur et remonte jusqu'au début du
+            // caractère UTF-8 qui le contient : `cursor - 1` peut tomber au
+            // milieu d'un caractère multi-octets (accentué, €…).
+            let mut start = self.cursor - 1;
+            while start > 0 && !self.value.is_char_boundary(start) {
+                start -= 1;
+            }
+            self.cursor = start;
         }
     }
 

@@ -261,6 +261,29 @@ fn text_input_fleche_droite_avance_d_un_caractere() {
     assert_eq!(input.value, "Café");
 }
 
+#[test]
+fn text_input_fleche_gauche_recule_d_un_caractere_unicode() {
+    // Non-régression : `move_backward` découpait `value[..cursor - 1]`, qui
+    // panique au milieu d'un caractère multi-octets (frontière UTF-8).
+    let mut input = TextInput::with_value("Café");
+    input.on_key(key(KeyCode::Left, KeyModifiers::NONE));
+    assert_eq!(input.cursor, 3, "le curseur recule devant le é (5 → 3)");
+    input.on_key(key(KeyCode::Left, KeyModifiers::NONE));
+    assert_eq!(input.cursor, 2, "encore un caractère ASCII");
+    assert_eq!(input.value, "Café", "le texte reste intact");
+
+    // Curseur en tête : ne bouge pas.
+    input.move_home();
+    input.on_key(key(KeyCode::Left, KeyModifiers::NONE));
+    assert_eq!(input.cursor, 0);
+
+    // Caractère de 3 octets (€) : franchi d'un seul caractère.
+    let mut euro = TextInput::with_value("12 €");
+    euro.on_key(key(KeyCode::Left, KeyModifiers::NONE));
+    assert_eq!(euro.cursor, 3, "le € (3 octets) est franchi d'un caractère");
+    assert_eq!(euro.value, "12 €");
+}
+
 // spec: saisir-transaction/Saisie au clavier dans les champs texte/Caractère accentué à la limite de largeur
 #[test]
 fn text_input_troncature_sur_frontiere_de_caractere() {
@@ -646,6 +669,23 @@ fn rapports_affichent_heatmap_et_comparaison() {
         "comparaison N vs N−1 : {texte:?}"
     );
     assert!(texte.contains("N−1"), "colonne N−1 : {texte:?}");
+    assert!(
+        texte.contains("Épargne nette"),
+        "les 3 lignes de synthèse sont visibles (5 lignes avec bordures) : {texte:?}"
+    );
+    assert!(
+        texte.matches("Déc").count() >= 2,
+        "la comparaison affiche les 12 mois, « Déc » compris (heatmap + comparaison) : {texte:?}"
+    );
+
+    // Avec des revenus : la 4e ligne « Taux d'épargne » est visible aussi
+    // (zone de 6 lignes avec bordures).
+    rapport.revenus_mois[0] = Decimal::new(200000, 2);
+    let texte = rendu(&rapport);
+    assert!(
+        texte.contains("Taux d'épargne"),
+        "le taux d'épargne est affiché quand des revenus existent : {texte:?}"
+    );
 
     // Année précédente absente : message explicite, pas de tableau vide.
     rapport.depenses_annee_precedente = None;
@@ -2614,11 +2654,11 @@ fn onglets_clic_renomme_le_bon_onglet() {
 
 #[test]
 fn import_render_ne_panique_pas() {
-    // L'écran Import doit rendre sans paniquer, même sans profils chargés.
+    // L'écran Import doit rendre sans paniquer, même sans profils chargés
+    // (leur chargement a lieu à l'entrée de l'onglet, hors du dessin).
     let mut etat = import::UiState::default();
-    let main = std::path::Path::new("examples/ledger/main.beancount");
     render_safe(buffer_rect(), |f| {
-        import::render(f, &mut etat, main, buffer_rect());
+        import::render(f, &mut etat, buffer_rect());
     });
 }
 
@@ -2781,11 +2821,10 @@ fn import_esc_demande_le_retour_au_tableau_de_bord() {
 fn import_explorateur_choisit_le_releve() {
     // spec: importer-releve/Choix du fichier à importer/Sélection d'un relevé
     let (mut etat, dossier) = explorateur_sur_dossier_scratch();
-    let main = std::path::Path::new("examples/ledger/main.beancount");
 
     // L'explorateur est rendu en superposition et liste le dossier courant.
     let texte = texte_rendu(buffer_rect(), |f| {
-        import::render(f, &mut etat, main, buffer_rect());
+        import::render(f, &mut etat, buffer_rect());
     });
     assert!(
         texte.contains("archives") && texte.contains("releve.csv"),
@@ -2982,9 +3021,8 @@ fn import_render_inclusion_et_correction() {
     // que les lignes soient effectivement dessinées (comme au 2e rafraîchissement).
     etat.table_visibles = 20;
 
-    let main = std::path::Path::new("examples/ledger/main.beancount");
     let texte = texte_rendu(buffer_rect(), |f| {
-        import::render(f, &mut etat, main, buffer_rect());
+        import::render(f, &mut etat, buffer_rect());
     });
     assert!(texte.contains("[ ]"), "ligne ignorée : {texte:?}");
     assert!(texte.contains("[x]"), "ligne incluse : {texte:?}");
@@ -2997,7 +3035,7 @@ fn import_render_inclusion_et_correction() {
     // La correction ouverte remplace la barre d'aide par le champ de saisie.
     etat.on_key(key(KeyCode::Char('e'), KeyModifiers::NONE));
     let texte = texte_rendu(buffer_rect(), |f| {
-        import::render(f, &mut etat, main, buffer_rect());
+        import::render(f, &mut etat, buffer_rect());
     });
     assert!(
         texte.contains("Libellé"),

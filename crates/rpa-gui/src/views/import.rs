@@ -660,12 +660,10 @@ impl UiState {
 }
 
 /// Rend l'écran Import.
-pub fn render(f: &mut Frame, etat: &mut UiState, main: &std::path::Path, area: Rect) {
-    // Charger les profils une seule fois (chargement explicite ou touche 'r').
-    if !etat.profils_charges {
-        etat.charger_profils(main);
-    }
-
+///
+/// Aucune I/O ici : les profils d'import sont chargés à l'entrée de l'onglet
+/// (`App::charger_profils_import`) ou sur `r`, jamais pendant le dessin.
+pub fn render(f: &mut Frame, etat: &mut UiState, area: Rect) {
     // Layout principal : 4 zones
     // 1. En-tête (profil + fichier + résolution)
     // 2. Tableau preview

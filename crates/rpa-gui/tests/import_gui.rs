@@ -1,7 +1,7 @@
 //! Écran Import : parseur de la sortie d'extraction, état de l'écran
 //! (chargement, erreurs, sélection) et profils d'import.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -72,12 +72,7 @@ fn rendu(etat: &mut import::UiState) -> ratatui::buffer::Buffer {
     terminal
         .draw(|f| {
             let area = f.size();
-            import::render(
-                f,
-                etat,
-                Path::new("/tmp/rpa-import-gui/main.beancount"),
-                area,
-            );
+            import::render(f, etat, area);
         })
         .expect("rendu");
     terminal.backend().buffer().clone()
