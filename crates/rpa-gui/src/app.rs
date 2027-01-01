@@ -22,7 +22,8 @@ use rpa_core::ResolutionLedger;
 
 use crate::viewmodel::UiData;
 use crate::views::{
-    budget, dashboard, epargne_allocations, git, graphiques, import, journal, rapports,
+    budget, configuration, dashboard, epargne_allocations, git, graphiques, import, journal,
+    rapports,
 };
 use crate::worker::{Command, LoadOutcome};
 
@@ -140,6 +141,7 @@ pub struct App {
     graphiques: crate::views::graphiques::UiState,
     pub import: crate::views::import::UiState,
     epargne_allocations: crate::views::epargne_allocations::UiState,
+    configuration: crate::views::configuration::UiState,
     git_donnees: Option<crate::worker::GitDonnees>,
     config: crate::config::Config,
 
@@ -221,6 +223,7 @@ impl App {
             graphiques: crate::views::graphiques::UiState::nouveau(),
             import: crate::views::import::UiState::default(),
             epargne_allocations: crate::views::epargne_allocations::UiState::new(),
+            configuration: crate::views::configuration::UiState::default(),
             git_donnees: None,
             config: crate::config::Config::charger(),
             zones_cliquables: Vec::new(),
@@ -228,6 +231,9 @@ impl App {
 
         // Propager le profil d'import par défaut depuis la config vers l'écran Import
         app.import.profil_defaut = app.config.profil_import_defaut.clone();
+
+        // Initialiser l'onglet Configuration avec les valeurs chargées.
+        app.configuration = crate::views::configuration::UiState::depuis_config(&app.config);
 
         // Un TOML illisible reste intact (aucune sauvegarde ne l'écrasera) :
         // l'utilisateur doit en être averti, pas seulement stderr.
@@ -783,6 +789,41 @@ impl App {
                     }
                     epargne_allocations::Action::Aucun => {}
                 }
+            }
+            return false;
+        }
+
+        // Configuration : délégation à l'état de l'onglet.
+        if self.ecran_actif == Onglet::Configuration.index() {
+            let consomme = self.configuration.on_key(key);
+            if consomme {
+                return false;
+            }
+            // Ctrl+S : sauvegarde des préférences.
+            if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('s') {
+                self.configuration.appliquer_vers_config(&mut self.config);
+                // Valider le compte d'équilibrage avant sauvegarde.
+                let date = crate::worker::aujourd_hui();
+                let comptes = self
+                    .donnees
+                    .as_ref()
+                    .map(|d| d.comptes.as_slice())
+                    .unwrap_or(&[]);
+                match self.config.valider_compte_equilibrage(comptes, date) {
+                    Ok(()) => match self.config.sauver() {
+                        Ok(()) => {
+                            self.configuration.message =
+                                Some(("Préférences sauvegardées ✓".to_string(), false));
+                        }
+                        Err(e) => {
+                            self.configuration.message = Some((e, true));
+                        }
+                    },
+                    Err(e) => {
+                        self.configuration.message = Some((e, true));
+                    }
+                }
+                return false;
             }
             return false;
         }
@@ -1405,10 +1446,15 @@ impl App {
                 );
             }
             Onglet::Configuration => {
-                // Onglet Configuration : à implémenter (groupe 4).
-                let paragraphe = Paragraph::new("Configuration — à venir")
-                    .block(Block::default().borders(Borders::ALL).title(" Configuration "));
-                f.render_widget(paragraphe, area);
+                let comptes = donnees.comptes.clone();
+                configuration::afficher(
+                    f,
+                    area,
+                    &mut self.configuration,
+                    &self.config,
+                    &comptes,
+                    &mut self.zones_cliquables,
+                );
             }
             Onglet::Budget => {
                 let annee = self.budget.annee;

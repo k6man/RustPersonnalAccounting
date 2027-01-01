@@ -4,6 +4,7 @@
 
 pub mod aide;
 pub mod budget;
+pub mod configuration;
 pub mod dashboard;
 pub mod epargne_allocations;
 pub mod git;

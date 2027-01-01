@@ -22,10 +22,10 @@
 
 ## 4. Nouvel onglet Configuration
 
-- [ ] 4.1 Créer `views/configuration.rs` avec le formulaire d'édition des préférences et vérifier que le code compile
-- [ ] 4.2 Implémenter l'onglet Configuration dans `app.rs` (rendu, clavier, souris) et vérifier avec un test TUI
-- [ ] 4.3 Implémenter la validation du compte d'équilibrage avant sauvegarde et vérifier avec un test
-- [ ] 4.4 Implémenter la sauvegarde atomique des préférences et vérifier avec un test
+- [x] 4.1 Créer `views/configuration.rs` avec le formulaire d'édition des préférences et vérifier que le code compile
+- [x] 4.2 Implémenter l'onglet Configuration dans `app.rs` (rendu, clavier, souris) et vérifier avec un test TUI
+- [x] 4.3 Implémenter la validation du compte d'équilibrage avant sauvegarde et vérifier avec un test
+- [x] 4.4 Implémenter la sauvegarde atomique des préférences et vérifier avec un test
 
 ## 5. Mise à jour des tests et de la documentation
 
