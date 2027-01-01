@@ -113,21 +113,13 @@ patrimoine par fin de mois.
 
 ### Journal
 
-Toutes les transactions lisibles, avec filtres et pagination ; un clic sélectionne la
-ligne, les boutons `[ Modifier ]` et `[ Supprimer ]` agissent sur elle (suppression
-confirmée par modale ; relocalisation par empreinte : la suppression visée ne peut pas
-toucher une autre ligne).
+Toutes les transactions lisibles, avec filtres repliables (`/`) et pagination ; un clic
+sélectionne la ligne. La touche **`n`** ouvre un **overlay de saisie** par-dessus le
+Journal pour créer ou modifier une transaction sans changer d'onglet (flag `!` par
+défaut, compte d'équilibrage pré-rempli depuis la configuration, tags/liens repliables
+via `Ctrl+E`). La suppression est confirmée par modale ; relocalisation par empreinte.
 
 ![Journal](docs/screenshots/02-journal.png)
-
-### Saisie
-
-Postings dynamiques avec contrepartie explicite (ligne d'équilibrage écrite
-explicitement), autocomplétion des comptes ouverts à la date et des tiers par
-fréquence, tags/liens ; pré-vérification sur copie scratch du ledger avant écriture
-atomique.
-
-![Saisie](docs/screenshots/03-saisie.png)
 
 ### Budget
 
@@ -186,6 +178,13 @@ scratch + pré-validation + rename) ; si `main.beancount` n'inclut pas encore
 `allocations_epargnes.beancount`, l'include est ajouté dans la même écriture.
 
 ![Épargne / Allocations](docs/screenshots/09-epargne.png)
+
+### Configuration
+
+Édition des préférences applicatives dans `~/.config/RustPersonnalAccounting/config.toml` :
+chemin du vrai ledger, compte d'équilibrage par défaut (validé avant sauvegarde),
+profil d'import par défaut, rollover par famille. Accessible via **Ctrl+9** / **F9**,
+sauvegarde avec **Ctrl+S**.
 
 ## Écrire votre ledger
 

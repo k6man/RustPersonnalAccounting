@@ -60,7 +60,7 @@ impl Champ {
 }
 
 /// État de l'onglet Configuration.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct UiState {
     /// Champ actuellement sélectionné.
     pub champ_actif: Champ,
@@ -76,43 +76,27 @@ pub struct UiState {
     pub rollover_selection: usize,
 }
 
-impl Default for UiState {
-    fn default() -> Self {
-        Self {
-            champ_actif: Champ::default(),
-            input_chemin: TextInput::default(),
-            input_compte: TextInput::default(),
-            input_profil: TextInput::default(),
-            message: None,
-            rollover_selection: 0,
-        }
-    }
-}
-
 impl UiState {
     /// Initialise l'état depuis la configuration chargée.
     pub fn depuis_config(config: &Config) -> Self {
-        let mut etat = Self::default();
-        etat.input_chemin = TextInput::with_value(
-            config
-                .chemin_ledger
-                .as_ref()
-                .map(|p| p.display().to_string())
-                .unwrap_or_default(),
-        );
-        etat.input_compte = TextInput::with_value(
-            config
-                .compte_equilibrage_defaut
-                .clone()
-                .unwrap_or_default(),
-        );
-        etat.input_profil = TextInput::with_value(
-            config
-                .profil_import_defaut
-                .clone()
-                .unwrap_or_default(),
-        );
-        etat
+        Self {
+            champ_actif: Champ::default(),
+            input_chemin: TextInput::with_value(
+                config
+                    .chemin_ledger
+                    .as_ref()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default(),
+            ),
+            input_compte: TextInput::with_value(
+                config.compte_equilibrage_defaut.clone().unwrap_or_default(),
+            ),
+            input_profil: TextInput::with_value(
+                config.profil_import_defaut.clone().unwrap_or_default(),
+            ),
+            message: None,
+            rollover_selection: 0,
+        }
     }
 
     /// Applique les valeurs des champs à la configuration.
@@ -221,7 +205,10 @@ pub fn afficher(
         ),
         Line::from(""),
         Line::from(vec![
-            Span::styled("  Tab: champ suivant · ", Style::default().fg(Color::DarkGray)),
+            Span::styled(
+                "  Tab: champ suivant · ",
+                Style::default().fg(Color::DarkGray),
+            ),
             Span::styled("Ctrl+S: sauvegarder", Style::default().fg(Color::Cyan)),
         ]),
     ];
@@ -245,13 +232,11 @@ pub fn afficher(
         rollover_lignes.push(Line::from(format!("  {} {}", coche, famille)));
     }
     if config.rollover.is_empty() {
-        rollover_lignes.push(Line::from("  (aucune famille configurée)").style(
-            Style::default().fg(Color::DarkGray),
-        ));
+        rollover_lignes.push(
+            Line::from("  (aucune famille configurée)").style(Style::default().fg(Color::DarkGray)),
+        );
     }
-    let bloc_rollover = Block::default()
-        .borders(Borders::ALL)
-        .title(" Rollover ");
+    let bloc_rollover = Block::default().borders(Borders::ALL).title(" Rollover ");
     f.render_widget(
         Paragraph::new(rollover_lignes).block(bloc_rollover),
         chunks[1],

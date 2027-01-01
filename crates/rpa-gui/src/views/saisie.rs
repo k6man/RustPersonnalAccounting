@@ -639,9 +639,7 @@ pub fn afficher(
         } else {
             Style::default().fg(Color::DarkGray)
         };
-        let mut spans = vec![
-            Span::styled(" Date : ", style_date),
-        ];
+        let mut spans = vec![Span::styled(" Date : ", style_date)];
         for mut span in etat.input_date.ligne_avec_curseur().spans {
             if etat.champ_actif == Champ::Date && span.style.bg.is_none() {
                 span.style = span.style.bg(Color::Blue);
@@ -686,9 +684,10 @@ pub fn afficher(
                 etat.champ_actif == Champ::Liens,
             ));
         } else {
-            lignes.push(Line::from("  (Ctrl+E : afficher Tags et Liens)").style(
-                Style::default().fg(Color::DarkGray),
-            ));
+            lignes.push(
+                Line::from("  (Ctrl+E : afficher Tags et Liens)")
+                    .style(Style::default().fg(Color::DarkGray)),
+            );
         }
         lignes
     };

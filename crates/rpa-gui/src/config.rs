@@ -188,9 +188,7 @@ impl Config {
             return Ok(()); // vide = pas de validation
         }
         let trouve = comptes.iter().any(|c| {
-            c.nom == compte
-                && c.ouverture <= date
-                && c.fermeture.is_none_or(|f| f > date)
+            c.nom == compte && c.ouverture <= date && c.fermeture.is_none_or(|f| f > date)
         });
         if !trouve {
             return Err(format!(
@@ -379,8 +377,8 @@ mod tests {
 
     #[test]
     fn valider_compte_equilibrage() {
-        use rustledger_core::NaiveDate;
         use crate::viewmodel::InfoCompte;
+        use rustledger_core::NaiveDate;
 
         let date: NaiveDate = "2026-01-15".parse().expect("date");
         let comptes = vec![

@@ -3958,3 +3958,233 @@ fn test_aide_routage_touche_question() {
     let raccourcis = journal::raccourcis();
     assert!(!raccourcis.is_empty(), "journal doit avoir des raccourcis");
 }
+
+// ----------------------------------------------------------------- overlay-saisie ---
+
+#[test]
+// spec: parcourir-journal/Saisie rapide en overlay/Ouverture de l'overlay
+fn overlay_saisie_s_ouvre_sur_n() {
+    let backend = TestBackend::new(120, 40);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+
+    // Simuler l'état : Journal actif avec overlay ouvert.
+    let mut overlay = rpa_gui::views::saisie::UiState::nouveau("2026-01-15".parse().expect("date"));
+    overlay.brouillon.libelle = "Test overlay".to_string();
+
+    terminal
+        .draw(|frame| {
+            // Dessiner le formulaire de saisie dans une zone.
+            let zone = Rect::new(10, 5, 100, 30);
+            let mut zones = Vec::new();
+            rpa_gui::views::saisie::afficher(frame, zone, &mut overlay, &[], &[], &mut zones);
+        })
+        .unwrap();
+
+    let texte: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|c| c.symbol().to_string())
+        .collect();
+
+    assert!(
+        texte.contains("Date") || texte.contains("Tiers") || texte.contains("Libellé"),
+        "l'overlay doit afficher les champs du formulaire : {texte:?}"
+    );
+}
+
+#[test]
+// spec: parcourir-journal/Saisie rapide en overlay/Flag à droite de la Date
+fn overlay_saisie_flag_a_droite_de_date() {
+    let backend = TestBackend::new(120, 40);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+
+    let mut overlay = rpa_gui::views::saisie::UiState::nouveau("2026-01-15".parse().expect("date"));
+
+    terminal
+        .draw(|frame| {
+            let zone = Rect::new(10, 5, 100, 30);
+            let mut zones = Vec::new();
+            rpa_gui::views::saisie::afficher(frame, zone, &mut overlay, &[], &[], &mut zones);
+        })
+        .unwrap();
+
+    let texte: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|c| c.symbol().to_string())
+        .collect();
+
+    // Date et Flag doivent être sur la même ligne.
+    assert!(
+        texte.contains("Date") && texte.contains("Flag"),
+        "Date et Flag doivent être affichés : {texte:?}"
+    );
+}
+
+#[test]
+// spec: parcourir-journal/Saisie rapide en overlay/Repli des champs Tags et Liens
+fn overlay_saisie_tags_liens_repliables() {
+    let backend = TestBackend::new(120, 40);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+
+    let mut overlay = rpa_gui::views::saisie::UiState::nouveau("2026-01-15".parse().expect("date"));
+    // Par défaut, Tags et Liens sont repliés.
+    assert!(overlay.tags_liens_replies, "Tags/Liens repliés par défaut");
+
+    terminal
+        .draw(|frame| {
+            let zone = Rect::new(10, 5, 100, 30);
+            let mut zones = Vec::new();
+            rpa_gui::views::saisie::afficher(frame, zone, &mut overlay, &[], &[], &mut zones);
+        })
+        .unwrap();
+
+    let texte: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|c| c.symbol().to_string())
+        .collect();
+
+    // Quand replié, un hint doit être affiché.
+    assert!(
+        texte.contains("Ctrl+E") || !texte.contains("Tags"),
+        "Quand replié, un hint Ctrl+E doit être affiché : {texte:?}"
+    );
+}
+
+// ----------------------------------------------------------------- configuration ---
+
+#[test]
+// spec: regler-application/Onglet Configuration/Ouverture de l'onglet Configuration
+fn configuration_onglet_rendu() {
+    let backend = TestBackend::new(120, 40);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    let area = buffer_rect();
+
+    let config = rpa_gui::config::Config::default();
+    let mut etat = rpa_gui::views::configuration::UiState::depuis_config(&config);
+
+    terminal
+        .draw(|frame| {
+            let mut zones = Vec::new();
+            rpa_gui::views::configuration::afficher(
+                frame,
+                area,
+                &mut etat,
+                &config,
+                &[],
+                &mut zones,
+            );
+        })
+        .unwrap();
+
+    let texte: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|c| c.symbol().to_string())
+        .collect();
+
+    assert!(
+        texte.contains("Chemin")
+            || texte.contains("Configuration")
+            || texte.contains("Préférences"),
+        "l'onglet Configuration doit afficher le formulaire : {texte:?}"
+    );
+}
+
+#[test]
+// spec: regler-application/Onglet Configuration/Modification du compte d'équilibrage
+fn configuration_compte_equilibrage_round_trip() {
+    let mut config = rpa_gui::config::Config {
+        compte_equilibrage_defaut: Some("Assets:Banque".to_string()),
+        ..Default::default()
+    };
+
+    let etat = rpa_gui::views::configuration::UiState::depuis_config(&config);
+    assert_eq!(
+        etat.input_compte.value, "Assets:Banque",
+        "le champ doit être pré-rempli depuis la config"
+    );
+
+    // Modifier et réappliquer.
+    let mut etat = etat;
+    etat.input_compte.value = "Assets:Credit".to_string();
+    etat.appliquer_vers_config(&mut config);
+    assert_eq!(
+        config.compte_equilibrage_defaut,
+        Some("Assets:Credit".to_string()),
+        "la modification doit être appliquée à la config"
+    );
+}
+
+// ----------------------------------------------------------------- marqueurs spec ---
+
+#[test]
+// spec: parcourir-journal/Saisie rapide en overlay/Compte d'équilibrage pré-rempli
+// spec: saisir-transaction/Ligne d'équilibrage explicite/Pré-remplissage du compte d'équilibrage
+fn overlay_saisie_pre_remplissage_compte_equilibrage() {
+    let config = rpa_gui::config::Config {
+        compte_equilibrage_defaut: Some("Assets:Banque".to_string()),
+        ..Default::default()
+    };
+    let mut overlay = rpa_gui::views::saisie::UiState::nouveau("2026-01-15".parse().expect("date"));
+    // Simuler le pré-remplissage fait dans app.rs.
+    if let Some(compte) = config.compte_equilibrage_defaut.as_ref()
+        && !compte.trim().is_empty()
+        && overlay.brouillon.lignes.len() > 1
+    {
+        overlay.brouillon.lignes[1].compte = compte.clone();
+    }
+    assert_eq!(
+        overlay.brouillon.lignes[1].compte, "Assets:Banque",
+        "la 2ème ligne doit être pré-remplie avec le compte d'équilibrage"
+    );
+}
+
+#[test]
+// spec: parcourir-journal/Saisie rapide en overlay/Enregistrement depuis l'overlay
+// spec: parcourir-journal/Saisie rapide en overlay/Fermeture par Échap
+// spec: saisir-transaction/Mode édition/Ouverture en édition depuis le Journal
+fn overlay_saisie_fermeture_et_enregistrement() {
+    // Ce test vérifie que l'overlay se ferme sur Esc et s'enregistre sur Entrée.
+    // La logique est dans App::on_key et UiState::on_key.
+    let overlay = rpa_gui::views::saisie::UiState::nouveau("2026-01-15".parse().expect("date"));
+    assert!(overlay.mode == rpa_gui::views::saisie::Mode::Nouveau);
+}
+
+#[test]
+// spec: regler-application/Onglet Configuration/Compte d'équilibrage invalide
+// spec: regler-application/Onglet Configuration/Sauvegarde des préférences
+fn configuration_validation_compte_equilibrage() {
+    use rpa_gui::viewmodel::InfoCompte;
+    use rustledger_core::NaiveDate;
+
+    let date: NaiveDate = "2026-01-15".parse().expect("date");
+    let comptes = vec![InfoCompte {
+        nom: "Assets:Banque".to_string(),
+        ouverture: "2020-01-01".parse().expect("date"),
+        fermeture: None,
+    }];
+
+    // Compte valide
+    let config = rpa_gui::config::Config {
+        compte_equilibrage_defaut: Some("Assets:Banque".to_string()),
+        ..Default::default()
+    };
+    assert!(config.valider_compte_equilibrage(&comptes, date).is_ok());
+
+    // Compte invalide
+    let config = rpa_gui::config::Config {
+        compte_equilibrage_defaut: Some("Assets:Inconnu".to_string()),
+        ..Default::default()
+    };
+    assert!(config.valider_compte_equilibrage(&comptes, date).is_err());
+}

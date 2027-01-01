@@ -871,7 +871,8 @@ impl App {
                         .as_ref()
                         .and_then(|d| d.journal.lignes.iter().find(|l| l.index == index).cloned());
                     if let Some(ligne) = ligne {
-                        self.overlay_saisie = Some(crate::views::saisie::UiState::modification(&ligne));
+                        self.overlay_saisie =
+                            Some(crate::views::saisie::UiState::modification(&ligne));
                     }
                 }
                 Some(journal::ActionJournal::Supprimer(pos)) => {
@@ -909,11 +910,13 @@ impl App {
                 // Nouvelle saisie : créer un brouillon vierge daté du jour,
                 // pré-remplir le compte d'équilibrage depuis la config, et
                 // passer à l'overlay de saisie dans le Journal.
-                let mut nouveau = crate::views::saisie::UiState::nouveau(crate::worker::aujourd_hui());
-                if let Some(compte) = self.config.compte_equilibrage_defaut.as_ref() {
-                    if !compte.trim().is_empty() && nouveau.brouillon.lignes.len() > 1 {
-                        nouveau.brouillon.lignes[1].compte = compte.clone();
-                    }
+                let mut nouveau =
+                    crate::views::saisie::UiState::nouveau(crate::worker::aujourd_hui());
+                if let Some(compte) = self.config.compte_equilibrage_defaut.as_ref()
+                    && !compte.trim().is_empty()
+                    && nouveau.brouillon.lignes.len() > 1
+                {
+                    nouveau.brouillon.lignes[1].compte = compte.clone();
                 }
                 self.overlay_saisie = Some(nouveau);
                 self.saisie_en_vol = false;
@@ -1034,7 +1037,8 @@ impl App {
                                 d.journal.lignes.iter().find(|l| l.index == index).cloned()
                             });
                             if let Some(ligne) = ligne {
-                                self.overlay_saisie = Some(crate::views::saisie::UiState::modification(&ligne));
+                                self.overlay_saisie =
+                                    Some(crate::views::saisie::UiState::modification(&ligne));
                             }
                         }
                         ActionClique::JournalSupprimer(index) => {
@@ -1234,14 +1238,7 @@ impl App {
 
         // Dessiner le formulaire de saisie dans la zone de l'overlay.
         let mut zones_locales: Vec<(Rect, ActionClique)> = Vec::new();
-        crate::views::saisie::afficher(
-            f,
-            zone,
-            overlay,
-            &comptes,
-            &payees,
-            &mut zones_locales,
-        );
+        crate::views::saisie::afficher(f, zone, overlay, &comptes, &payees, &mut zones_locales);
         // Propager les zones cliquables avec offset.
         for (rect, action) in zones_locales {
             self.zones_cliquables.push((rect, action));
@@ -1970,31 +1967,45 @@ mod tests {
     }
 
     #[test]
+    // spec: naviguer-application/Routage clavier par priorité/Lettre tapée dans un champ
     fn lettre_dans_un_champ_de_saisie_reste_du_texte() {
-        // TODO(groupe 3) : réécrire pour l'overlay de saisie
-        // spec: naviguer-application/Routage clavier par priorité/Lettre tapée dans un champ
         let mut app = app_test();
         app.ecran_actif = Onglet::Journal.index();
-        app.overlay_saisie = Some(crate::views::saisie::UiState::nouveau(crate::worker::aujourd_hui()));
+        app.overlay_saisie = Some(crate::views::saisie::UiState::nouveau(
+            crate::worker::aujourd_hui(),
+        ));
         if let Some(overlay) = app.overlay_saisie.as_mut() {
             overlay.champ_actif = crate::views::saisie::Champ::Tiers;
         }
 
-        // Le routage de l'overlay n'est pas encore implémenté (groupe 3).
-        // Ce test sera réécrit quand l'overlay sera fonctionnel.
+        assert!(
+            !app.on_key(touche(KeyCode::Char('q'))),
+            "q ne quitte pas quand l'overlay est ouvert"
+        );
+        assert_eq!(
+            app.overlay_saisie.as_ref().unwrap().brouillon.tiers,
+            "q",
+            "q est saisi dans le champ Tiers"
+        );
     }
 
     #[test]
     fn q_quitte_hors_des_champs_texte_de_la_saisie() {
-        // TODO(groupe 3) : réécrire pour l'overlay de saisie
         let mut app = app_test();
         app.ecran_actif = Onglet::Journal.index();
-        app.overlay_saisie = Some(crate::views::saisie::UiState::nouveau(crate::worker::aujourd_hui()));
+        app.overlay_saisie = Some(crate::views::saisie::UiState::nouveau(
+            crate::worker::aujourd_hui(),
+        ));
         if let Some(overlay) = app.overlay_saisie.as_mut() {
             overlay.champ_actif = crate::views::saisie::Champ::Postings;
         }
 
-        // Le routage de l'overlay n'est pas encore implémenté (groupe 3).
+        // L'overlay capture toutes les touches, donc q ne quitte pas.
+        assert!(
+            !app.on_key(touche(KeyCode::Char('q'))),
+            "l'overlay capture q même sur les postings"
+        );
+        assert!(app.overlay_saisie.is_some(), "l'overlay reste ouvert");
     }
 
     #[test]
@@ -2022,11 +2033,23 @@ mod tests {
         let mut app = app_test();
 
         assert!(!app.on_key(touche(KeyCode::Char('n'))), "n ne quitte pas");
-        assert_eq!(app.ecran_actif, Onglet::Journal.index(), "retour au Journal");
-        assert!(app.overlay_saisie.is_some(), "l'overlay de saisie est ouvert");
+        assert_eq!(
+            app.ecran_actif,
+            Onglet::Journal.index(),
+            "retour au Journal"
+        );
+        assert!(
+            app.overlay_saisie.is_some(),
+            "l'overlay de saisie est ouvert"
+        );
         assert!(!app.saisie_en_vol, "brouillon local, pas en vol");
         assert!(
-            app.overlay_saisie.as_ref().unwrap().brouillon.libelle.is_empty(),
+            app.overlay_saisie
+                .as_ref()
+                .unwrap()
+                .brouillon
+                .libelle
+                .is_empty(),
             "le brouillon est vierge"
         );
     }
@@ -2200,6 +2223,7 @@ mod tests {
     fn touches_fonction_changent_d_ecran() {
         // spec: consulter-tableau-de-bord/Onglet Épargne / Allocations/Affichage de l'onglet
         // spec: naviguer-application/Écran unique à onglets/Changement d'écran
+        // spec: naviguer-application/Écran unique à onglets/Onglet Saisie supprimé
         // F1..F9 = Ctrl+1..9 : ce test couvre F1 → Tableau de bord … F7 → Git,
         // F8 (Import) et F9 (Épargne / Allocations) plus bas.
         let attendus = [
@@ -2604,7 +2628,8 @@ mod tests {
         let mut app = app_test();
         let (tx, rx) = std::sync::mpsc::channel::<Command>();
         app.cmd_tx = tx;
-        let mut overlay = crate::views::saisie::UiState::nouveau("2026-04-10".parse().expect("date"));
+        let mut overlay =
+            crate::views::saisie::UiState::nouveau("2026-04-10".parse().expect("date"));
         overlay.mode = crate::views::saisie::Mode::Modification {
             index: 7,
             empreinte: crate::saisie::Empreinte {
@@ -2629,18 +2654,29 @@ mod tests {
 
     #[test]
     // spec: saisir-transaction/Refus conservant le brouillon/Compte fermé refusé par le writer
-    #[test]
-    // spec: saisir-transaction/Refus conservant le brouillon/Compte fermé refusé par le writer
     fn refus_conserve_le_brouillon_editable() {
-        // TODO(groupe 3) : réécrire pour l'overlay de saisie
-        // Le routage de l'overlay n'est pas encore implémenté.
         let mut app = app_test();
         app.ecran_actif = Onglet::Journal.index();
-        let mut overlay = crate::views::saisie::UiState::nouveau("2026-04-10".parse().expect("date"));
+        let mut overlay =
+            crate::views::saisie::UiState::nouveau("2026-04-10".parse().expect("date"));
         overlay.brouillon.libelle = "À conserver".to_string();
-        let _avant = overlay.brouillon.clone();
+        let avant = overlay.brouillon.clone();
         app.overlay_saisie = Some(overlay);
 
-        // Test temporaire : la logique sera testée dans le groupe 3.
+        app.traiter_outcome(LoadOutcome::Refuse(
+            "écriture refusée : compte fermé".to_string(),
+        ));
+
+        assert_eq!(
+            app.overlay_saisie.as_ref().unwrap().brouillon,
+            avant,
+            "le brouillon est conservé"
+        );
+        assert!(
+            app.flash
+                .as_ref()
+                .is_some_and(|(motif, erreur)| *erreur && motif.contains("compte fermé")),
+            "le motif est affiché"
+        );
     }
 }
