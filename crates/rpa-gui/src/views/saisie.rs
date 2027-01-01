@@ -159,6 +159,9 @@ pub struct UiState {
     pub edition_posting: Option<EditionPosting>,
     /// Suggestions d'autocomplétion ouvertes (`None` = liste fermée).
     pub completion: Option<Completion>,
+    /// Tags et Liens repliés (`true` = masqués, `false` = affichés).
+    /// Basculé par `Ctrl+E`.
+    pub tags_liens_replies: bool,
     /// TextInputs pour les champs texte.
     input_date: TextInput,
     input_tiers: TextInput,
@@ -177,6 +180,7 @@ impl UiState {
             champ_actif: Champ::Date,
             posting_selectionne: 0,
             edition_posting: None,
+            tags_liens_replies: true,
             ..Default::default()
         };
         si.recharge_inputs();
@@ -197,6 +201,7 @@ impl UiState {
             champ_actif: Champ::Date,
             posting_selectionne: 0,
             edition_posting: None,
+            tags_liens_replies: true,
             ..Default::default()
         };
         si.recharge_inputs();
@@ -458,6 +463,12 @@ impl UiState {
         // Toute autre touche quitte le champ de saisie : la liste ferme.
         self.completion = None;
 
+        // Ctrl+E : bascule l'affichage des champs Tags et Liens.
+        if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('e') {
+            self.tags_liens_replies = !self.tags_liens_replies;
+            return None;
+        }
+
         match key.code {
             KeyCode::Tab => {
                 if key.modifiers.contains(KeyModifiers::SHIFT) {
@@ -596,12 +607,13 @@ pub fn afficher(
     _payees: &[(String, usize)],
     zones_cliquables: &mut Vec<(Rect, ActionClique)>,
 ) -> Option<Action> {
+    let hauteur_formulaire = if etat.tags_liens_replies { 4 } else { 6 };
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(6), // formulaire : Date, Flag, Tiers, Libellé, Tags, Liens
-            Constraint::Min(0),    // lignes de postings
-            Constraint::Length(4), // avis : reste à répartir + première erreur
+            Constraint::Length(hauteur_formulaire), // formulaire
+            Constraint::Min(0),                     // lignes de postings
+            Constraint::Length(4),                  // avis
         ])
         .split(area);
 
@@ -609,39 +621,77 @@ pub fn afficher(
     let b = &etat.brouillon;
     let edition = etat.edition_posting.as_ref();
 
-    // 1. Formulaire : une ligne par champ, caret sur le champ actif.
-    let formulaire = vec![
-        ligne_formulaire(
-            "Date",
-            etat.input_date.ligne_avec_curseur(),
-            etat.champ_actif == Champ::Date,
-        ),
-        ligne_formulaire(
-            "Flag",
-            Line::from(format!("{}  (f pour basculer)", b.flag)),
-            etat.champ_actif == Champ::Flag,
-        ),
-        ligne_formulaire(
-            "Tiers",
-            etat.input_tiers.ligne_avec_curseur(),
-            etat.champ_actif == Champ::Tiers,
-        ),
-        ligne_formulaire(
-            "Libellé",
-            etat.input_libelle.ligne_avec_curseur(),
-            etat.champ_actif == Champ::Libelle,
-        ),
-        ligne_formulaire(
-            "Tags",
-            etat.input_tags.ligne_avec_curseur(),
-            etat.champ_actif == Champ::Tags,
-        ),
-        ligne_formulaire(
-            "Liens",
-            etat.input_liens.ligne_avec_curseur(),
-            etat.champ_actif == Champ::Liens,
-        ),
-    ];
+    // 1. Formulaire : Date+Flag sur la même ligne, puis les autres champs.
+    let ligne_date_flag = {
+        let style_date = if etat.champ_actif == Champ::Date {
+            Style::default()
+                .bg(Color::Blue)
+                .fg(Color::White)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(Color::DarkGray)
+        };
+        let style_flag = if etat.champ_actif == Champ::Flag {
+            Style::default()
+                .bg(Color::Blue)
+                .fg(Color::White)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(Color::DarkGray)
+        };
+        let mut spans = vec![
+            Span::styled(" Date : ", style_date),
+        ];
+        for mut span in etat.input_date.ligne_avec_curseur().spans {
+            if etat.champ_actif == Champ::Date && span.style.bg.is_none() {
+                span.style = span.style.bg(Color::Blue);
+            }
+            spans.push(span);
+        }
+        spans.push(Span::styled("    Flag : ", style_flag));
+        spans.push(Span::styled(
+            format!("{}  (f: basculer)", b.flag),
+            if etat.champ_actif == Champ::Flag {
+                Style::default().bg(Color::Blue).fg(Color::White)
+            } else {
+                Style::default()
+            },
+        ));
+        Line::from(spans)
+    };
+
+    let formulaire = {
+        let mut lignes = vec![
+            ligne_date_flag,
+            ligne_formulaire(
+                "Tiers",
+                etat.input_tiers.ligne_avec_curseur(),
+                etat.champ_actif == Champ::Tiers,
+            ),
+            ligne_formulaire(
+                "Libellé",
+                etat.input_libelle.ligne_avec_curseur(),
+                etat.champ_actif == Champ::Libelle,
+            ),
+        ];
+        if !etat.tags_liens_replies {
+            lignes.push(ligne_formulaire(
+                "Tags",
+                etat.input_tags.ligne_avec_curseur(),
+                etat.champ_actif == Champ::Tags,
+            ));
+            lignes.push(ligne_formulaire(
+                "Liens",
+                etat.input_liens.ligne_avec_curseur(),
+                etat.champ_actif == Champ::Liens,
+            ));
+        } else {
+            lignes.push(Line::from("  (Ctrl+E : afficher Tags et Liens)").style(
+                Style::default().fg(Color::DarkGray),
+            ));
+        }
+        lignes
+    };
     f.render_widget(Paragraph::new(formulaire), chunks[0]);
 
     // 2. Lignes de postings.

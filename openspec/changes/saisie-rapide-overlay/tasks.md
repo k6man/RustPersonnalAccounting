@@ -13,11 +13,11 @@
 
 ## 3. Overlay de saisie dans le Journal
 
-- [ ] 3.1 Créer un état `overlay_saisie: Option<SaisieUiState>` dans `App` et vérifier que le code compile
-- [ ] 3.2 Implémenter l'ouverture de l'overlay sur touche `n` dans le Journal et vérifier avec un test TUI
-- [ ] 3.3 Adapter `views/saisie.rs` pour le rendu en overlay (layout compact, Flag à droite de Date) et vérifier avec un test de rendu
-- [ ] 3.4 Implémenter les champs repliables Tags/Liens (touche `Ctrl+E`) et vérifier avec un test TUI
-- [ ] 3.5 Pré-remplir la 2ème ligne de posting avec `compte_equilibrage_defaut` et vérifier avec un test
+- [x] 3.1 Créer un état `overlay_saisie: Option<SaisieUiState>` dans `App` et vérifier que le code compile
+- [x] 3.2 Implémenter l'ouverture de l'overlay sur touche `n` dans le Journal et vérifier avec un test TUI
+- [x] 3.3 Adapter `views/saisie.rs` pour le rendu en overlay (layout compact, Flag à droite de Date) et vérifier avec un test de rendu
+- [x] 3.4 Implémenter les champs repliables Tags/Liens (touche `Ctrl+E`) et vérifier avec un test TUI
+- [x] 3.5 Pré-remplir la 2ème ligne de posting avec `compte_equilibrage_defaut` et vérifier avec un test
 - [ ] 3.6 Implémenter la fermeture de l'overlay (Esc = annuler, Entrée = enregistrer) et vérifier avec des tests TUI
 
 ## 4. Nouvel onglet Configuration

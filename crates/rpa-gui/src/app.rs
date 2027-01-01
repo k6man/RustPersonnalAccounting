@@ -459,6 +459,38 @@ impl App {
             return false;
         }
 
+        // Overlay de saisie dans le Journal : quand il est ouvert, toutes les
+        // touches vont à l'overlay (sauf Ctrl+1..9/F1..F9 qui changent d'écran).
+        if self.overlay_saisie.is_some() {
+            // Ctrl+1..9/F1..F9 sont traités plus bas (changement d'écran).
+            // Esc annule l'overlay, Entrée sur Postings enregistre.
+            let action = {
+                let overlay = self.overlay_saisie.as_mut().unwrap();
+                overlay.on_key(
+                    key,
+                    self.donnees
+                        .as_ref()
+                        .map(|d| d.comptes.as_slice())
+                        .unwrap_or(&[]),
+                    self.donnees
+                        .as_ref()
+                        .map(|d| d.payees.as_slice())
+                        .unwrap_or(&[]),
+                )
+            };
+            match action {
+                Some(crate::views::saisie::Action::Enregistrer) => {
+                    self.envoyer_brouillon();
+                }
+                Some(crate::views::saisie::Action::Annuler) => {
+                    self.overlay_saisie = None;
+                    self.saisie_en_vol = false;
+                }
+                Some(crate::views::saisie::Action::Aucun) | None => {}
+            }
+            return false;
+        }
+
         // Ctrl+1..9 et F1..F9 : changement d'écran direct, prioritaire sur
         // tout (marche aussi depuis un formulaire).
         if key.modifiers.contains(KeyModifiers::CONTROL)
@@ -833,9 +865,16 @@ impl App {
             KeyCode::Char('r') => self.demander_rechargement(),
             KeyCode::Char('l') => self.params_ledger = !self.params_ledger,
             KeyCode::Char('n') => {
-                // Nouvelle saisie : créer un brouillon vierge daté du jour et
+                // Nouvelle saisie : créer un brouillon vierge daté du jour,
+                // pré-remplir le compte d'équilibrage depuis la config, et
                 // passer à l'overlay de saisie dans le Journal.
-                self.overlay_saisie = Some(crate::views::saisie::UiState::nouveau(crate::worker::aujourd_hui()));
+                let mut nouveau = crate::views::saisie::UiState::nouveau(crate::worker::aujourd_hui());
+                if let Some(compte) = self.config.compte_equilibrage_defaut.as_ref() {
+                    if !compte.trim().is_empty() && nouveau.brouillon.lignes.len() > 1 {
+                        nouveau.brouillon.lignes[1].compte = compte.clone();
+                    }
+                }
+                self.overlay_saisie = Some(nouveau);
                 self.saisie_en_vol = false;
                 if self.ecran_actif != Onglet::Journal.index() {
                     self.changer_ecran(Onglet::Journal.index());
@@ -1120,6 +1159,9 @@ impl App {
         self.dessine_entete(f, chunks[1]);
         self.dessine_contenu(f, chunks[2]);
         self.dessine_flash(f, chunks[3]);
+        if self.overlay_saisie.is_some() {
+            self.dessine_overlay_saisie(f, f.size());
+        }
         if self.confirmation_suppression.is_some() {
             self.dessine_modal(f, f.size());
         }
@@ -1128,6 +1170,40 @@ impl App {
         }
         if self.aide_overlay {
             self.dessine_aide(f, f.size());
+        }
+    }
+
+    /// Overlay de saisie dans le Journal (touche `n`). Affiche le formulaire
+    /// de saisie en overlay par-dessus le contenu.
+    fn dessine_overlay_saisie(&mut self, f: &mut Frame, area: ratatui::layout::Rect) {
+        let Some(donnees) = self.donnees.as_ref() else {
+            return;
+        };
+        let comptes = donnees.comptes.clone();
+        let payees = donnees.payees.clone();
+        let Some(overlay) = self.overlay_saisie.as_mut() else {
+            return;
+        };
+
+        // Zone centrée pour l'overlay (80% de la largeur, 90% de la hauteur).
+        let largeur = (area.width * 8 / 10).max(60);
+        let hauteur = (area.height * 9 / 10).max(20);
+        let zone = rect_centre(largeur, hauteur, area);
+        f.render_widget(Clear, zone);
+
+        // Dessiner le formulaire de saisie dans la zone de l'overlay.
+        let mut zones_locales: Vec<(Rect, ActionClique)> = Vec::new();
+        crate::views::saisie::afficher(
+            f,
+            zone,
+            overlay,
+            &comptes,
+            &payees,
+            &mut zones_locales,
+        );
+        // Propager les zones cliquables avec offset.
+        for (rect, action) in zones_locales {
+            self.zones_cliquables.push((rect, action));
         }
     }
 
