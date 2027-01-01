@@ -1236,10 +1236,25 @@ impl App {
         let zone = rect_centre(largeur, hauteur, area);
         f.render_widget(Clear, zone);
 
-        // Dessiner le formulaire de saisie dans la zone de l'overlay.
+        // Bordure autour de l'overlay pour le délimiter visuellement.
+        let bloc = Block::default()
+            .borders(Borders::ALL)
+            .title(" Saisie ")
+            .style(Style::default().fg(Color::White).bg(Color::DarkGray));
+        let zone_interne = bloc.inner(zone);
+        f.render_widget(bloc, zone);
+
+        // Dessiner le formulaire de saisie dans la zone interne de l'overlay.
         let mut zones_locales: Vec<(Rect, ActionClique)> = Vec::new();
-        crate::views::saisie::afficher(f, zone, overlay, &comptes, &payees, &mut zones_locales);
-        // Propager les zones cliquables avec offset.
+        crate::views::saisie::afficher(
+            f,
+            zone_interne,
+            overlay,
+            &comptes,
+            &payees,
+            &mut zones_locales,
+        );
+        // Propager les zones cliquables.
         for (rect, action) in zones_locales {
             self.zones_cliquables.push((rect, action));
         }

@@ -2,8 +2,8 @@
 
 ## 1. Configuration — ajout du champ compte d'équilibrage
 
-- [ ] 1.1 Ajouter le champ `compte_equilibrage_defaut` au structure `Config` dans `crates/rpa-gui/src/config.rs` et vérifier que la lecture/écriture TOML fonctionne
-- [ ] 1.2 Ajouter la validation du compte d'équilibrage (existe, ouvert à la date courante) et vérifier avec un test unitaire
+- [x] 1.1 Ajouter le champ `compte_equilibrage_defaut` au structure `Config` dans `crates/rpa-gui/src/config.rs` et vérifier que la lecture/écriture TOML fonctionne
+- [x] 1.2 Ajouter la validation du compte d'équilibrage (existe, ouvert à la date courante) et vérifier avec un test unitaire
 
 ## 2. Suppression de l'onglet Saisie
 
