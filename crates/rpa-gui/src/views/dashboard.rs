@@ -355,7 +355,9 @@ pub fn afficher(
                 .borders(Borders::ALL)
                 .title(format!(" Budget vs réel — {}", donnees.budget_mois_label)),
         );
-        f.render_widget(vide, chunks[3]);
+        // La zone du budget est chunks[index_budget] : chunks[3] est la
+        // courbe quand elle est visible, le message l'écraserait.
+        f.render_widget(vide, chunks[index_budget]);
     }
 
     None

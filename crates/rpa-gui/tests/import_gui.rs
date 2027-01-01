@@ -314,17 +314,31 @@ fn selection_affichee_suit_le_defilement() {
 
     let tampon = rendu(&mut etat);
 
-    // Zone tableau : y=6..18, en-tête y=7, première ligne visible y=8.
-    // Sélection globale 5 avec défilement 3 → 3e ligne affichée (y=10).
+    // Retrouvons les lignes par leur contenu plutôt que par des coordonnées
+    // figées : la géométrie du tableau dépend du layout de l'écran.
+    let ligne_texte = |y: u16| -> String {
+        (0..tampon.area.width)
+            .map(|x| tampon.get(x, y).symbol())
+            .collect()
+    };
+    // Sélection globale 5 avec défilement 3 : la ligne « LIGNE 05 » est
+    // affichée et surlignée.
+    let y_selection = (0..tampon.area.height)
+        .find(|&y| ligne_texte(y).contains("LIGNE 05"))
+        .expect("la ligne sélectionnée est rendue");
     assert_eq!(
-        tampon.get(2, 10).bg,
+        tampon.get(2, y_selection).bg,
         Color::Blue,
         "la ligne surlignée est la ligne sélectionnée"
     );
+    // La 6e ligne affichée (globale 8) n'est pas surlignée.
+    let y_autre = (0..tampon.area.height)
+        .find(|&y| ligne_texte(y).contains("LIGNE 08"))
+        .expect("une autre ligne est rendue");
     assert_ne!(
-        tampon.get(2, 13).bg,
+        tampon.get(2, y_autre).bg,
         Color::Blue,
-        "aucune autre ligne n'est surlignée (6e ligne affichée)"
+        "aucune autre ligne n'est surlignée"
     );
 }
 

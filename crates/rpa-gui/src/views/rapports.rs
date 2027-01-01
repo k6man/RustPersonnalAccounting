@@ -236,7 +236,10 @@ pub fn afficher(
 }
 
 /// Liste des raccourcis clavier de l'onglet Rapports.
+///
+/// Aucun raccourci spécifique : l'écran est en lecture seule. La heatmap ne
+/// défile pas — les catégories au-delà de la fenêtre ne sont pas
+/// accessibles ; un défilement serait un nouveau comportement à spécifier.
 pub fn raccourcis() -> Vec<crate::views::aide::Raccourci> {
-    use crate::views::aide::{Categorie, Raccourci};
-    vec![Raccourci::new("↑ / ↓", "Défiler", Categorie::Navigation)]
+    vec![]
 }

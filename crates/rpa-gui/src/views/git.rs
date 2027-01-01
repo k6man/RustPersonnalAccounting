@@ -105,13 +105,15 @@ impl UiState {
 }
 
 /// Dessine l'écran git dans la zone `area`.
+/// Les actions utilisateur sont gérées par `on_key` et les zones cliquables ;
+/// le rendu ne retourne rien.
 pub fn afficher(
     f: &mut Frame,
     area: Rect,
     git: &GitDonnees,
     etat: &mut UiState,
     zones_cliquables: &mut Vec<(Rect, ActionClique)>,
-) -> Option<ActionGit> {
+) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -306,8 +308,6 @@ pub fn afficher(
             .style(Style::default().fg(Color::Gray));
         f.render_widget(vide, chunks[4]);
     }
-
-    None
 }
 
 /// Gère un événement clavier pour le Git.
@@ -375,7 +375,12 @@ pub fn raccourcis() -> Vec<crate::views::aide::Raccourci> {
     use crate::views::aide::{Categorie, Raccourci};
     vec![
         Raccourci::new("↑ / ↓", "Déplacer la sélection", Categorie::Navigation),
+        Raccourci::new(
+            "Tab / t",
+            "Champ suivant / précédent",
+            Categorie::Navigation,
+        ),
+        Raccourci::new("Entrée", "Commit (bouton sélectionné)", Categorie::Actions),
         Raccourci::new("r", "Rafraîchir le statut", Categorie::Actions),
-        Raccourci::new("c", "Commit (bouton)", Categorie::Actions),
     ]
 }

@@ -28,17 +28,17 @@ Légende : 🔴 bloquant · 🟠 important · 🟡 mineur · ℹ️ info / dette
 
 | # | Emplacement | Constat |
 |---|-------------|---------|
-| I1 | `views/dashboard.rs:358` (vs `:110`) | **État vide dans le mauvais chunk** : rend « Aucune donnée budgétaire pour ce mois. » dans `chunks[3]` au lieu de `chunks[index_budget]` (`4` si `avec_courbe`). Quand la courbe est visible, le message **écrase la sparkline** et la vraie zone budget reste vide. |
-| I2 | `app.rs` `ui()` / `on_mouse()` (transverse) | **Souris : les overlays ne interceptent pas les clics** — les zones du contenu sont enregistrées avant celles des overlays et `on_mouse` prend le **premier** match : un clic sur un overlay (filtres, saisie, panneau Ledger, aide `?`) traverse et agit sur le contenu dessous (ex. `JournalModifier` derrière le panneau Ledger). Seules la modale de suppression et la confirmation budget interceptent. Correctif : intercepter la souris quand un overlay/modale est ouvert, ou itérer les zones en ordre inverse. |
+| I1 | `views/dashboard.rs:358` (vs `:110`) | **État vide dans le mauvais chunk** : rend « Aucune donnée budgétaire pour ce mois. » dans `chunks[3]` au lieu de `chunks[index_budget]` (`4` si `avec_courbe`). Quand la courbe est visible, le message **écrase la sparkline** et la vraie zone budget reste vide. ✅ **CORRIGÉ** : rendu dans `chunks[index_budget]` + test `dashboard_etat_vide_budget_ne_mange_pas_la_courbe`. |
+| I2 | `app.rs` `ui()` / `on_mouse()` (transverse) | **Souris : les overlays ne interceptent pas les clics** — les zones du contenu sont enregistrées avant celles des overlays et `on_mouse` prend le **premier** match : un clic sur un overlay (filtres, saisie, panneau Ledger, aide `?`) traverse et agit sur le contenu dessous (ex. `JournalModifier` derrière le panneau Ledger). Seules la modale de suppression et la confirmation budget interceptent. Correctif : intercepter la souris quand un overlay/modale est ouvert, ou itérer les zones en ordre inverse. ✅ **CORRIGÉ** : `zones_overlays_depuis` marque le début des zones d'overlay ; clics et molette bloqués sur le contenu quand un overlay/panneau est ouvert + test `souris_interceptee_quand_un_overlay_est_ouvert`. |
 | I3 | `views/journal.rs:123-127`, `app.rs` (`on_key`, `on_mouse`), `filters.rs:77` | **Filtrage du ledger entier à chaque frame, calculé 3 fois** (vue, clavier, molette/clic), avec `to_lowercase()` par ligne par champ — amplifié par le redraw ~10 fps de `App::run` (`poll(100ms)`). Factoriser : calculer une fois et passer le résultat. |
 | I4 | `views/budget.rs:662` (`arbre`) | **Reconstruction de l'arbre budgétaire à chaque frame** (`arbre()` + `somme_sous_arbre`, O(n²·profondeur) avec allocations) pour n'afficher qu'un nombre. À pré-calculer (viewmodel ou au changement d'état). Même principe : map `occurrences` (`budget.rs:435-438`). |
 | I5 | `views/saisie.rs:788` | **Validation recalculée à chaque frame** (`residus()` + `erreurs()` : parse des montants à chaque rendu). Coût faible mais même pattern que I3/I4. |
 | I6 | `app.rs:1222-1223`, `:1456` | **Clones inutiles dans le draw** : `comptes.clone()` / `payees.clone()` à chaque frame de l'overlay de saisie et de la Configuration, alors que `views/saisie.rs:606` ignore ces params (`_comptes`, `_payees`). |
-| I7 | `views/import.rs:673` | **En-tête sous-dimensionné** : `Length(6)` (inner = 4 lignes) pour `render_entete` qui empile jusqu'à 5 lignes → la ligne « Options : [x] Détection doublons… » est clippée en cas nominal. Il faut `Length(7)`. |
-| I8 | `views/import.rs:676-677` | **Bande avertissements et barre d'aide tronquées** : `Length(3)` → inner = 1 ligne pour erreur + plusieurs avertissements, et ~190 caractères de spans d'aide pour ~118 col disponibles à 120 col (Esc, `r`… invisibles). |
+| I7 | `views/import.rs:673` | **En-tête sous-dimensionné** : `Length(6)` (inner = 4 lignes) pour `render_entete` qui empile jusqu'à 5 lignes → la ligne « Options : [x] Détection doublons… » est clippée en cas nominal. Il faut `Length(7)`. ✅ **CORRIGÉ** : hauteur dynamique (3 lignes + profil + résolution + 2 bordures). |
+| I8 | `views/import.rs:676-677` | **Bande avertissements et barre d'aide tronquées** : `Length(3)` → inner = 1 ligne pour erreur + plusieurs avertissements, et ~190 caractères de spans d'aide pour ~118 col disponibles à 120 col (Esc, `r`… invisibles). ✅ **CORRIGÉ** : bande messages dimensionnée sur le nombre de lignes (message + avertissements + bordures) ; barre d'aide à 4 lignes (2 intérieures, le `Wrap` existant fait le reste). |
 | I9 | `views/import.rs:388-395` | **Annulation factice et message trompeur** : Esc pendant `en_chargement` pose `derniere_erreur = "import annulé"` puis `app.rs` exécute `reset_apres_ecriture()` qui **efface cette erreur** ; la commande worker n'est pas annulée — la preview arrivera quand même. |
-| I10 | `views/rapports.rs` (fin de fichier) | **Aide mensongère + donnée inaccessible** : `raccourcis()` annonce `↑ / ↓ Défiler` mais il n'existe **aucun `on_key` pour Rapports** ni état de scroll ; la heatmap fait `take(lignes_visibles)` → catégories au-delà invisibles pour toujours. |
-| I11 | `views/aide.rs:85-90` | **Off-by-one systématique** : `nb_lignes = groupes*2 + raccourcis + 4` ne compte pas la ligne vide après le titre → il manque 1 ligne et « ?: fermer cette aide » (l.135) est **clippée à chaque ouverture**. |
+| I10 | `views/rapports.rs` (fin de fichier) | **Aide mensongère + donnée inaccessible** : `raccourcis()` annonce `↑ / ↓ Défiler` mais il n'existe **aucun `on_key` pour Rapports** ni état de scroll ; la heatmap fait `take(lignes_visibles)` → catégories au-delà invisibles pour toujours. ✅ **Aide corrigée** : entrée « ↑ / ↓ Défiler » retirée (aucun binding). **Reste ouvert** : le défilement de la heatmap n'existe pas — nouveau comportement à spécifier via un change OpenSpec si souhaité. |
+| I11 | `views/aide.rs:85-90` | **Off-by-one systématique** : `nb_lignes = groupes*2 + raccourcis + 4` ne compte pas la ligne vide après le titre → il manque 1 ligne et « ?: fermer cette aide » (l.135) est **clippée à chaque ouverture**. ✅ **CORRIGÉ** : `5` au lieu de `4` dans la formule + test de rendu `rendu_affiche_toutes_les_lignes_y_compris_le_pied`. |
 | I12 | `views/saisie.rs:743-764` | **Postings sans défilement** : table rendue en non-stateful, sans offset — `↓` peut déplacer `posting_selectionne` au-delà de la hauteur visible → **sélection invisible** (Budget et Journal ont un `defilement`). |
 | I13 | `worker.rs:996-1005` (`importer`) | **`rledger extract` sans timeout** + runtime tokio recréé à chaque commande : si le CLI hang, le thread worker est bloqué indéfiniment et l'UI reste en « en_chargement » (Esc ne retire pas la commande de la file). |
 | I14 | `app.rs:735`, `:1074-1076` ; `config.rs:103-148` ; `views/import.rs:195,241` | **I/O sur le thread UI** (hors draw) : `RechargerProfils` (lecture fichier), `rfd::FileDialog::pick_file()` (dialogue natif bloquant), `Config::sauver()` (`create_dir_all` + write + **`file.sync_all()`** + rename, appelé par Ctrl+S et `basculer_rollover`), explorateur `ratatui-explorer` qui lit le FS à chaque touche de navigation. |
@@ -122,11 +122,11 @@ Légende : 🔴 bloquant · 🟠 important · 🟡 mineur · ℹ️ info / dette
 
 | # | Emplacement | Constat |
 |---|-------------|---------|
-| M46 | `views/git.rs:380` vs `:354-368` | **Aide mensongère** : `raccourcis()` annonce `c` « Commit (bouton) » mais `on_key` n'a **aucune branche `Char('c')`** ; le raccourci `t` (champ précédent) n'apparaît pas dans l'aide. |
-| M47 | `views/graphiques.rs:365` vs `on_key` | **Aide mensongère** : annonce `Tab` « Basculer la répartition » mais le binding est `'t'`. |
-| M48 | `views/graphiques.rs` `on_key` + `app.rs` (~l.553) | `on_key` retourne `None` dans **toutes** les branches → `ActionGraphiques::ChangerOnglet/BasculeRepartition` jamais construits et le `match` correspondant dans `app.rs` est du **code mort** (mutation directe + `Option` jamais `Some`). |
-| M49 | `views/git.rs` `afficher()` | Retourne `Option<ActionGit>` toujours `None` — signature morte. |
-| M50 | `views/import.rs` `raccourcis()` | Incomplet vs `on_key` (manquent f, d, m, e, c, a, Espace…). |
+| M46 | `views/git.rs:380` vs `:354-368` | **Aide mensongère** : `raccourcis()` annonce `c` « Commit (bouton) » mais `on_key` n'a **aucune branche `Char('c')`** ; le raccourci `t` (champ précédent) n'apparaît pas dans l'aide. ✅ **CORRIGÉ** : aide alignée sur `on_key` (Tab/t, Entrée, r ; entrée « c » retirée). |
+| M47 | `views/graphiques.rs:365` vs `on_key` | **Aide mensongère** : annonce `Tab` « Basculer la répartition » mais le binding est `'t'`. ✅ **CORRIGÉ** : aide alignée (`t`, ajout de `1 / 2 / 3`). |
+| M48 | `views/graphiques.rs` `on_key` + `app.rs` (~l.553) | `on_key` retourne `None` dans **toutes** les branches → `ActionGraphiques::ChangerOnglet/BasculeRepartition` jamais construits et le `match` correspondant dans `app.rs` est du **code mort** (mutation directe + `Option` jamais `Some`). ✅ **CORRIGÉ** : `on_key` retourne `bool`, enum `ActionGraphiques` et `match` mort dans `app.rs` supprimés. |
+| M49 | `views/git.rs` `afficher()` | Retourne `Option<ActionGit>` toujours `None` — signature morte. ✅ **CORRIGÉ** : `afficher()` ne retourne plus rien. |
+| M50 | `views/import.rs` `raccourcis()` | Incomplet vs `on_key` (manquent f, d, m, e, c, a, Espace…). ✅ **CORRIGÉ** : liste complète alignée sur `on_key` (j/k, PgUp/PgDn, h/l, Espace, a, e, c, Entrée, f, d, m, r). |
 | M51 | `views/import.rs:909-917` + `:~975` | Sélection **doublement stylée** : cellules pre-stylées `bg(Blue)` **et** `highlight_style` identique passé à la Table — redondant. |
 | M52 | `views/graphiques.rs` `UiState` | `annee`/`mois` inutilisés (état mort) ; `parts_pourcent` recalculé à chaque frame (négligeable). |
 | M53 | `views/aide.rs:105,138` | Titre dupliqué : ligne de contenu « Raccourcis — X » + titre de bloc « Aide — X ». |
@@ -151,7 +151,7 @@ Légende : 🔴 bloquant · 🟠 important · 🟡 mineur · ℹ️ info / dette
 | T3 | `tests/gui_tui.rs:4050-4058` (`hints_clavier_presents`) | Rend le journal mais ne vérifie pas la présence des hints clavier. |
 | T4 | `tests/gui_tui.rs:1879-1950` (`epargne_allocations_render`) | Assertions sur des montants bruts (`"30069.48"`) sans formatage européen (`30 069,48 €`) : ne vérifie pas le format d'affichage réel. |
 | T5 | `tests/gui_tui.rs:3700-3730`, `:3820-3840` | Assertions en **OU** au lieu de ET (`contains("Raccourcis") \|\| contains("Aide")`, `contains("Ctrl+E") \|\| !contains("Tags")`) : le test passerait pour la mauvaise raison. |
-| T6 | `tests/import_gui.rs:185-210` (`selection_affichee_suit_le_defilement`) | Assertions sur des **coordonnées exactes** du buffer (`tampon.get(2, 10).bg == Color::Blue`) : fragile, casse sans indication claire si la mise en page change. |
+| T6 | `tests/import_gui.rs:185-210` (`selection_affichee_suit_le_defilement`) | Assertions sur des **coordonnées exactes** du buffer (`tampon.get(2, 10).bg == Color::Blue`) : fragile, casse sans indication claire si la mise en page change. ✅ **CORRIGÉ** : le test localise les lignes par leur contenu (« LIGNE 05 »/« LIGNE 08 ») au lieu de coordonnées figées. |
 | T7 | `tests/watcher.rs:15-45`, `:50-80` | **Tests temporels fragiles** : `sleep(500ms)` pour laisser l'observation s'installer (pas de retry), `recv_timeout(700ms)` pour l'absence d'événement. Sur machine chargée, peuvent être flaky. |
 | T8 | `tests/budget_gui.rs:30-50` (`donnees()`) | Si le ledger d'exemple est absent, le test fait `return` silencieusement au lieu de `panic!` : en CI, une absence de fixture serait masquée. |
 | T9 | transverse | Aucun des 7 fichiers de `views/` B n'a de test de rendu `TestBackend` malgré la convention AGENTS.md ; les tests `aide.rs` sont uniquement unitaires sur les structures. |
@@ -182,12 +182,12 @@ Légende : 🔴 bloquant · 🟠 important · 🟡 mineur · ℹ️ info / dette
 2. **B2** ✅ **fait** — `q_reste_a_l_ecran` : couvrir `Onglet::Configuration`
 3. **B3** ✅ **fait** — sortir `charger_profils` du draw (worker ou App)
 4. **B4/B5** ✅ **fait** — recalibrer les `Length` de Rapports (5/15)
-5. **I1** — dashboard : `chunks[index_budget]` dans l'état vide
-6. **I2** — intercepter la souris quand un overlay/modale est ouvert
+5. **I1** ✅ **fait** — dashboard : `chunks[index_budget]` dans l'état vide
+6. **I2** ✅ **fait** — intercepter la souris quand un overlay/modale est ouvert
 7. **I3/I4/I5/I6** — sortir les recalculs du draw (filtrage journal factorisé, `arbre()`, validation, clones)
-8. **I11** — off-by-one `aide.rs` (+1 ligne)
-9. **I7/I8** — recalibrer les `Length` d'Import (7, avertissements, aide)
-10. **M46/M47/M48/M50/I10** — aligner chaque `raccourcis()` sur le `on_key` réel (aides qui mentent + code mort)
+8. **I11** ✅ **fait** — off-by-one `aide.rs` (+1 ligne)
+9. **I7/I8** ✅ **fait** — recalibrer les `Length` d'Import (7, avertissements, aide)
+10. **M46/M47/M48/M49/M50** ✅ **fait** — aligner chaque `raccourcis()` sur le `on_key` réel + signatures mortes (I10 : aide corrigée, défilement heatmap à spécifier)
 11. **M30** — créer `theme.rs` avec variante monochrome (REVERSED/BOLD)
 12. **M8/M9/M10** — responsive : barre d'onglets, Tables en `Percentage`
 13. **T1-T3/T10** — renforcer les tests de rendu « ne panique pas » avec des assertions sur le contenu visible

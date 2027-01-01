@@ -84,10 +84,13 @@ pub fn afficher_aide(f: &mut Frame, area: Rect, raccourcis: &[Raccourci], titre_
         groupes.entry(r.categorie).or_default().push(r);
     }
 
-    // Calculer la hauteur nécessaire.
+    // Calculer la hauteur nécessaire : ligne de titre de contenu + ligne
+    // vide, puis pour chaque catégorie présente son titre, une ligne par
+    // raccourci et une ligne vide, puis le pied « ?: fermer », plus les
+    // 2 bordures du bloc.
     let nb_lignes = groupes.len() * 2 + // titre de catégorie + ligne vide
         raccourcis.len() + // une ligne par raccourci
-        4; // bordures + titre + pied
+        5; // titre de contenu + ligne vide + pied + 2 bordures
     let hauteur = (nb_lignes as u16).min(area.height.saturating_sub(4));
     let largeur = 60.min(area.width.saturating_sub(4));
 
@@ -173,5 +176,31 @@ mod tests {
         assert!(globaux.iter().any(|r| r.touche == "Esc"));
         assert!(globaux.iter().any(|r| r.touche == "q"));
         assert!(globaux.iter().any(|r| r.touche == "?"));
+    }
+
+    #[test]
+    fn rendu_affiche_toutes_les_lignes_y_compris_le_pied() {
+        // Non-régression : la hauteur allouée manquait une ligne, ce qui
+        // clipait le pied « ?: fermer cette aide » à chaque ouverture.
+        let raccourcis = raccourcis_globaux();
+        let backend = ratatui::backend::TestBackend::new(120, 40);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|f| {
+                let area = f.size();
+                afficher_aide(f, area, &raccourcis, "Journal");
+            })
+            .unwrap();
+        let texte: String = terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol())
+            .collect();
+        assert!(
+            texte.contains("?: fermer cette aide"),
+            "le pied de l'overlay est visible : {texte:?}"
+        );
     }
 }

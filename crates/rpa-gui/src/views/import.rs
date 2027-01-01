@@ -664,6 +664,20 @@ impl UiState {
 /// Aucune I/O ici : les profils d'import sont chargés à l'entrée de l'onglet
 /// (`App::charger_profils_import`) ou sur `r`, jamais pendant le dessin.
 pub fn render(f: &mut Frame, etat: &mut UiState, area: Rect) {
+    // Hauteurs calculées depuis le contenu pour ne cliper aucune ligne :
+    // l'en-tête empile profil, compte, fichier, résolution, options ; la
+    // bande messages empile erreur ou succès + avertissements. La barre
+    // d'aide a besoin de 2 lignes intérieures pour wrapper à 120 colonnes.
+    let nb_lignes_entete =
+        3 + u16::from(etat.profil_actuel().is_some()) + u16::from(etat.resolution.is_some());
+    let nb_messages = (usize::from(
+        etat.derniere_erreur.is_some()
+            || etat.erreur_profils.is_some()
+            || etat.message_import.is_some(),
+    ) + etat.avertissements_import.len())
+    .max(1);
+    let hauteur_aide: u16 = if etat.correction.is_some() { 3 } else { 4 };
+
     // Layout principal : 4 zones
     // 1. En-tête (profil + fichier + résolution)
     // 2. Tableau preview
@@ -672,10 +686,10 @@ pub fn render(f: &mut Frame, etat: &mut UiState, area: Rect) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(6), // En-tête (profil + options)
-            Constraint::Min(10),   // Tableau preview
-            Constraint::Length(3), // Avertissements / message
-            Constraint::Length(3), // Aide / boutons
+            Constraint::Length(nb_lignes_entete + 2), // En-tête
+            Constraint::Min(10),                      // Tableau preview
+            Constraint::Length(u16::try_from(nb_messages + 2).unwrap_or(u16::MAX)), // Avertissements / message
+            Constraint::Length(hauteur_aide), // Aide / boutons
         ])
         .split(area);
 
@@ -1217,9 +1231,30 @@ fn render_aide(f: &mut Frame, etat: &UiState, area: Rect) {
 pub fn raccourcis() -> Vec<crate::views::aide::Raccourci> {
     use crate::views::aide::{Categorie, Raccourci};
     vec![
+        Raccourci::new("↑/↓ (j/k)", "Sélection de ligne", Categorie::Navigation),
+        Raccourci::new("PgUp/PgDn", "Défiler par page", Categorie::Navigation),
+        Raccourci::new(
+            "←/→ (h/l)",
+            "Profil précédent / suivant",
+            Categorie::Navigation,
+        ),
+        Raccourci::new("Espace", "Inclure / ignorer la ligne", Categorie::Actions),
+        Raccourci::new("a", "Tout inclure / exclure", Categorie::Actions),
+        Raccourci::new("e", "Corriger le libellé", Categorie::Actions),
+        Raccourci::new(
+            "c",
+            "Corriger le compte de contrepartie",
+            Categorie::Actions,
+        ),
+        Raccourci::new(
+            "Entrée",
+            "Importer / Confirmer l'écriture",
+            Categorie::Actions,
+        ),
+        Raccourci::new("f", "Choisir le relevé (explorateur)", Categorie::Actions),
+        Raccourci::new("d", "Basculer la détection de doublons", Categorie::Actions),
+        Raccourci::new("m", "Basculer la catégorisation ML", Categorie::Actions),
         Raccourci::new("r", "Recharger les profils", Categorie::Actions),
-        Raccourci::new("l", "Profil suivant", Categorie::Actions),
-        Raccourci::new("Entrée", "Importer / Confirmer", Categorie::Actions),
     ]
 }
 

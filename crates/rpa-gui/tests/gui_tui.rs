@@ -1751,6 +1751,51 @@ fn dashboard_affiche_la_courbe_du_patrimoine() {
 }
 
 #[test]
+fn dashboard_etat_vide_budget_ne_mange_pas_la_courbe() {
+    // Non-régression : l'état vide « Budget vs réel » était rendu dans
+    // chunks[3], la zone de la courbe quand celle-ci est visible (hauteur
+    // ≥ 34), et écrasait la sparkline.
+    let mut donnees = (*donnees_test()).clone();
+    donnees.tableau_de_bord.courbe = vec![
+        ("2026-01".to_string(), Decimal::new(300000, 2)),
+        ("2026-02".to_string(), Decimal::new(310000, 2)),
+    ];
+    donnees.tableau_de_bord.budget_mois.clear();
+
+    let area = Rect::new(0, 0, 120, 40);
+    let backend = TestBackend::new(area.width, area.height);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    let mut etat = dashboard::UiState::default();
+    terminal
+        .draw(|frame| {
+            dashboard::afficher(
+                frame,
+                area,
+                &donnees.tableau_de_bord,
+                &mut etat,
+                &mut Vec::new(),
+            );
+        })
+        .unwrap();
+    let texte: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|c| c.symbol())
+        .collect();
+
+    assert!(
+        texte.contains("Courbe du patrimoine — 2026-01 → 2026-02"),
+        "la courbe reste visible : {texte:?}"
+    );
+    assert!(
+        texte.contains("Aucune donnée budgétaire pour ce mois."),
+        "l'état vide du budget est affiché dans sa propre zone : {texte:?}"
+    );
+}
+
+#[test]
 fn dashboard_defilement_borne_et_indicateur_de_titre() {
     // Le tableau « Budget vs réel » défile : fenêtre de lignes, indicateur
     // dans le titre, ligne TOTAL toujours visible, bornes respectées.
@@ -3836,9 +3881,11 @@ fn test_raccourcis_tous_onglets_non_vides() {
         !budget::raccourcis().is_empty(),
         "budget doit avoir des raccourcis"
     );
+    // Rapports est en lecture seule sans défilement : aucun raccourci
+    // spécifique, l'aide n'y affiche que les raccourcis globaux.
     assert!(
-        !rapports::raccourcis().is_empty(),
-        "rapports doit avoir des raccourcis"
+        rapports::raccourcis().is_empty(),
+        "rapports n'a pas de raccourci spécifique (écran en lecture seule)"
     );
     assert!(
         !graphiques::raccourcis().is_empty(),

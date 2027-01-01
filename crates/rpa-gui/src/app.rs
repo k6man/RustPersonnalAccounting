@@ -147,6 +147,11 @@ pub struct App {
 
     /// Zones cliquables enregistrées pendant le rendu, pour la gestion de la souris.
     zones_cliquables: Vec<(Rect, ActionClique)>,
+    /// Nombre de zones du contenu (barre d'onglets, vues) au moment où les
+    /// overlays ont été dessinés : les zones d'index supérieur ou égal
+    /// appartiennent aux overlays et priment sur le contenu quand un overlay
+    /// ou panneau modal est ouvert.
+    zones_overlays_depuis: usize,
 }
 
 /// Action déclenchée par un clic souris sur une zone cliquable.
@@ -227,6 +232,7 @@ impl App {
             git_donnees: None,
             config: crate::config::Config::charger(),
             zones_cliquables: Vec::new(),
+            zones_overlays_depuis: 0,
         };
 
         // Propager le profil d'import par défaut depuis la config vers l'écran Import
@@ -574,17 +580,8 @@ impl App {
         }
 
         if self.ecran_actif == Onglet::Graphiques.index()
-            && let Some(action) = crate::views::graphiques::on_key(key, &mut self.graphiques)
+            && crate::views::graphiques::on_key(key, &mut self.graphiques)
         {
-            match action {
-                crate::views::graphiques::ActionGraphiques::ChangerOnglet(n) => {
-                    self.graphiques.onglet = n;
-                }
-                crate::views::graphiques::ActionGraphiques::BasculeRepartition => {
-                    self.graphiques.bascule_repartition();
-                }
-                crate::views::graphiques::ActionGraphiques::Aucun => {}
-            }
             return false;
         }
 
@@ -960,12 +957,24 @@ impl App {
             return;
         }
 
+        // Un overlay ou panneau modal ouvert intercepte la souris : les zones
+        // du contenu dessous (enregistrées avant les siennes) ne réagissent
+        // ni aux clics ni à la molette. Seules les zones de l'overlay
+        // lui-même restent actives.
+        let overlay_ouvert = self.params_ledger
+            || self.aide_overlay
+            || self.overlay_saisie.is_some()
+            || self.journal.filtres_overlay
+            || self.import.explorateur.is_some();
+
         // Molette : Journal (déplace la sélection, comme les flèches), Tableau
         // de bord et Budget (font défiler leurs tableaux).
-        if matches!(
-            mouse.kind,
-            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
-        ) {
+        if !overlay_ouvert
+            && matches!(
+                mouse.kind,
+                MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
+            )
+        {
             let delta = if mouse.kind == MouseEventKind::ScrollUp {
                 -1
             } else {
@@ -1017,7 +1026,12 @@ impl App {
                 y: mouse.row,
             };
 
-            for (zone, action) in &self.zones_cliquables {
+            for (index, (zone, action)) in self.zones_cliquables.iter().enumerate() {
+                // Overlay ouvert : les zones du contenu dessous sont masquées
+                // par ce qui est dessiné par-dessus.
+                if overlay_ouvert && index < self.zones_overlays_depuis {
+                    continue;
+                }
                 if zone.contains(point) {
                     let action = action.clone();
                     match action {
@@ -1213,6 +1227,9 @@ impl App {
         self.dessine_entete(f, chunks[1]);
         self.dessine_contenu(f, chunks[2]);
         self.dessine_flash(f, chunks[3]);
+        // Les zones enregistrées depuis ce point appartiennent aux overlays :
+        // quand l'un d'eux est ouvert, elles priment sur le contenu.
+        self.zones_overlays_depuis = self.zones_cliquables.len();
         if self.ecran_actif == Onglet::Journal.index() && self.journal.filtres_overlay {
             journal::afficher_overlay_filtres(
                 f,
@@ -2518,6 +2535,79 @@ mod tests {
             touche_appuyee(&Event::Resize(80, 24)),
             None,
             "un événement qui n'est pas une touche n'en produit pas"
+        );
+    }
+
+    #[test]
+    fn souris_interceptee_quand_un_overlay_est_ouvert() {
+        let Some(mut app) = app_test_donnees_exemple() else {
+            return;
+        };
+        app.ecran_actif = Onglet::Journal.index();
+
+        // Rendu réel : les zones du contenu sont enregistrées.
+        let backend = ratatui::backend::TestBackend::new(120, 40);
+        let mut terminal = ratatui::Terminal::new(backend).expect("terminal de test");
+        terminal.draw(|f| app.ui(f)).expect("rendu");
+
+        // Dernière ligne du journal : une sélection dessus différerait de
+        // l'état initial, ce qui rend le test sensible à une traversée.
+        let zone_ligne = app
+            .zones_cliquables
+            .iter()
+            .filter_map(|(zone, action)| match action {
+                ActionClique::JournalLigne(_) => Some(*zone),
+                _ => None,
+            })
+            .next_back()
+            .expect("zone de ligne du journal au rendu");
+        let selection_avant = app.journal.selection;
+        let page_avant = app.journal.pagination.page;
+
+        // Overlay de saisie ouvert : un clic sur la ligne du contenu dessous
+        // ne change ni la sélection ni la page.
+        app.overlay_saisie = Some(crate::views::saisie::UiState::nouveau(
+            crate::worker::aujourd_hui(),
+        ));
+        let (column, row) = (zone_ligne.x, zone_ligne.y);
+        app.on_mouse(MouseEvent {
+            kind: crossterm::event::MouseEventKind::Down(MouseButton::Left),
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert_eq!(
+            app.journal.selection, selection_avant,
+            "le clic ne traverse pas l'overlay de saisie"
+        );
+        assert_eq!(
+            app.journal.pagination.page, page_avant,
+            "la page ne change pas non plus"
+        );
+
+        // La molette non plus.
+        app.on_mouse(MouseEvent {
+            kind: crossterm::event::MouseEventKind::ScrollDown,
+            column: 0,
+            row: 0,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert_eq!(
+            app.journal.selection, selection_avant,
+            "la molette ne fait pas défiler le contenu dessous"
+        );
+
+        // Sans overlay, le même clic sélectionne bien la ligne.
+        app.overlay_saisie = None;
+        app.on_mouse(MouseEvent {
+            kind: crossterm::event::MouseEventKind::Down(MouseButton::Left),
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert!(
+            app.journal.selection.is_some(),
+            "sans overlay, le clic sélectionne la ligne"
         );
     }
 

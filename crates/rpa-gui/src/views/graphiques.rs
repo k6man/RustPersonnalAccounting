@@ -20,17 +20,6 @@ use crate::viewmodel::{GraphesData, UiData};
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
 
-/// Action utilisateur retournée par l'écran graphiques.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ActionGraphiques {
-    /// Aucune action.
-    Aucun,
-    /// Changer le mini-onglet actif (0 = répartition, 1 = cascade, 2 = budget vs réel).
-    ChangerOnglet(usize),
-    /// Bascule année/mois pour la répartition.
-    BasculeRepartition,
-}
-
 /// État de l'écran graphiques (mini-onglet + période).
 #[derive(Debug, Clone, Default)]
 pub struct UiState {
@@ -321,36 +310,38 @@ fn afficher_budget_vs_reel(f: &mut Frame, donnees: &UiData, area: Rect) {
     f.render_widget(tableau, area);
 }
 
-/// Gère un événement clavier pour le graphiques.
-pub fn on_key(key: KeyEvent, etat: &mut UiState) -> Option<ActionGraphiques> {
+/// Gère un événement clavier pour l'écran graphiques. Retourne `true` si la
+/// touche est consommée par cet écran. La vue mute son état directement :
+/// aucune commande n'a à être envoyée à l'app.
+pub fn on_key(key: KeyEvent, etat: &mut UiState) -> bool {
     use crossterm::event::KeyCode;
 
     match key.code {
         KeyCode::Left => {
             etat.onglet_precedent();
-            None
+            true
         }
         KeyCode::Right => {
             etat.onglet_suivant();
-            None
+            true
         }
         KeyCode::Char('t') => {
             etat.bascule_repartition();
-            None
+            true
         }
         KeyCode::Char('1') => {
             etat.onglet = 0;
-            None
+            true
         }
         KeyCode::Char('2') => {
             etat.onglet = 1;
-            None
+            true
         }
         KeyCode::Char('3') => {
             etat.onglet = 2;
-            None
+            true
         }
-        _ => None,
+        _ => false,
     }
 }
 
@@ -363,7 +354,12 @@ pub fn raccourcis() -> Vec<crate::views::aide::Raccourci> {
     use crate::views::aide::{Categorie, Raccourci};
     vec![
         Raccourci::new("← / →", "Changer d'onglet graphique", Categorie::Navigation),
-        Raccourci::new("Tab", "Basculer la répartition", Categorie::Actions),
+        Raccourci::new(
+            "1 / 2 / 3",
+            "Onglet graphique direct",
+            Categorie::Navigation,
+        ),
+        Raccourci::new("t", "Basculer répartition année / mois", Categorie::Actions),
     ]
 }
 
