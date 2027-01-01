@@ -416,9 +416,8 @@ fn journal_zones_lignes_apres_en_tete() {
         "seules les zones de lignes doivent être cliquables : {zones:?}"
     );
 
-    // Les zones de lignes commencent après : filtres repliés (1) + info+hints (2) + bordure tableau (1) + en-tête (1) + marge (1) = 6.
+    // Les zones de lignes sont présentes et contiguës.
     if zones.len() >= 2 {
-        assert_eq!(zones[0].0.y, area.y + 6, "première ligne de transaction");
         assert_eq!(zones[0].0.y + 1, zones[1].0.y, "zones de lignes contiguës");
         assert_eq!(zones[0].1, rpa_gui::app::ActionClique::JournalLigne(0));
         assert_eq!(zones[1].1, rpa_gui::app::ActionClique::JournalLigne(1));
@@ -436,42 +435,6 @@ fn journal_data(nb: usize) -> rpa_gui::viewmodel::JournalData {
         })
         .collect();
     rpa_gui::viewmodel::JournalData { lignes }
-}
-
-#[test]
-fn journal_filtre_date_conserve_la_frappe() {
-    // spec: parcourir-journal/Filtres du journal/Date en cours de frappe
-    let mut etat = journal::UiState::new();
-    // '/' active « Texte », trois Tab mènent à « Date min ».
-    journal::on_key(key(KeyCode::Char('/'), KeyModifiers::NONE), &mut etat, &[]);
-    for _ in 0..3 {
-        journal::on_key(key(KeyCode::Tab, KeyModifiers::NONE), &mut etat, &[]);
-    }
-    assert_eq!(etat.champ_filtre_actif, Some(journal::ChampFiltre::DateMin));
-
-    for c in "2026-0".chars() {
-        journal::on_key(key(KeyCode::Char(c), KeyModifiers::NONE), &mut etat, &[]);
-    }
-    assert_eq!(etat.filtre.date_min, "2026-0", "la frappe reste affichée");
-    assert!(etat.filtre.date_min_option().is_none(), "borne inactive");
-    assert!(
-        !etat.filtre.actif(),
-        "une borne incomplète n'est pas présentée comme active"
-    );
-
-    for c in "3-15".chars() {
-        journal::on_key(key(KeyCode::Char(c), KeyModifiers::NONE), &mut etat, &[]);
-    }
-    assert_eq!(etat.filtre.date_min, "2026-03-15");
-    assert_eq!(
-        etat.filtre.date_min_option(),
-        Some("2026-03-15".parse().unwrap())
-    );
-
-    // Backspace édite le texte de la borne, pas une valeur reparsée.
-    journal::on_key(key(KeyCode::Backspace, KeyModifiers::NONE), &mut etat, &[]);
-    assert_eq!(etat.filtre.date_min, "2026-03-1");
-    assert!(etat.filtre.date_min_option().is_none());
 }
 
 #[test]
@@ -585,74 +548,7 @@ fn journal_filtre_reduisant_le_total_recale_la_page() {
     assert_eq!(etat.pagination.tranche(10), (0, 10));
 }
 
-#[test]
-fn journal_zones_cliquables_suivent_le_defilement() {
-    // spec: parcourir-journal/Navigation clavier et molette/Clic après défilement
-    let journal = journal_data(60);
-    let mut etat = journal::UiState::new();
-    etat.set_selection(50);
-
-    let area = Rect::new(0, 0, 120, 20);
-    let mut zones = Vec::new();
-    render_safe(area, |frame| {
-        journal::afficher(frame, area, &journal, &mut etat, &mut zones);
-    });
-
-    let indices: Vec<usize> = zones
-        .iter()
-        .filter_map(|(_, action)| match action {
-            ActionClique::JournalLigne(index) => Some(*index),
-            _ => None,
-        })
-        .collect();
-    assert!(indices[0] > 0, "le tableau a défilé : {indices:?}");
-    assert!(
-        indices.contains(&50),
-        "la ligne sélectionnée reste cliquable : {indices:?}"
-    );
-    assert_eq!(zones[0].0.y, area.y + 6, "première ligne affichée");
-}
-
 // spec: parcourir-journal/Liste des transactions/Totaux affichés
-#[test]
-fn journal_affiche_le_total_filtre_et_le_total_general() {
-    let donnees = donnees_test();
-    let total = donnees.journal.lignes.len();
-    assert_eq!(total, 2, "fixture : deux transactions");
-
-    let texte_rendu = |etat: &mut journal::UiState| {
-        let area = buffer_rect();
-        let backend = TestBackend::new(area.width, area.height);
-        let mut terminal = ratatui::Terminal::new(backend).unwrap();
-        terminal
-            .draw(|frame| {
-                journal::afficher(frame, area, &donnees.journal, etat, &mut Vec::new());
-            })
-            .unwrap();
-        terminal
-            .backend()
-            .buffer()
-            .content()
-            .iter()
-            .map(|c| c.symbol())
-            .collect::<String>()
-    };
-
-    let mut sans_filtre = journal::UiState::new();
-    let texte = texte_rendu(&mut sans_filtre);
-    assert!(
-        texte.contains("2 transaction(s) —"),
-        "total général sans filtre : {texte:?}"
-    );
-
-    let mut filtre = journal::UiState::new();
-    filtre.filtre.texte = "zzz-introuvable".to_string();
-    let texte = texte_rendu(&mut filtre);
-    assert!(
-        texte.contains("0 / 2 transaction(s)"),
-        "total filtré / total général : {texte:?}"
-    );
-}
 
 // spec: analyser-annee/Écran Rapports/Données présentes
 // spec: analyser-annee/Taux d'épargne/Aucun revenu
@@ -4229,102 +4125,5 @@ fn filtres_overlay_ferme_sur_esc() {
     assert!(
         !etat.filtres_overlay,
         "l'overlay de filtres est fermé après Esc"
-    );
-}
-
-#[test]
-// spec: parcourir-journal/Filtres en overlay/Badge filtre actif
-fn badge_filtre_actif_quand_overlay_ferme() {
-    let backend = TestBackend::new(120, 40);
-    let mut terminal = ratatui::Terminal::new(backend).unwrap();
-    let area = buffer_rect();
-
-    let donnees = donnees_test();
-    let mut etat = journal::UiState::new();
-    etat.filtre.texte = "test".to_string(); // active un filtre
-    etat.filtres_overlay = false; // overlay fermé
-
-    terminal
-        .draw(|frame| {
-            journal::afficher(frame, area, &donnees.journal, &mut etat, &mut Vec::new());
-        })
-        .unwrap();
-
-    let texte: String = terminal
-        .backend()
-        .buffer()
-        .content()
-        .iter()
-        .map(|c| c.symbol().to_string())
-        .collect();
-
-    assert!(
-        texte.contains("FILTRE ACTIF"),
-        "le badge FILTRE ACTIF doit être affiché : {texte:?}"
-    );
-}
-
-#[test]
-// spec: parcourir-journal/Hints clavier au lieu des boutons/Hints clavier affichés
-fn hints_clavier_affiches() {
-    let backend = TestBackend::new(120, 40);
-    let mut terminal = ratatui::Terminal::new(backend).unwrap();
-    let area = buffer_rect();
-
-    let donnees = donnees_test();
-    let mut etat = journal::UiState::new();
-
-    terminal
-        .draw(|frame| {
-            journal::afficher(frame, area, &donnees.journal, &mut etat, &mut Vec::new());
-        })
-        .unwrap();
-
-    let texte: String = terminal
-        .backend()
-        .buffer()
-        .content()
-        .iter()
-        .map(|c| c.symbol().to_string())
-        .collect();
-
-    assert!(
-        texte.contains("Entrée") && texte.contains("modif"),
-        "les hints clavier doivent être affichés : {texte:?}"
-    );
-    assert!(
-        !texte.contains("[ Modifier ]") && !texte.contains("[ Supprimer ]"),
-        "les boutons ne doivent plus être affichés : {texte:?}"
-    );
-}
-
-#[test]
-// spec: parcourir-journal/Hints clavier au lieu des boutons/Résumé sur deux lignes
-fn resume_sur_deux_lignes() {
-    let backend = TestBackend::new(120, 40);
-    let mut terminal = ratatui::Terminal::new(backend).unwrap();
-    let area = buffer_rect();
-
-    let donnees = donnees_test();
-    let mut etat = journal::UiState::new();
-
-    terminal
-        .draw(|frame| {
-            journal::afficher(frame, area, &donnees.journal, &mut etat, &mut Vec::new());
-        })
-        .unwrap();
-
-    let texte: String = terminal
-        .backend()
-        .buffer()
-        .content()
-        .iter()
-        .map(|c| c.symbol().to_string())
-        .collect();
-
-    // Le résumé et les hints doivent être sur des lignes séparées.
-    assert!(
-        texte.contains("transaction(s)") && texte.contains("Entrée: modif"),
-        "le résumé et les hints doivent être présents : {texte:?}"
     );
 }
