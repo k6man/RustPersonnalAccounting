@@ -4,6 +4,7 @@ use ratatui::{
     Frame,
     layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
+    text::Line,
     widgets::{Block, Borders, Paragraph, Row, Table, TableState},
 };
 
@@ -39,6 +40,8 @@ pub struct UiState {
     table_state: TableState,
     /// Champ de filtre en cours d'édition (None = pas en édition).
     pub champ_filtre_actif: Option<ChampFiltre>,
+    /// Barre de filtres déployée (`true`) ou repliée (`false`, défaut).
+    pub filtres_deployes: bool,
 }
 
 /// Champ de filtre en cours d'édition.
@@ -78,6 +81,7 @@ impl UiState {
             },
             table_state: TableState::new(),
             champ_filtre_actif: None,
+            filtres_deployes: false,
         }
     }
 
@@ -129,69 +133,74 @@ pub fn afficher(
     let (debut, fin) = etat.pagination.tranche(lignes_filtrees.len());
     let lignes_page = &lignes_filtrees[debut..fin];
 
+    let hauteur_filtres = if etat.filtres_deployes { 5 } else { 1 };
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(5), // filtres
-            Constraint::Length(3), // info
-            Constraint::Min(0),    // tableau
+            Constraint::Length(hauteur_filtres), // filtres (repliés ou déployés)
+            Constraint::Length(2),               // info + hints
+            Constraint::Min(0),                  // tableau
         ])
         .split(area);
 
-    // 1. Barre de filtres.
-    let filtre_chunks = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([
-            Constraint::Percentage(25), // texte
-            Constraint::Percentage(15), // compte
-            Constraint::Percentage(10), // tag
-            Constraint::Percentage(15), // date min
-            Constraint::Percentage(15), // date max
-            Constraint::Percentage(10), // montant min
-            Constraint::Percentage(10), // montant max
-        ])
-        .split(chunks[0]);
+    // 1. Barre de filtres (repliée ou déployée).
+    if etat.filtres_deployes {
+        let filtre_chunks = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([
+                Constraint::Percentage(25), // texte
+                Constraint::Percentage(15), // compte
+                Constraint::Percentage(10), // tag
+                Constraint::Percentage(15), // date min
+                Constraint::Percentage(15), // date max
+                Constraint::Percentage(10), // montant min
+                Constraint::Percentage(10), // montant max
+            ])
+            .split(chunks[0]);
 
-    // Les bornes affichent le texte saisi tel quel (une date en cours de frappe
-    // reste visible, le filtre restant inactif tant qu'elle est incomplète).
-    let filtres = [
-        ("Texte", &etat.filtre.texte, ChampFiltre::Texte),
-        ("Compte", &etat.filtre.compte, ChampFiltre::Compte),
-        ("Tag", &etat.filtre.tag, ChampFiltre::Tag),
-        ("Date min", &etat.filtre.date_min, ChampFiltre::DateMin),
-        ("Date max", &etat.filtre.date_max, ChampFiltre::DateMax),
-        (
-            "Montant min",
-            &etat.filtre.montant_min,
-            ChampFiltre::MontantMin,
-        ),
-        (
-            "Montant max",
-            &etat.filtre.montant_max,
-            ChampFiltre::MontantMax,
-        ),
-    ];
+        let filtres = [
+            ("Texte", &etat.filtre.texte, ChampFiltre::Texte),
+            ("Compte", &etat.filtre.compte, ChampFiltre::Compte),
+            ("Tag", &etat.filtre.tag, ChampFiltre::Tag),
+            ("Date min", &etat.filtre.date_min, ChampFiltre::DateMin),
+            ("Date max", &etat.filtre.date_max, ChampFiltre::DateMax),
+            (
+                "Montant min",
+                &etat.filtre.montant_min,
+                ChampFiltre::MontantMin,
+            ),
+            (
+                "Montant max",
+                &etat.filtre.montant_max,
+                ChampFiltre::MontantMax,
+            ),
+        ];
 
-    for (i, (label, value, champ)) in filtres.iter().enumerate() {
-        let is_active = etat.champ_filtre_actif == Some(*champ);
-        let style = if is_active {
-            Style::default()
-                .fg(Color::Black)
-                .bg(Color::White)
-                .add_modifier(Modifier::BOLD)
-        } else {
-            Style::default()
-        };
-        let texte = format!(" {}: {}", label, value);
-        let block = Block::default()
-            .borders(Borders::ALL)
-            .title(if is_active { " ▼ " } else { "" })
-            .style(style);
-        let para = Paragraph::new(texte).block(block).style(style);
-        f.render_widget(para, filtre_chunks[i]);
+        for (i, (label, value, champ)) in filtres.iter().enumerate() {
+            let is_active = etat.champ_filtre_actif == Some(*champ);
+            let style = if is_active {
+                Style::default()
+                    .fg(Color::Black)
+                    .bg(Color::White)
+                    .add_modifier(Modifier::BOLD)
+            } else {
+                Style::default()
+            };
+            let texte = format!(" {}: {}", label, value);
+            let block = Block::default()
+                .borders(Borders::ALL)
+                .title(if is_active { " ▼ " } else { "" })
+                .style(style);
+            let para = Paragraph::new(texte).block(block).style(style);
+            f.render_widget(para, filtre_chunks[i]);
 
-        // Zone cliquable pour activer l'édition du champ.
-        zones_cliquables.push((filtre_chunks[i], ActionClique::JournalFiltre(*champ)));
+            zones_cliquables.push((filtre_chunks[i], ActionClique::JournalFiltre(*champ)));
+        }
+    } else {
+        // Barre repliée : une ligne avec un hint.
+        let hint = Paragraph::new(" 🔍 Filtres (/) — / pour déployer")
+            .style(Style::default().fg(Color::DarkGray));
+        f.render_widget(hint, chunks[0]);
     }
 
     // Indicateur de filtre actif.
@@ -200,55 +209,31 @@ pub fn afficher(
     } else {
         ""
     };
-    // Total filtré **et** total général (nombre de transactions, pas une
-    // somme : chaque transaction a deux pattes et le montant affiché est une
-    // valeur absolue).
+    // Total filtré **et** total général.
     let total = donnees.lignes.len();
     let info_texte = if lignes_filtrees.len() == total {
         format!(
-            " {total} transaction(s) — page {}/{}{filtre_actif} — / pour filtrer",
+            " {total} transaction(s) — page {}/{}{filtre_actif}",
             etat.pagination.page + 1,
             etat.pagination.pages(lignes_filtrees.len()),
         )
     } else {
         format!(
-            " {} / {total} transaction(s) — page {}/{}{filtre_actif} — / pour filtrer",
+            " {} / {total} transaction(s) — page {}/{}{filtre_actif}",
             lignes_filtrees.len(),
             etat.pagination.page + 1,
             etat.pagination.pages(lignes_filtrees.len()),
         )
     };
-    let barre = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([
-            Constraint::Min(0),
-            Constraint::Length(14),
-            Constraint::Length(15),
-        ])
-        .split(chunks[1]);
-    let info = Paragraph::new(info_texte).block(Block::default().borders(Borders::ALL));
-    f.render_widget(info, barre[0]);
 
-    // Barre d'action sur la transaction sélectionnée (modale de confirmation
-    // réutilisée pour la suppression).
-    let selection_page = etat.selection_index(lignes_page.len());
-    let transaction_selectionnee = lignes_page.get(selection_page).map(|ligne| ligne.index);
-    let mut boutons: Vec<(Rect, ActionClique)> = Vec::new();
-    if let Some(index) = transaction_selectionnee {
-        for (i, (libelle, action)) in [
-            ("[ Modifier ]", ActionClique::JournalModifier(index)),
-            ("[ Supprimer ]", ActionClique::JournalSupprimer(index)),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let bouton = Paragraph::new(format!(" {libelle} "))
-                .block(Block::default().borders(Borders::ALL))
-                .style(Style::default().add_modifier(Modifier::BOLD));
-            f.render_widget(bouton, barre[i + 1]);
-            boutons.push((barre[i + 1], action));
-        }
-    }
+    // 2. Info + hints clavier sur deux lignes.
+    let info_lignes = vec![
+        Line::from(info_texte),
+        Line::from(" Entrée: modif · Suppr: suppr · /: filtres · ?: aide")
+            .style(Style::default().fg(Color::DarkGray)),
+    ];
+    let info = Paragraph::new(info_lignes);
+    f.render_widget(info, chunks[1]);
 
     // 2. Tableau des transactions (page courante).
     let rows: Vec<Row> = lignes_page
@@ -286,6 +271,7 @@ pub fn afficher(
     }
 
     let nb_lignes = rows.len();
+    let selection_page = etat.selection_index(nb_lignes);
     let selected = selection_page;
     etat.table_state.select(Some(selected));
 
@@ -339,9 +325,6 @@ pub fn afficher(
             ActionClique::JournalLigne(ligne.index),
         ));
     }
-    // Boutons après les lignes : le premier `contains` gagne, ils ne
-    // chevauchent jamais une zone de ligne.
-    zones_cliquables.extend(boutons);
 
     None
 }
@@ -425,8 +408,15 @@ pub fn on_key(
     // Pas de champ en édition : raccourcis globaux du journal.
     match key.code {
         crossterm::event::KeyCode::Char('/') => {
-            // '/' active l'édition du premier champ (texte).
-            etat.champ_filtre_actif = Some(ChampFiltre::Texte);
+            // '/' déploie/replie les filtres. Si replié, déploie et active
+            // l'édition du champ texte.
+            if etat.filtres_deployes {
+                etat.filtres_deployes = false;
+                etat.champ_filtre_actif = None;
+            } else {
+                etat.filtres_deployes = true;
+                etat.champ_filtre_actif = Some(ChampFiltre::Texte);
+            }
             None
         }
         crossterm::event::KeyCode::Char('c')
@@ -445,8 +435,14 @@ pub fn on_key(
             None
         }
         crossterm::event::KeyCode::Esc => {
-            // Esc = retour au tableau de bord (si pas dans un champ de filtre).
-            Some(ActionJournal::RetourDashboard)
+            // Esc replie les filtres s'ils sont déployés, sinon retourne
+            // au tableau de bord.
+            if etat.filtres_deployes {
+                etat.filtres_deployes = false;
+                None
+            } else {
+                Some(ActionJournal::RetourDashboard)
+            }
         }
         crossterm::event::KeyCode::PageUp => {
             if etat.pagination.page > 0 {

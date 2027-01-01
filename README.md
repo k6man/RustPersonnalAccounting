@@ -113,11 +113,13 @@ patrimoine par fin de mois.
 
 ### Journal
 
-Toutes les transactions lisibles, avec filtres repliables (`/`) et pagination ; un clic
-sélectionne la ligne. La touche **`n`** ouvre un **overlay de saisie** par-dessus le
-Journal pour créer ou modifier une transaction sans changer d'onglet (flag `!` par
-défaut, compte d'équilibrage pré-rempli depuis la configuration, tags/liens repliables
-via `Ctrl+E`). La suppression est confirmée par modale ; relocalisation par empreinte.
+Toutes les transactions lisibles, avec **filtres repliables** (`/` pour déployer/replier,
+`Esc` pour replier) et pagination ; un clic sélectionne la ligne. La touche **`n`** ouvre un
+**overlay de saisie** par-dessus le Journal pour créer ou modifier une transaction sans
+changer d'onglet (flag `!` par défaut, compte d'équilibrage pré-rempli depuis la
+configuration, tags/liens repliables via `Ctrl+E`). La suppression est confirmée par modale
+(Suppr) ; relocalisation par empreinte. Les raccourcis sont affichés en hints clavier
+(Entrée: modif · Suppr: suppr · /: filtres · ?: aide).
 
 ![Journal](docs/screenshots/02-journal.png)
 

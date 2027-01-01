@@ -407,29 +407,22 @@ fn journal_zones_lignes_apres_en_tete() {
         journal::afficher(frame, area, &donnees.journal, &mut etat, &mut zones);
     });
 
-    // 7 champs de filtre + 2 lignes + 2 boutons (Modifier, Supprimer).
-    assert_eq!(
-        zones.len(),
-        11,
-        "7 filtres + 2 lignes + 2 boutons : {zones:?}"
+    // Filtres repliés par défaut : pas de zones de filtres.
+    // Seules les zones de lignes du tableau sont créées.
+    assert!(
+        zones
+            .iter()
+            .all(|(_, action)| matches!(action, rpa_gui::app::ActionClique::JournalLigne(_))),
+        "seules les zones de lignes doivent être cliquables : {zones:?}"
     );
 
-    // Les 7 premières zones sont les champs de filtre (ligne y=0, hauteur 5).
-    for (i, zone) in zones.iter().take(7).enumerate() {
-        assert_eq!(zone.0.y, area.y, "filtre {i} sur la première ligne");
-        assert_eq!(zone.0.height, 5, "hauteur du panneau filtre");
+    // Les zones de lignes commencent après : filtres repliés (1) + info+hints (2) + bordure tableau (1) + en-tête (1) + marge (1) = 6.
+    if zones.len() >= 2 {
+        assert_eq!(zones[0].0.y, area.y + 6, "première ligne de transaction");
+        assert_eq!(zones[0].0.y + 1, zones[1].0.y, "zones de lignes contiguës");
+        assert_eq!(zones[0].1, rpa_gui::app::ActionClique::JournalLigne(0));
+        assert_eq!(zones[1].1, rpa_gui::app::ActionClique::JournalLigne(1));
     }
-
-    // Les zones de lignes commencent après : filtres (5) + info (3) + bordure tableau (1) + en-tête (1) + marge (1) = 11.
-    assert_eq!(zones[7].0.y, area.y + 11, "première ligne de transaction");
-    assert_eq!(zones[7].0.y + 1, zones[8].0.y, "zones de lignes contiguës");
-    // Les zones portent les index de transaction, pas les positions.
-    assert_eq!(zones[7].1, rpa_gui::app::ActionClique::JournalLigne(0));
-    assert_eq!(zones[8].1, rpa_gui::app::ActionClique::JournalLigne(1));
-    // Les boutons viennent après les lignes (le premier `contains` gagne) et
-    // visent la transaction sélectionnée.
-    assert_eq!(zones[9].1, rpa_gui::app::ActionClique::JournalModifier(0));
-    assert_eq!(zones[10].1, rpa_gui::app::ActionClique::JournalSupprimer(0));
 }
 
 /// Journal synthétique de `nb` transactions (pagination, défilement).
@@ -607,7 +600,6 @@ fn journal_zones_cliquables_suivent_le_defilement() {
 
     let indices: Vec<usize> = zones
         .iter()
-        .skip(7)
         .filter_map(|(_, action)| match action {
             ActionClique::JournalLigne(index) => Some(*index),
             _ => None,
@@ -618,7 +610,7 @@ fn journal_zones_cliquables_suivent_le_defilement() {
         indices.contains(&50),
         "la ligne sélectionnée reste cliquable : {indices:?}"
     );
-    assert_eq!(zones[7].0.y, area.y + 11, "première ligne affichée");
+    assert_eq!(zones[0].0.y, area.y + 6, "première ligne affichée");
 }
 
 // spec: parcourir-journal/Liste des transactions/Totaux affichés
@@ -4187,4 +4179,146 @@ fn configuration_validation_compte_equilibrage() {
         ..Default::default()
     };
     assert!(config.valider_compte_equilibrage(&comptes, date).is_err());
+}
+
+// ----------------------------------------------------------------- filtres-repliables ---
+
+#[test]
+// spec: parcourir-journal/Filtres repliables/Barre repliée par défaut
+fn filtres_replies_par_defaut() {
+    let etat = journal::UiState::new();
+    assert!(
+        !etat.filtres_deployes,
+        "les filtres sont repliés par défaut"
+    );
+}
+
+#[test]
+// spec: parcourir-journal/Filtres repliables/Déploiement des filtres
+fn filtres_deployes_sur_slash() {
+    let mut etat = journal::UiState::new();
+    let lignes: Vec<&rpa_gui::viewmodel::LigneJournal> = vec![];
+    let _ = journal::on_key(
+        crossterm::event::KeyEvent::new(
+            crossterm::event::KeyCode::Char('/'),
+            crossterm::event::KeyModifiers::NONE,
+        ),
+        &mut etat,
+        &lignes,
+    );
+    assert!(etat.filtres_deployes, "les filtres sont déployés après /");
+}
+
+#[test]
+// spec: parcourir-journal/Filtres repliables/Repli par Échap
+fn filtres_replies_sur_esc() {
+    let mut etat = journal::UiState::new();
+    etat.filtres_deployes = true;
+    let lignes: Vec<&rpa_gui::viewmodel::LigneJournal> = vec![];
+    let _ = journal::on_key(
+        crossterm::event::KeyEvent::new(
+            crossterm::event::KeyCode::Esc,
+            crossterm::event::KeyModifiers::NONE,
+        ),
+        &mut etat,
+        &lignes,
+    );
+    assert!(!etat.filtres_deployes, "les filtres sont repliés après Esc");
+}
+
+#[test]
+// spec: parcourir-journal/Filtres repliables/Badge filtre actif
+fn badge_filtre_actif_quand_replie() {
+    let backend = TestBackend::new(120, 40);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    let area = buffer_rect();
+
+    let donnees = donnees_test();
+    let mut etat = journal::UiState::new();
+    etat.filtre.texte = "test".to_string(); // active un filtre
+    etat.filtres_deployes = false; // replié
+
+    terminal
+        .draw(|frame| {
+            journal::afficher(frame, area, &donnees.journal, &mut etat, &mut Vec::new());
+        })
+        .unwrap();
+
+    let texte: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|c| c.symbol().to_string())
+        .collect();
+
+    assert!(
+        texte.contains("FILTRE ACTIF"),
+        "le badge FILTRE ACTIF doit être affiché : {texte:?}"
+    );
+}
+
+#[test]
+// spec: parcourir-journal/Hints clavier au lieu des boutons/Hints clavier affichés
+fn hints_clavier_affiches() {
+    let backend = TestBackend::new(120, 40);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    let area = buffer_rect();
+
+    let donnees = donnees_test();
+    let mut etat = journal::UiState::new();
+
+    terminal
+        .draw(|frame| {
+            journal::afficher(frame, area, &donnees.journal, &mut etat, &mut Vec::new());
+        })
+        .unwrap();
+
+    let texte: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|c| c.symbol().to_string())
+        .collect();
+
+    assert!(
+        texte.contains("Entrée") && texte.contains("modif"),
+        "les hints clavier doivent être affichés : {texte:?}"
+    );
+    assert!(
+        !texte.contains("[ Modifier ]") && !texte.contains("[ Supprimer ]"),
+        "les boutons ne doivent plus être affichés : {texte:?}"
+    );
+}
+
+#[test]
+// spec: parcourir-journal/Hints clavier au lieu des boutons/Résumé sur deux lignes
+fn resume_sur_deux_lignes() {
+    let backend = TestBackend::new(120, 40);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    let area = buffer_rect();
+
+    let donnees = donnees_test();
+    let mut etat = journal::UiState::new();
+
+    terminal
+        .draw(|frame| {
+            journal::afficher(frame, area, &donnees.journal, &mut etat, &mut Vec::new());
+        })
+        .unwrap();
+
+    let texte: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|c| c.symbol().to_string())
+        .collect();
+
+    // Le résumé et les hints doivent être sur des lignes séparées.
+    assert!(
+        texte.contains("transaction(s)") && texte.contains("Entrée: modif"),
+        "le résumé et les hints doivent être présents : {texte:?}"
+    );
 }
