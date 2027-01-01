@@ -1,4 +1,4 @@
-# Proposal: Filtres repliables et hints clavier dans le Journal
+# Proposal: Filtres en overlay et hints clavier dans le Journal
 
 ## Why
 
@@ -8,9 +8,9 @@ prennent de la place dans la barre d'action alors que les raccourcis clavier exi
 
 ## What Changes
 
-- **Filtres repliables** : la barre de filtres est repliée par défaut (1 ligne au lieu de 5),
-  déployée avec la touche `/`, repliée avec `Esc` ou un clic extérieur
-- **Badge "FILTRE ACTIF"** : les filtres actifs restent indiqués même quand la barre est repliée
+- **Filtres en overlay** : les filtres sont affichés dans une overlay modale (popup centré)
+  ouverte par la touche `/`, fermée par `Esc` ou clic extérieur
+- **Badge "FILTRE ACTIF"** : les filtres actifs restent indiqués même quand l'overlay est fermé
 - **Suppression des boutons** `[Modifier]` et `[Supprimer]` : remplacés par des hints clavier
   visibles ("Entrée: modif · Suppr: suppr")
 - **Hints clavier en 2 lignes** : une ligne pour le résumé des transactions, une ligne pour
@@ -20,14 +20,14 @@ prennent de la place dans la barre d'action alors que les raccourcis clavier exi
 
 ### Modified Capabilities
 
-- `parcourir-journal` : nouvelle requirement pour les filtres repliables et les hints clavier
+- `parcourir-journal` : nouvelle requirement pour les filtres en overlay et les hints clavier
   (suppression des boutons d'action)
 
 ## Impact
 
 - **Crates GUI** (`rpa-gui`) :
-  - `views/journal.rs` : refonte du rendu (filtres repliables, suppression des boutons,
-    ajout des hints clavier)
-  - `app.rs` : adaptation du routage clavier pour `/` (déploiement des filtres)
+  - `views/journal.rs` : ajout de l'overlay de filtres, suppression des boutons,
+    ajout des hints clavier
+  - `app.rs` : adaptation du routage clavier pour `/` (ouverture de l'overlay)
 - **Specs OpenSpec** : 1 capability modifiée (parcourir-journal)
-- **Tests** : mise à jour des tests TUI pour les filtres repliables
+- **Tests** : mise à jour des tests TUI pour l'overlay de filtres

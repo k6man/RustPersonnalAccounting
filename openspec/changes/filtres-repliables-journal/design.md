@@ -1,19 +1,19 @@
-# Design: Filtres repliables et hints clavier dans le Journal
+# Design: Filtres en overlay et hints clavier dans le Journal
 
 ## Context
 
 Le Journal actuel affiche :
 - 5 lignes de filtres toujours visibles (7 champs avec bordures)
-- Une ligne d'info avec le résumé des transactions
 - Des boutons `[Modifier]` et `[Supprimer]` dans la barre d'action
 
 Cette disposition consomme trop d'espace vertical et les boutons sont redondants avec les
-raccourcis clavier.
+raccourcis clavier. Les filtres doivent être accessibles via un **overlay** (popup centré),
+comme l'overlay de saisie.
 
 ## Goals / Non-Goals
 
 **Goals:**
-- Réduire l'espace vertical occupé par les filtres (5 lignes → 1 ligne repliée)
+- Afficher les filtres dans un overlay au lieu d'une barre permanente
 - Supprimer les boutons redondants avec les raccourcis clavier
 - Afficher les raccourcis de manière discoverable via des hints texte
 
@@ -24,15 +24,15 @@ raccourcis clavier.
 
 ## Decisions
 
-### 1. Filtres repliables vs filters overlay
+### 1. Overlay de filtres vs barre repliable
 
-**Décision :** Barre de filtres repliable (pas un overlay).
+**Décision :** Overlay de filtres (popup centré), pas de barre repliable.
 
-**Rationale :** Plus simple à implémenter que l'overlay, garde le contexte visuel du Journal.
-La touche `/` est déjà utilisée pour activer l'édition du filtre texte — on l'étend pour
-déployer/replier la barre complète.
+**Rationale :** Cohérent avec l'overlay de saisie. L'overlay est ouvert par `/`, fermé par
+`Esc` ou clic extérieur. Les filtres restent appliqués même quand l'overlay est fermé.
+Pattern Ratatui recommandé ("Popup / overlay").
 
-**Alternative considérée :** Overlay de filtres (comme l'overlay de saisie).
+**Alternative considérée :** Barre de filtres repliable (implémentée puis abandonnée).
 
 ### 2. Suppression des boutons
 
@@ -41,17 +41,15 @@ déployer/replier la barre complète.
 **Rationale :** Les raccourcis clavier existent déjà (Entrée, Suppr). Les boutons prennent de
 la place et sont redondants. Les hints texte sont plus discrets et informatifs.
 
-**Alternative considérée :** Garder les boutons mais les rendre plus compacts.
-
 ### 3. Structure de l'état
 
-**Décision :** Ajouter un champ `filtres_deployes: bool` dans `journal::UiState`.
+**Décision :** Ajouter un champ `filtres_overlay: bool` dans `journal::UiState`.
 
-**Rationale :** Simple booléen, pas besoin de structure complexe. `/` toggle l'état.
+**Rationale :** Simple booléen pour l'état ouvert/fermé de l'overlay. `/` toggle l'état.
 
 ## Risks / Trade-offs
 
 - **Découverte des filtres** : Les utilisateurs ne verront pas les filtres par défaut →
   Mitigation : badge "FILTRE ACTIF" + hint "/ pour filtrer" dans la barre du bas
 - **Conflit avec `/` existant** : `/` active l'édition du filtre texte →
-  Mitigation : `/` déploie la barre ET active l'édition du premier champ
+  Mitigation : `/` ouvre l'overlay de filtres complet

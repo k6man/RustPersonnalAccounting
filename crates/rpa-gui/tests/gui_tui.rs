@@ -4184,18 +4184,18 @@ fn configuration_validation_compte_equilibrage() {
 // ----------------------------------------------------------------- filtres-repliables ---
 
 #[test]
-// spec: parcourir-journal/Filtres repliables/Barre repliée par défaut
-fn filtres_replies_par_defaut() {
+// spec: parcourir-journal/Filtres en overlay/Ouverture de l'overlay de filtres
+fn filtres_overlay_ferme_par_defaut() {
     let etat = journal::UiState::new();
     assert!(
-        !etat.filtres_deployes,
-        "les filtres sont repliés par défaut"
+        !etat.filtres_overlay,
+        "l'overlay de filtres est fermé par défaut"
     );
 }
 
 #[test]
-// spec: parcourir-journal/Filtres repliables/Déploiement des filtres
-fn filtres_deployes_sur_slash() {
+// spec: parcourir-journal/Filtres en overlay/Ouverture de l'overlay de filtres
+fn filtres_overlay_sur_slash() {
     let mut etat = journal::UiState::new();
     let lignes: Vec<&rpa_gui::viewmodel::LigneJournal> = vec![];
     let _ = journal::on_key(
@@ -4206,14 +4206,17 @@ fn filtres_deployes_sur_slash() {
         &mut etat,
         &lignes,
     );
-    assert!(etat.filtres_deployes, "les filtres sont déployés après /");
+    assert!(
+        etat.filtres_overlay,
+        "l'overlay de filtres est ouvert après /"
+    );
 }
 
 #[test]
-// spec: parcourir-journal/Filtres repliables/Repli par Échap
-fn filtres_replies_sur_esc() {
+// spec: parcourir-journal/Filtres en overlay/Fermeture par Échap
+fn filtres_overlay_ferme_sur_esc() {
     let mut etat = journal::UiState::new();
-    etat.filtres_deployes = true;
+    etat.filtres_overlay = true;
     let lignes: Vec<&rpa_gui::viewmodel::LigneJournal> = vec![];
     let _ = journal::on_key(
         crossterm::event::KeyEvent::new(
@@ -4223,12 +4226,15 @@ fn filtres_replies_sur_esc() {
         &mut etat,
         &lignes,
     );
-    assert!(!etat.filtres_deployes, "les filtres sont repliés après Esc");
+    assert!(
+        !etat.filtres_overlay,
+        "l'overlay de filtres est fermé après Esc"
+    );
 }
 
 #[test]
-// spec: parcourir-journal/Filtres repliables/Badge filtre actif
-fn badge_filtre_actif_quand_replie() {
+// spec: parcourir-journal/Filtres en overlay/Badge filtre actif
+fn badge_filtre_actif_quand_overlay_ferme() {
     let backend = TestBackend::new(120, 40);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
     let area = buffer_rect();
@@ -4236,7 +4242,7 @@ fn badge_filtre_actif_quand_replie() {
     let donnees = donnees_test();
     let mut etat = journal::UiState::new();
     etat.filtre.texte = "test".to_string(); // active un filtre
-    etat.filtres_deployes = false; // replié
+    etat.filtres_overlay = false; // overlay fermé
 
     terminal
         .draw(|frame| {

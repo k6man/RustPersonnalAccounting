@@ -40,8 +40,8 @@ pub struct UiState {
     table_state: TableState,
     /// Champ de filtre en cours d'édition (None = pas en édition).
     pub champ_filtre_actif: Option<ChampFiltre>,
-    /// Barre de filtres déployée (`true`) ou repliée (`false`, défaut).
-    pub filtres_deployes: bool,
+    /// Overlay de filtres affiché (`true`) ou fermé (`false`, défaut).
+    pub filtres_overlay: bool,
 }
 
 /// Champ de filtre en cours d'édition.
@@ -81,7 +81,7 @@ impl UiState {
             },
             table_state: TableState::new(),
             champ_filtre_actif: None,
-            filtres_deployes: false,
+            filtres_overlay: false,
         }
     }
 
@@ -133,75 +133,15 @@ pub fn afficher(
     let (debut, fin) = etat.pagination.tranche(lignes_filtrees.len());
     let lignes_page = &lignes_filtrees[debut..fin];
 
-    let hauteur_filtres = if etat.filtres_deployes { 5 } else { 1 };
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(hauteur_filtres), // filtres (repliés ou déployés)
-            Constraint::Length(2),               // info + hints
-            Constraint::Min(0),                  // tableau
+            Constraint::Length(2), // info + hints clavier
+            Constraint::Min(0),    // tableau
         ])
         .split(area);
 
-    // 1. Barre de filtres (repliée ou déployée).
-    if etat.filtres_deployes {
-        let filtre_chunks = Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints([
-                Constraint::Percentage(25), // texte
-                Constraint::Percentage(15), // compte
-                Constraint::Percentage(10), // tag
-                Constraint::Percentage(15), // date min
-                Constraint::Percentage(15), // date max
-                Constraint::Percentage(10), // montant min
-                Constraint::Percentage(10), // montant max
-            ])
-            .split(chunks[0]);
-
-        let filtres = [
-            ("Texte", &etat.filtre.texte, ChampFiltre::Texte),
-            ("Compte", &etat.filtre.compte, ChampFiltre::Compte),
-            ("Tag", &etat.filtre.tag, ChampFiltre::Tag),
-            ("Date min", &etat.filtre.date_min, ChampFiltre::DateMin),
-            ("Date max", &etat.filtre.date_max, ChampFiltre::DateMax),
-            (
-                "Montant min",
-                &etat.filtre.montant_min,
-                ChampFiltre::MontantMin,
-            ),
-            (
-                "Montant max",
-                &etat.filtre.montant_max,
-                ChampFiltre::MontantMax,
-            ),
-        ];
-
-        for (i, (label, value, champ)) in filtres.iter().enumerate() {
-            let is_active = etat.champ_filtre_actif == Some(*champ);
-            let style = if is_active {
-                Style::default()
-                    .fg(Color::Black)
-                    .bg(Color::White)
-                    .add_modifier(Modifier::BOLD)
-            } else {
-                Style::default()
-            };
-            let texte = format!(" {}: {}", label, value);
-            let block = Block::default()
-                .borders(Borders::ALL)
-                .title(if is_active { " ▼ " } else { "" })
-                .style(style);
-            let para = Paragraph::new(texte).block(block).style(style);
-            f.render_widget(para, filtre_chunks[i]);
-
-            zones_cliquables.push((filtre_chunks[i], ActionClique::JournalFiltre(*champ)));
-        }
-    } else {
-        // Barre repliée : une ligne avec un hint.
-        let hint = Paragraph::new(" 🔍 Filtres (/) — / pour déployer")
-            .style(Style::default().fg(Color::DarkGray));
-        f.render_widget(hint, chunks[0]);
-    }
+    // Les filtres sont dans un overlay (touche `/`), pas dans la barre principale.
 
     // Indicateur de filtre actif.
     let filtre_actif = if etat.filtre.actif() {
@@ -266,7 +206,7 @@ pub fn afficher(
     if rows.is_empty() {
         let vide = Paragraph::new("Aucune transaction (filtre trop restrictif ?).")
             .block(Block::default().borders(Borders::ALL).title(" Journal "));
-        f.render_widget(vide, chunks[2]);
+        f.render_widget(vide, chunks[1]);
         return None;
     }
 
@@ -305,23 +245,23 @@ pub fn afficher(
     .highlight_style(Style::default().add_modifier(Modifier::REVERSED))
     .column_spacing(1);
 
-    f.render_stateful_widget(tableau, chunks[2], &mut etat.table_state);
+    f.render_stateful_widget(tableau, chunks[1], &mut etat.table_state);
 
     // Enregistrer les zones cliquables des lignes du tableau. Le tableau peut
     // avoir défilé (sélection hors de la zone visible) : la première ligne
     // affichée est `offset`, et non la première de la page.
     let offset = etat.table_state.offset();
     // Hauteur utile : bordures (2) + en-tête (1) + marge sous l'en-tête (1).
-    let hauteur_lignes = usize::from(chunks[2].height.saturating_sub(4));
+    let hauteur_lignes = usize::from(chunks[1].height.saturating_sub(4));
     for (i, ligne) in lignes_page
         .iter()
         .enumerate()
         .skip(offset)
         .take(hauteur_lignes)
     {
-        let ligne_y = chunks[2].top() + 3 + (i - offset) as u16;
+        let ligne_y = chunks[1].top() + 3 + (i - offset) as u16;
         zones_cliquables.push((
-            Rect::new(chunks[2].left(), ligne_y, chunks[2].width, 1),
+            Rect::new(chunks[1].left(), ligne_y, chunks[1].width, 1),
             ActionClique::JournalLigne(ligne.index),
         ));
     }
@@ -408,15 +348,9 @@ pub fn on_key(
     // Pas de champ en édition : raccourcis globaux du journal.
     match key.code {
         crossterm::event::KeyCode::Char('/') => {
-            // '/' déploie/replie les filtres. Si replié, déploie et active
-            // l'édition du champ texte.
-            if etat.filtres_deployes {
-                etat.filtres_deployes = false;
-                etat.champ_filtre_actif = None;
-            } else {
-                etat.filtres_deployes = true;
-                etat.champ_filtre_actif = Some(ChampFiltre::Texte);
-            }
+            // '/' ouvre/ferme l'overlay de filtres.
+            etat.filtres_overlay = !etat.filtres_overlay;
+            etat.champ_filtre_actif = None;
             None
         }
         crossterm::event::KeyCode::Char('c')
@@ -435,10 +369,10 @@ pub fn on_key(
             None
         }
         crossterm::event::KeyCode::Esc => {
-            // Esc replie les filtres s'ils sont déployés, sinon retourne
+            // Esc ferme l'overlay de filtres s'il est ouvert, sinon retourne
             // au tableau de bord.
-            if etat.filtres_deployes {
-                etat.filtres_deployes = false;
+            if etat.filtres_overlay {
+                etat.filtres_overlay = false;
                 None
             } else {
                 Some(ActionJournal::RetourDashboard)
@@ -507,6 +441,89 @@ pub fn raccourcis() -> Vec<crate::views::aide::Raccourci> {
         Raccourci::new("/", "Déployer/replier les filtres", Categorie::Filtres),
         Raccourci::new("r", "Réinitialiser les filtres", Categorie::Filtres),
     ]
+}
+
+/// Dessine l'overlay de filtres (popup centré avec bordure).
+pub fn afficher_overlay_filtres(
+    f: &mut Frame,
+    area: Rect,
+    etat: &mut UiState,
+    zones_cliquables: &mut Vec<(Rect, ActionClique)>,
+) {
+    if !etat.filtres_overlay {
+        return;
+    }
+
+    // Zone centrée pour l'overlay.
+    let largeur = 80.min(area.width.saturating_sub(4));
+    let hauteur = 10.min(area.height.saturating_sub(4));
+    let zone = Rect {
+        x: area.x + (area.width.saturating_sub(largeur)) / 2,
+        y: area.y + (area.height.saturating_sub(hauteur)) / 2,
+        width: largeur,
+        height: hauteur,
+    };
+
+    f.render_widget(ratatui::widgets::Clear, zone);
+
+    // Bordure autour de l'overlay.
+    let bloc = Block::default()
+        .borders(Borders::ALL)
+        .title(" Filtres ")
+        .style(Style::default().fg(Color::White).bg(Color::DarkGray));
+    let zone_interne = bloc.inner(zone);
+    f.render_widget(bloc, zone);
+
+    // Champs de filtres dans la zone interne.
+    let filtre_chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(1), // Texte
+            Constraint::Length(1), // Compte
+            Constraint::Length(1), // Tag
+            Constraint::Length(1), // Date min → max
+            Constraint::Length(1), // Montant min → max
+            Constraint::Length(1), // hint
+        ])
+        .split(zone_interne);
+
+    let filtres = [
+        ("Texte", etat.filtre.texte.clone(), ChampFiltre::Texte),
+        ("Compte", etat.filtre.compte.clone(), ChampFiltre::Compte),
+        ("Tag", etat.filtre.tag.clone(), ChampFiltre::Tag),
+        (
+            "Date",
+            format!("{} → {}", etat.filtre.date_min, etat.filtre.date_max),
+            ChampFiltre::DateMin,
+        ),
+        (
+            "Montant",
+            format!("{} → {}", etat.filtre.montant_min, etat.filtre.montant_max),
+            ChampFiltre::MontantMin,
+        ),
+    ];
+
+    for (i, (label, value, champ)) in filtres.iter().enumerate() {
+        let is_active = etat.champ_filtre_actif == Some(*champ);
+        let style = if is_active {
+            Style::default()
+                .fg(Color::Black)
+                .bg(Color::White)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default()
+        };
+        let texte = format!(" {}: {}", label, value);
+        let para = Paragraph::new(texte).style(style);
+        f.render_widget(para, filtre_chunks[i]);
+
+        zones_cliquables.push((filtre_chunks[i], ActionClique::JournalFiltre(*champ)));
+    }
+
+    // Hint en bas.
+    let hint =
+        Paragraph::new(" Esc: fermer · /: basculer").style(Style::default().fg(Color::DarkGray));
+    f.render_widget(hint, filtre_chunks[5]);
 }
 
 #[cfg(test)]

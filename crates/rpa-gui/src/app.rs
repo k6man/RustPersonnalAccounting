@@ -1204,6 +1204,14 @@ impl App {
         self.dessine_entete(f, chunks[1]);
         self.dessine_contenu(f, chunks[2]);
         self.dessine_flash(f, chunks[3]);
+        if self.ecran_actif == Onglet::Journal.index() && self.journal.filtres_overlay {
+            journal::afficher_overlay_filtres(
+                f,
+                f.size(),
+                &mut self.journal,
+                &mut self.zones_cliquables,
+            );
+        }
         if self.overlay_saisie.is_some() {
             self.dessine_overlay_saisie(f, f.size());
         }
