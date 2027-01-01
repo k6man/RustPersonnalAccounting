@@ -1215,6 +1215,16 @@ fn render_aide(f: &mut Frame, etat: &UiState, area: Rect) {
     f.render_widget(aide, area)
 }
 
+/// Liste des raccourcis clavier de l'onglet Import.
+pub fn raccourcis() -> Vec<crate::views::aide::Raccourci> {
+    use crate::views::aide::{Categorie, Raccourci};
+    vec![
+        Raccourci::new("r", "Recharger les profils", Categorie::Actions),
+        Raccourci::new("l", "Profil suivant", Categorie::Actions),
+        Raccourci::new("Entrée", "Importer / Confirmer", Categorie::Actions),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

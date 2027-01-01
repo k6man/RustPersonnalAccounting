@@ -358,6 +358,15 @@ pub fn on_key(key: KeyEvent, etat: &mut UiState) -> Option<ActionGraphiques> {
 // enregistrées au rendu (`ActionClique::GraphiquesOnglet`) — pas de
 // gestion souris ici, les coordonnées y sont déjà connues de l'app.
 
+/// Liste des raccourcis clavier de l'onglet Graphiques.
+pub fn raccourcis() -> Vec<crate::views::aide::Raccourci> {
+    use crate::views::aide::{Categorie, Raccourci};
+    vec![
+        Raccourci::new("← / →", "Changer d'onglet graphique", Categorie::Navigation),
+        Raccourci::new("Tab", "Basculer la répartition", Categorie::Actions),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

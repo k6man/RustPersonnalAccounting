@@ -122,6 +122,8 @@ pub struct App {
     flash_depuis: Option<Instant>,
     /// Élément dont la suppression attend une confirmation modale.
     confirmation_suppression: Option<Suppression>,
+    /// Overlay d'aide contextuelle affiché (touche `?`).
+    aide_overlay: bool,
 
     ecran_actif: usize,
     params_ledger: bool,
@@ -205,6 +207,7 @@ impl App {
             flash: None,
             flash_depuis: None,
             confirmation_suppression: None,
+            aide_overlay: false,
             ecran_actif,
             params_ledger,
             saisie_en_vol: false,
@@ -437,6 +440,19 @@ impl App {
                     }
                 }
             }
+            return false;
+        }
+
+        // Overlay d'aide contextuelle : `?` ouvre/ferme, Esc ferme.
+        // Ne fonctionne pas dans les champs texte (comportement comme `q`).
+        if self.aide_overlay {
+            if key.code == KeyCode::Char('?') || key.code == KeyCode::Esc {
+                self.aide_overlay = false;
+            }
+            return false;
+        }
+        if key.code == KeyCode::Char('?') && !self.q_reste_a_l_ecran() {
+            self.aide_overlay = true;
             return false;
         }
 
@@ -1128,6 +1144,34 @@ impl App {
         if self.params_ledger {
             self.dessine_panneau_ledger(f, f.size());
         }
+        if self.aide_overlay {
+            self.dessine_aide(f, f.size());
+        }
+    }
+
+    /// Overlay d'aide contextuelle des raccourcis clavier (touche `?`).
+    fn dessine_aide(&self, f: &mut Frame, area: ratatui::layout::Rect) {
+        let onglet = Onglet::TOUS
+            .get(self.ecran_actif)
+            .copied()
+            .unwrap_or(Onglet::TableauDeBord);
+        let titre = onglet.libelle();
+
+        // Collecter les raccourcis de l'onglet actif + les globaux.
+        let mut raccourcis: Vec<crate::views::aide::Raccourci> = match onglet {
+            Onglet::TableauDeBord => crate::views::dashboard::raccourcis(),
+            Onglet::Journal => crate::views::journal::raccourcis(),
+            Onglet::Saisie => vec![],
+            Onglet::Budget => crate::views::budget::raccourcis(),
+            Onglet::Rapports => crate::views::rapports::raccourcis(),
+            Onglet::Graphiques => crate::views::graphiques::raccourcis(),
+            Onglet::Git => crate::views::git::raccourcis(),
+            Onglet::Import => crate::views::import::raccourcis(),
+            Onglet::EpargneAllocations => crate::views::epargne_allocations::raccourcis(),
+        };
+        raccourcis.extend(crate::views::aide::raccourcis_globaux());
+
+        crate::views::aide::afficher_aide(f, area, &raccourcis, titre);
     }
 
     /// Modale de confirmation de suppression, superposée au contenu.
@@ -1416,7 +1460,7 @@ impl App {
             // Barre d'aide permanente : la découvrabilité des commandes
             // globales ne coûte qu'une ligne.
             let aide = Paragraph::new(
-                " Ctrl+1..9 ou F1..F9 : écrans · Esc : retour au tableau de bord · q : quitter",
+                " Ctrl+1..9/F1..F9 : écrans · Esc : dashboard · q : quitter · ? : aide",
             )
             .style(Style::default().fg(Color::DarkGray));
             f.render_widget(aide, area);

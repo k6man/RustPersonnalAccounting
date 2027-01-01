@@ -26,11 +26,17 @@ Le système SHALL ramener au Tableau de bord sur Esc ; seuls `q` et Ctrl+C quitt
 - **THEN** le Tableau de bord s'affiche et l'application reste ouverte
 
 ### Requirement: Routage clavier par priorité
-Le système SHALL router les touches dans l'ordre : modale de confirmation, Ctrl+1..9/F1..F9, écran actif, commandes globales. `q` et Ctrl+C priment sur l'écran sauf saisie de texte active ; pour `r`, `l` et `n`, une commande locale de l'écran prime sur la globale. Les champs texte de la Saisie, le champ message de Git et les éditeurs consomment toutes les touches lorsqu'ils ont le focus, lettres comprises.
+Le système SHALL router les touches dans l'ordre : modale de confirmation, overlay d'aide,
+Ctrl+1..9/F1..F9, écran actif, commandes globales. `q` et Ctrl+C priment sauf saisie de texte
+active. La touche `?` ouvre l'overlay d'aide contextuelle hors champ texte.
 
 #### Scenario: Lettre tapée dans un champ
 - **WHEN** l'utilisateur tape `q` dans un champ texte de la Saisie
 - **THEN** le caractère est inséré et l'application ne quitte pas
+
+#### Scenario: Aide contextuelle
+- **WHEN** l'utilisateur presse `?` hors champ texte
+- **THEN** l'overlay d'aide contextuelle s'ouvre
 
 #### Scenario: Commande locale prioritaire
 - **WHEN** `r` puis `l` sont pressés sur le Journal hors édition de filtre
@@ -38,7 +44,7 @@ Le système SHALL router les touches dans l'ordre : modale de confirmation, Ctrl
 
 #### Scenario: Commande globale de repli
 - **WHEN** `n` est pressé sur le Tableau de bord
-- **THEN** l'écran Saisie s'ouvre avec un brouillon vierge
+- **THEN** l'overlay de saisie s'ouvre avec un brouillon vierge
 
 ### Requirement: Filtrage des événements clavier
 Le système SHALL ne traiter que les événements `KeyEventKind::Press`, pour ne pas doubler les touches

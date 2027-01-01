@@ -229,3 +229,9 @@ pub fn afficher(
     .column_spacing(1);
     f.render_widget(tableau, chunks[3]);
 }
+
+/// Liste des raccourcis clavier de l'onglet Rapports.
+pub fn raccourcis() -> Vec<crate::views::aide::Raccourci> {
+    use crate::views::aide::{Categorie, Raccourci};
+    vec![Raccourci::new("↑ / ↓", "Défiler", Categorie::Navigation)]
+}

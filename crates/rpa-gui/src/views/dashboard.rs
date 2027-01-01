@@ -360,3 +360,14 @@ pub fn afficher(
 
     None
 }
+
+/// Liste des raccourcis clavier de l'onglet Tableau de bord.
+pub fn raccourcis() -> Vec<crate::views::aide::Raccourci> {
+    use crate::views::aide::{Categorie, Raccourci};
+    vec![
+        Raccourci::new("↑ / ↓", "Défiler le tableau", Categorie::Navigation),
+        Raccourci::new("PageUp/Down", "Défiler par page", Categorie::Navigation),
+        Raccourci::new("Molette", "Défiler", Categorie::Navigation),
+        Raccourci::new("n", "Nouvelle transaction", Categorie::Actions),
+    ]
+}

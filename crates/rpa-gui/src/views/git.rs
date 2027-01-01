@@ -369,3 +369,13 @@ pub fn on_key(key: KeyEvent, etat: &mut UiState, nb_fichiers: usize) -> Option<A
         _ => None,
     }
 }
+
+/// Liste des raccourcis clavier de l'onglet Git.
+pub fn raccourcis() -> Vec<crate::views::aide::Raccourci> {
+    use crate::views::aide::{Categorie, Raccourci};
+    vec![
+        Raccourci::new("↑ / ↓", "Déplacer la sélection", Categorie::Navigation),
+        Raccourci::new("r", "Rafraîchir le statut", Categorie::Actions),
+        Raccourci::new("c", "Commit (bouton)", Categorie::Actions),
+    ]
+}

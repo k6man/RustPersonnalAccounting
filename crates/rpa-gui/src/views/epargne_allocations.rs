@@ -471,6 +471,16 @@ pub fn on_key(
     }
 }
 
+/// Liste des raccourcis clavier de l'onglet Épargne / Allocations.
+pub fn raccourcis() -> Vec<crate::views::aide::Raccourci> {
+    use crate::views::aide::{Categorie, Raccourci};
+    vec![
+        Raccourci::new("↑ / ↓", "Déplacer la sélection", Categorie::Navigation),
+        Raccourci::new("n", "Nouvelle enveloppe", Categorie::Actions),
+        Raccourci::new("Suppr", "Supprimer l'enveloppe", Categorie::Actions),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

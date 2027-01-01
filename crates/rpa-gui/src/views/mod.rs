@@ -2,6 +2,7 @@
 //! Chaque écran expose une fonction `afficher` qui dessine dans le `Frame`
 //! ratatui et retourne une option d'action utilisateur.
 
+pub mod aide;
 pub mod budget;
 pub mod dashboard;
 pub mod epargne_allocations;

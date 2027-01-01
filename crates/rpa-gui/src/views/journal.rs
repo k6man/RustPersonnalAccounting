@@ -497,3 +497,34 @@ pub fn on_key(
         _ => None,
     }
 }
+
+/// Liste des raccourcis clavier de l'onglet Journal.
+pub fn raccourcis() -> Vec<crate::views::aide::Raccourci> {
+    use crate::views::aide::{Categorie, Raccourci};
+    vec![
+        Raccourci::new("↑ / ↓", "Déplacer la sélection", Categorie::Navigation),
+        Raccourci::new("PageUp/Down", "Changer de page", Categorie::Navigation),
+        Raccourci::new("Molette", "Déplacer la sélection", Categorie::Navigation),
+        Raccourci::new("Entrée", "Modifier la transaction", Categorie::Actions),
+        Raccourci::new("Suppr", "Supprimer (avec confirmation)", Categorie::Actions),
+        Raccourci::new("n", "Nouvelle transaction (overlay)", Categorie::Actions),
+        Raccourci::new("/", "Déployer/replier les filtres", Categorie::Filtres),
+        Raccourci::new("r", "Réinitialiser les filtres", Categorie::Filtres),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_raccourcis_journal() {
+        let raccourcis = raccourcis();
+        assert!(!raccourcis.is_empty());
+        // Vérifier que les raccourcis essentiels sont présents.
+        assert!(raccourcis.iter().any(|r| r.touche == "Entrée"));
+        assert!(raccourcis.iter().any(|r| r.touche == "Suppr"));
+        assert!(raccourcis.iter().any(|r| r.touche == "n"));
+        assert!(raccourcis.iter().any(|r| r.touche == "/"));
+    }
+}

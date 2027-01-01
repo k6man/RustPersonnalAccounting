@@ -1028,6 +1028,20 @@ pub fn on_key(
     }
 }
 
+/// Liste des raccourcis clavier de l'onglet Budget.
+pub fn raccourcis() -> Vec<crate::views::aide::Raccourci> {
+    use crate::views::aide::{Categorie, Raccourci};
+    vec![
+        Raccourci::new("↑ / ↓", "Déplacer la sélection", Categorie::Navigation),
+        Raccourci::new("Molette", "Défiler", Categorie::Navigation),
+        Raccourci::new("e", "Éditer la cellule", Categorie::Actions),
+        Raccourci::new("c", "Éditer le commentaire", Categorie::Actions),
+        Raccourci::new("g", "Générer une année", Categorie::Actions),
+        Raccourci::new("[ / ]", "Changer d'année", Categorie::Navigation),
+        Raccourci::new("R", "Basculer le rollover", Categorie::Actions),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

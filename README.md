@@ -70,7 +70,8 @@ rpa balances /chemin/vrai/main.beancount --date 2026-01-01   # soldes à une dat
 ```
 
 Dans l'interface : **Ctrl+1 à Ctrl+9** (ou **F1..F9**) changent d'écran, **Échap**
-revient au tableau de bord, **q** / **Ctrl+C** quittent. La souris est prise en charge.
+revient au tableau de bord, **q** / **Ctrl+C** quittent, **?** affiche l'aide
+contextuelle des raccourcis de l'onglet courant. La souris est prise en charge.
 
 ## Utiliser avec votre vrai ledger
 
