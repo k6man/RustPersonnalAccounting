@@ -38,7 +38,7 @@ d'onglets, changement de mise en page, etc.). Méthode de régénération :
        /tmp/<nom>.cast
    '
    ```
-   Écrans valides pour `COMPTA_ECRAN` : `dashboard`, `journal`, `saisie`, `budget`,
+   Écrans valides pour `COMPTA_ECRAN` : `dashboard`, `journal`, `budget`,
    `rapports`, `graphiques`, `git`, `import`, `epargne`.
 3. Convertir en GIF puis extraire la dernière frame coalescée :
    ```sh
@@ -219,7 +219,7 @@ de dépendance sans effet de comportement. **En cas de doute, ouvrez un change.*
   (`saisie.rs`) ou dans les autres crates. Pas de logique métier dans les
   vues. Watcher `notify` → Reload (débounce 250 ms).
 - **Écran unique à onglets** : `ecran_actif` dans `app.rs` (index dans
-  `Onglet::TOUS`), Ctrl+1..9 **ou F1..F9** dans la barre du haut ; **Esc = retour au
+  `Onglet::TOUS`), F1..F9 dans la barre du haut ; **Esc = retour au
   Tableau de bord, jamais quitter** (`q`/Ctrl+C quittent) ; flash en bas
   d'écran (succès 4 s, erreur persistante) ; modale de confirmation de
   suppression. La souris passe par les **zones cliquables enregistrées au
@@ -233,8 +233,8 @@ de dépendance sans effet de comportement. **En cas de doute, ouvrez un change.*
 
 - **`KeyEventKind::Press` filtré** dans `App::run` : sans filtre, les
   terminaux/OS qui émettent Press+Release traitent chaque touche deux fois.
-- **Routing clavier par priorité** : modale de confirmation > Ctrl+1..9 /
-  F1..F9 > écran actif > commandes globales. `q` et Ctrl+C priment sur
+- **Routing clavier par priorité** : modale de confirmation > F1..F9 >
+  écran actif > commandes globales. `q` et Ctrl+C priment sur
   l'écran sauf saisie de texte active (champs texte de la Saisie, message Git,
   filtre Journal, éditions Budget/Épargne, champ fichier/correction Import) ;
   sur Git, le bouton Commit ne capture pas `q`. Pour `r`/`l`/`n`, une commande locale de l'écran prime sur

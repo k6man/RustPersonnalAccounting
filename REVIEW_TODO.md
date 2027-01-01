@@ -58,7 +58,7 @@ Légende : 🔴 bloquant · 🟠 important · 🟡 mineur · ℹ️ info / dette
 | M4 | `app.rs:1384` | Commentaire faux : « fermé par Échap ou clic hors zone », mais un clic hors zone ne matche aucune zone et ne fait rien ; le panneau Ledger ne se ferme que par Échap. |
 | M5 | `views/epargne_allocations.rs:~430` | Ligne « ➕ Nouvelle enveloppe » inatteignable au clavier (`Down` borné à `enveloppes.len()`) mais atteignable à la souris — incohérence de modalité ; et un clic dessus **réinitialise la saisie en cours** (buffer perdu). |
 | M6 | `views/configuration.rs:130-160` | `Champ::Rollover` est un **arrêt de focus sans interaction** : Tab/↑/↓ y arrivent, `rollover_selection` jamais utilisé, aucun toggle possible, aucun indicateur de focus visuel. |
-| M7 | `app.rs:470` + AGENTS.md | AGENTS.md documente « Ctrl+1..9 **ou** F1..F9 » et le code ne gère que `KeyCode::F(n)`. Les commits récents (`4249ffc`) ont **voulu** retirer Ctrl+1..9 : c'est la doc AGENTS.md (et les libellés de la barre d'onglets « 1 Tableau de bord… ») qui est obsolète, pas le code. À synchroniser. |
+| M7 | `app.rs:470` + AGENTS.md | AGENTS.md documente « Ctrl+1..9 **ou** F1..F9 » et le code ne gère que `KeyCode::F(n)`. Les commits récents (`4249ffc`) ont **voulu** retirer Ctrl+1..9 : c'est la doc AGENTS.md (et les libellés de la barre d'onglets « 1 Tableau de bord… ») qui est obsolète, pas le code. À synchroniser. ✅ **Doc AGENTS.md et commentaires corrigés**. **Reste** : les specs mentionnant Ctrl+1..9 → change OpenSpec à ouvrir. |
 
 ### Affichage / responsive
 
@@ -130,7 +130,7 @@ Légende : 🔴 bloquant · 🟠 important · 🟡 mineur · ℹ️ info / dette
 | M51 | `views/import.rs:909-917` + `:~975` | Sélection **doublement stylée** : cellules pre-stylées `bg(Blue)` **et** `highlight_style` identique passé à la Table — redondant. |
 | M52 | `views/graphiques.rs` `UiState` | `annee`/`mois` inutilisés (état mort) ; `parts_pourcent` recalculé à chaque frame (négligeable). |
 | M53 | `views/aide.rs:105,138` | Titre dupliqué : ligne de contenu « Raccourcis — X » + titre de bloc « Aide — X ». |
-| M54 | `main.rs:9` + AGENTS.md | Doc `COMPTA_ECRAN` liste « saisie », qui n'est plus une valeur valide (`Onglet::depuis_env` n'a pas d'alias) → repli silencieux sur le dashboard. |
+| M54 | `main.rs:9` + AGENTS.md | Doc `COMPTA_ECRAN` liste « saisie », qui n'est plus une valeur valide (`Onglet::depuis_env` n'a pas d'alias) → repli silencieux sur le dashboard. ✅ **Doc corrigée** (`main.rs`, AGENTS.md). **Reste** : les specs `naviguer-application` et `afficher-aide-raccourcis` mentionnent encore Ctrl+1..9 → synchronisation via un change OpenSpec (jamais d'édition manuelle de `openspec/specs/`). |
 | M55 | `worker.rs:156-158` | Doc de `Command::GitCommit` décrit `message = Some/None` (Option) alors que la variante porte `message: String` : doc obsolète. |
 | M56 | `widgets/text_input.rs:154-164` | `delete_forward` alambiqué : `char_indices().next()` renvoie toujours `(0, c)`, donc `end = cursor` toujours ; `self.value.remove(self.cursor);` seul suffirait. |
 | M57 | `widgets/text_input.rs` `ligne_avec_curseur` | Ne tronque jamais (`max_width` ignoré ici) : une valeur plus longue que l'aire clippe et **le curseur sort visuellement de l'écran** — pas de scroll horizontal (limite connue, à assumer ou traiter). |
@@ -191,4 +191,4 @@ Légende : 🔴 bloquant · 🟠 important · 🟡 mineur · ℹ️ info / dette
 11. **M30** — créer `theme.rs` avec variante monochrome (REVERSED/BOLD)
 12. **M8/M9/M10** — responsive : barre d'onglets, Tables en `Percentage`
 13. **T1-T3/T10** — renforcer les tests de rendu « ne panique pas » avec des assertions sur le contenu visible
-14. **M54/M7** — synchroniser la doc (`COMPTA_ECRAN`, AGENTS.md Ctrl+1..9)
+14. **M54/M7** ✅ **doc fait** — reste : change OpenSpec pour synchroniser les specs (Ctrl+1..9 encore mentionné)

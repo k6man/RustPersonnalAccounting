@@ -6,7 +6,7 @@
 //! ledger d'exemple du dépôt avec badge « données fictives »).
 //! `rpa-tui --version` affiche `rpa-tui <version>` et sort en 0 sans initialiser
 //! le terminal. Tout argument supplémentaire à `--version` est un usage invalide.
-//! Pour du test : `COMPTA_ECRAN=journal|saisie|budget|rapports|graphiques|git|import|allocations`
+//! Pour du test : `COMPTA_ECRAN=journal|budget|rapports|graphiques|git|import|allocations`
 //! (ou `epargne`) ouvre l'écran correspondant au démarrage (sans le tableau de bord),
 //! `COMPTA_ECRAN=aucun` n'ouvre aucun écran — défaut : tableau de bord.
 //! `COMPTA_FENETRE_LEDGER=1` ouvre le panneau « Ledger actif » au démarrage.

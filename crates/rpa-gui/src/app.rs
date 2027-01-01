@@ -505,7 +505,7 @@ impl App {
         }
 
         // Overlay de saisie dans le Journal : quand il est ouvert, toutes les
-        // touches vont à l'overlay (sauf Ctrl+1..9/F1..F9 déjà traités).
+        // touches vont à l'overlay (sauf F1..F9 déjà traités).
         if self.overlay_saisie.is_some() {
             let action = {
                 let overlay = self.overlay_saisie.as_mut().unwrap();
@@ -2294,7 +2294,7 @@ mod tests {
         // spec: consulter-tableau-de-bord/Onglet Épargne / Allocations/Affichage de l'onglet
         // spec: naviguer-application/Écran unique à onglets/Changement d'écran
         // spec: naviguer-application/Écran unique à onglets/Onglet Saisie supprimé
-        // F1..F9 = Ctrl+1..9 : ce test couvre F1 → Tableau de bord … F7 → Git,
+        // F1..F9 : ce test couvre F1 → Tableau de bord … F7 → Git,
         // F8 (Import) et F9 (Épargne / Allocations) plus bas.
         let attendus = [
             Onglet::TableauDeBord,
