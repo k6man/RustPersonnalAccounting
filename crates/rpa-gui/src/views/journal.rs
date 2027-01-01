@@ -173,7 +173,7 @@ pub fn afficher(
             .style(Style::default().fg(Color::DarkGray)),
     ];
     let info = Paragraph::new(info_lignes);
-    f.render_widget(info, chunks[1]);
+    f.render_widget(info, chunks[0]);
 
     // 2. Tableau des transactions (page courante).
     let rows: Vec<Row> = lignes_page
