@@ -7,9 +7,9 @@
 
 ## 2. Suppression de l'onglet Saisie
 
-- [ ] 2.1 Supprimer `Onglet::Saisie` de l'enum `Onglet` dans `crates/rpa-gui/src/app.rs` et vérifier que le code compile
-- [ ] 2.2 Mettre à jour `Onglet::TOUS`, `libelle()`, `depuis_env()` pour refléter 9 onglets sans Saisie mais avec Configuration
-- [ ] 2.3 Supprimer les références à `saisie` dans `app.rs` (champs, handlers clavier, rendu) et vérifier que le code compile
+- [x] 2.1 Supprimer `Onglet::Saisie` de l'enum `Onglet` dans `crates/rpa-gui/src/app.rs` et vérifier que le code compile
+- [x] 2.2 Mettre à jour `Onglet::TOUS`, `libelle()`, `depuis_env()` pour refléter 9 onglets sans Saisie mais avec Configuration
+- [x] 2.3 Supprimer les références à `saisie` dans `app.rs` (champs, handlers clavier, rendu) et vérifier que le code compile
 
 ## 3. Overlay de saisie dans le Journal
 

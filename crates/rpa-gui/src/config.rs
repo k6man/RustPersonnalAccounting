@@ -22,6 +22,10 @@ pub struct Config {
     /// ex: `"bnp-csv"`). Absent = premier profil de la liste.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profil_import_defaut: Option<String>,
+    /// Compte d'équilibrage par défaut pour les nouvelles transactions
+    /// (ex: `"Assets:Banque"`). Absent = vide (l'utilisateur remplit manuellement).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compte_equilibrage_defaut: Option<String>,
     /// Rollover activé par famille de postes (clé = compte de tête, ex.
     /// `Expenses:Enfants`). Absent = désactivé.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -164,6 +168,36 @@ impl Config {
     #[must_use]
     pub fn rollover_actif(&self, famille: &str) -> bool {
         self.rollover.get(famille).copied().unwrap_or(false)
+    }
+
+    /// Valide le compte d'équilibrage par défaut : doit exister dans la liste
+    /// des comptes du ledger et être ouvert à la date courante.
+    ///
+    /// # Erreurs
+    /// Message lisible si le compte est invalide.
+    pub fn valider_compte_equilibrage(
+        &self,
+        comptes: &[crate::viewmodel::InfoCompte],
+        date: rustledger_core::NaiveDate,
+    ) -> Result<(), String> {
+        let Some(compte) = self.compte_equilibrage_defaut.as_ref() else {
+            return Ok(()); // absent = pas de validation
+        };
+        let compte = compte.trim();
+        if compte.is_empty() {
+            return Ok(()); // vide = pas de validation
+        }
+        let trouve = comptes.iter().any(|c| {
+            c.nom == compte
+                && c.ouverture <= date
+                && c.fermeture.is_none_or(|f| f > date)
+        });
+        if !trouve {
+            return Err(format!(
+                "compte d'équilibrage invalide : « {compte} » n'existe pas ou est fermé à la date {date}"
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -324,5 +358,72 @@ mod tests {
         let relu = Config::charger_de(Some(&chemin));
         assert_eq!(relu.profil_import_defaut, Some("bnp-csv".to_string()));
         let _ = std::fs::remove_file(&chemin);
+    }
+
+    #[test]
+    fn compte_equilibrage_defaut_round_trip() {
+        let config = Config {
+            compte_equilibrage_defaut: Some("Assets:Banque".to_string()),
+            ..Config::default()
+        };
+
+        let chemin = chemin_temporaire("compte-equilibrage");
+        config.sauver_vers(Some(&chemin)).expect("sauvegarde");
+        let relu = Config::charger_de(Some(&chemin));
+        assert_eq!(
+            relu.compte_equilibrage_defaut,
+            Some("Assets:Banque".to_string())
+        );
+        let _ = std::fs::remove_file(&chemin);
+    }
+
+    #[test]
+    fn valider_compte_equilibrage() {
+        use rustledger_core::NaiveDate;
+        use crate::viewmodel::InfoCompte;
+
+        let date: NaiveDate = "2026-01-15".parse().expect("date");
+        let comptes = vec![
+            InfoCompte {
+                nom: "Assets:Banque".to_string(),
+                ouverture: "2020-01-01".parse().expect("date"),
+                fermeture: None,
+            },
+            InfoCompte {
+                nom: "Expenses:Alimentation".to_string(),
+                ouverture: "2020-01-01".parse().expect("date"),
+                fermeture: None,
+            },
+            InfoCompte {
+                nom: "Assets:Ancien".to_string(),
+                ouverture: "2020-01-01".parse().expect("date"),
+                fermeture: Some("2025-12-31".parse().expect("date")),
+            },
+        ];
+
+        // Compte valide et ouvert
+        let config = Config {
+            compte_equilibrage_defaut: Some("Assets:Banque".to_string()),
+            ..Config::default()
+        };
+        assert!(config.valider_compte_equilibrage(&comptes, date).is_ok());
+
+        // Compte absent de la liste
+        let config = Config {
+            compte_equilibrage_defaut: Some("Assets:Inconnu".to_string()),
+            ..Config::default()
+        };
+        assert!(config.valider_compte_equilibrage(&comptes, date).is_err());
+
+        // Compte fermé à la date
+        let config = Config {
+            compte_equilibrage_defaut: Some("Assets:Ancien".to_string()),
+            ..Config::default()
+        };
+        assert!(config.valider_compte_equilibrage(&comptes, date).is_err());
+
+        // Champ absent = pas de validation
+        let config = Config::default();
+        assert!(config.valider_compte_equilibrage(&comptes, date).is_ok());
     }
 }
